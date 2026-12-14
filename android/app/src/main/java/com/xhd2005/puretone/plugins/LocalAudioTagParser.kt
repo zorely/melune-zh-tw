@@ -776,6 +776,7 @@ object LocalAudioTagParser {
             when {
                 ch == '\uFFFD' -> score += 10
                 ch.code in 0xE000..0xF8FF -> score += 3 // private use: typical Big5-as-GB artifact
+                ch.code in 0x3040..0x30FF -> score += 5 // kana: Big5 bytes misread as GB18030 often yield kana
                 ch.code < 0x20 && ch != '\n' && ch != '\r' && ch != '\t' -> score += 5
             }
         }

@@ -1539,6 +1539,7 @@ fn decode_lyrics_bytes(bytes: &[u8]) -> Option<String> {
             .map(|c| match c {
                 '\u{fffd}' => 100,
                 '\u{e000}'..='\u{f8ff}' => 50,
+                '\u{3040}'..='\u{30ff}' => 50, // kana: Big5 misread as GB18030
                 c if c.is_control() && !matches!(c, '\n' | '\r' | '\t') => 50,
                 _ => 0,
             })

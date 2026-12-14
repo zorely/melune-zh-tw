@@ -263,7 +263,7 @@ fn mp4_container_codec(path: &Path) -> Option<Mp4Codec> {
     let mut file = File::open(path).ok()?;
     Mp4File::read_from(&mut file, ParseOptions::new())
         .ok()
-        .and_then(|mp4| mp4.properties().codec().copied())
+        .map(|mp4| *mp4.properties().codec())
 }
 
 fn mp4_container_is_alac(path: &Path) -> bool {

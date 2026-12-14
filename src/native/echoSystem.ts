@@ -29,6 +29,9 @@ export interface AppLaunchFlags {
 
 export type HapticStyle = 'light' | 'medium' | 'heavy' | 'selection' | 'success';
 
+/** Launcher icon artwork: hand-drawn (default) or 3D clay (alternate). */
+export type LauncherIconVariant = 'hand' | 'clay';
+
 export interface UpdateDownloadCandidate {
   url: string;
   label: string;
@@ -282,6 +285,8 @@ export interface EchoSystemPluginInterface {
   previewDesktopLyrics(options?: { durationMs?: number }): Promise<{ shown: boolean; needsOverlayPermission?: boolean }>;
   haptic(options: { style?: HapticStyle }): Promise<void>;
   setHapticsEnabled(options: { enabled: boolean }): Promise<void>;
+  getLauncherIcon(): Promise<{ variant: LauncherIconVariant }>;
+  setLauncherIcon(options: { variant: LauncherIconVariant }): Promise<{ variant: LauncherIconVariant }>;
   moveToBackground(): Promise<void>;
   exitApp(): Promise<void>;
   getLaunchFlags(): Promise<AppLaunchFlags>;
@@ -659,6 +664,27 @@ export const echoSystem = {
       void EchoSystemNative.haptic({ style }).catch(() => {});
     } else if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(style === 'heavy' ? 18 : style === 'medium' ? 10 : 6);
+    }
+  },
+
+  /** Android alternate launcher icon; null when unsupported (web/desktop). */
+  async getLauncherIcon(): Promise<LauncherIconVariant | null> {
+    if (!Capacitor.isNativePlatform()) return null;
+    try {
+      const res = await EchoSystemNative.getLauncherIcon();
+      return res.variant === 'clay' ? 'clay' : 'hand';
+    } catch {
+      return null;
+    }
+  },
+
+  async setLauncherIcon(variant: LauncherIconVariant): Promise<LauncherIconVariant | null> {
+    if (!Capacitor.isNativePlatform()) return null;
+    try {
+      const res = await EchoSystemNative.setLauncherIcon({ variant });
+      return res.variant === 'clay' ? 'clay' : 'hand';
+    } catch {
+      return null;
     }
   },
 

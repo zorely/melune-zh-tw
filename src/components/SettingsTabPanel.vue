@@ -54,6 +54,7 @@ import { needsFormFactorSwitchConfirmation, type UiFormFactorOverride } from '@/
 import {
   echoSystem,
   type DeviceRomInfo,
+  type LauncherIconVariant,
 } from '@/native/echoSystem';
 import { echoPlayer, type PlaybackDiagnosticsReport } from '@/native/echoPlayer';
 import { exportLocalBackupJson, restoreLocalBackupJson } from '@/services/backup/backupService';
@@ -112,6 +113,25 @@ const snapshotUsedBytes = ref(0);
 const snapshotPlaylistCount = ref(0);
 const clearingSnapshots = ref(false);
 const checkingUpdate = ref(false);
+const launcherIconVariant = ref<LauncherIconVariant | null>(null);
+
+const launcherIconOptions = computed(() => [
+  { id: 'hand' as LauncherIconVariant, label: t('settings.launcherIconHand') },
+  { id: 'clay' as LauncherIconVariant, label: t('settings.launcherIconClay') },
+]);
+
+async function loadLauncherIcon() {
+  launcherIconVariant.value = await echoSystem.getLauncherIcon();
+}
+
+async function selectLauncherIcon(variant: LauncherIconVariant) {
+  if (variant === launcherIconVariant.value) return;
+  echoSystem.haptic('selection');
+  const applied = await echoSystem.setLauncherIcon(variant);
+  if (applied) launcherIconVariant.value = applied;
+}
+
+void loadLauncherIcon();
 const appVersion = ref(FALLBACK_APP_VERSION);
 
 function formatStorageSize(bytes: number): string {
@@ -895,6 +915,29 @@ async function handleCopyDiagnostics() {
           data-splash-animation-toggle
         />
       </label>
+
+      <!-- Alternate Launcher Icon (Android activity-alias: hand-drawn / 3D clay) -->
+      <div v-if="launcherIconVariant" class="px-4 py-3.5 space-y-2.5" data-launcher-icon-setting>
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="st-badge st-tone-indigo">
+            <Icon :icon="iconSparkles" class="w-4 h-4" />
+          </span>
+          <div class="min-w-0">
+            <div class="text-[14px] font-semibold text-[var(--text-primary)] truncate">
+              {{ t('settings.launcherIcon') }}
+            </div>
+            <div class="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
+              {{ t('settings.launcherIconSub') }}
+            </div>
+          </div>
+        </div>
+        <SegmentedControl
+          :model-value="launcherIconVariant"
+          :options="launcherIconOptions"
+          data-launcher-icon-control
+          @update:model-value="(v) => selectLauncherIcon(v as LauncherIconVariant)"
+        />
+      </div>
 
       <!-- Single-APK Multi-Platform Form-Factor Selector (Auto / Mobile / Car / TV) -->
       <div class="px-4 py-3.5 space-y-2.5" data-form-factor-setting>

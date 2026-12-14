@@ -5,6 +5,7 @@ import iconBrandGithub from '@iconify/icons-tabler/brand-github';
 import iconRefresh from '@iconify/icons-tabler/refresh';
 import iconShieldCheck from '@iconify/icons-tabler/shield-check';
 import PureToneMark from './PureToneMark.vue';
+import miyinClayIcon from '@/assets/miyin-icon-clay.png';
 import {
   APP_AUTHOR,
   APP_REPO_URL,
@@ -75,6 +76,13 @@ function openGithub() {
     :class="`is-${props.variant}`"
     data-melune-brand-about-card
   >
+    <img
+      :src="miyinClayIcon"
+      alt=""
+      class="ml-brand-hero"
+      draggable="false"
+      data-melune-brand-hero
+    />
     <div class="ml-brand-top">
       <PureToneMark :size="props.variant === 'car' ? 46 : 52" class="ml-brand-logo shrink-0" />
       <div class="min-w-0 flex-1">
@@ -170,6 +178,19 @@ function openGithub() {
   padding: 16px 18px;
   border-radius: 18px;
   gap: 11px;
+}
+
+.ml-brand-hero {
+  width: 100%;
+  height: 190px;
+  object-fit: cover;
+  object-position: 50% 30%;
+  border-radius: 16px;
+  display: block;
+}
+
+.ml-brand-card.is-car .ml-brand-hero {
+  height: 130px;
 }
 
 .ml-brand-top {

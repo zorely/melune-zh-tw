@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
-import PureToneMark from './PureToneMark.vue';
+import miyinClayIcon from '@/assets/miyin-icon-clay.png';
 
 const props = withDefaults(
   defineProps<{
@@ -130,7 +130,7 @@ onUnmounted(() => {
       <!-- Center Moonlit Emblem & Poetic Brand Copy -->
       <div class="flex flex-col items-center text-center relative z-10 -mt-6 max-w-[330px]">
         <div class="ml-emblem-wrap" :class="{ 'is-on': revealed }">
-          <PureToneMark :size="84" />
+          <img :src="miyinClayIcon" alt="" class="ml-clay-emblem" draggable="false" />
         </div>
 
         <div class="ml-brand-copy mt-6" :class="{ 'is-on': revealed }">
@@ -215,6 +215,13 @@ onUnmounted(() => {
   opacity: 0.92;
   transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1), opacity 500ms ease;
   filter: drop-shadow(0 18px 40px rgba(4, 10, 36, 0.55));
+}
+.ml-clay-emblem {
+  width: 132px;
+  height: 132px;
+  border-radius: 31px;
+  display: block;
+  box-shadow: 0 18px 44px rgba(20, 8, 60, 0.45);
 }
 .ml-emblem-wrap.is-on {
   transform: scale(1);

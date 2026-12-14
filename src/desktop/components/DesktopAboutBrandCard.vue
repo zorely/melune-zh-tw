@@ -11,6 +11,7 @@ import iconSparkles from '@iconify/icons-tabler/sparkles';
 import iconWorld from '@iconify/icons-tabler/world';
 import ChangelogCardView from '@/components/ChangelogCardView.vue';
 import PureToneMark from '@/components/PureToneMark.vue';
+import miyinClayIcon from '@/assets/miyin-icon-clay.png';
 import { echoSystem } from '@/native/echoSystem';
 import {
   APP_AUTHOR,
@@ -74,6 +75,14 @@ async function copyDiagnostics() {
         />
 
         <div class="relative z-10">
+          <img
+            :src="miyinClayIcon"
+            alt=""
+            class="w-full h-[210px] object-cover rounded-2xl mb-5 block"
+            style="object-position: 50% 30%"
+            draggable="false"
+            data-desktop-brand-hero
+          />
           <div class="flex flex-wrap items-center justify-between gap-4">
             <div class="flex items-center gap-3.5 min-w-0">
               <PureToneMark

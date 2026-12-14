@@ -781,6 +781,61 @@ class EchoSystemPlugin : Plugin() {
         call.resolve()
     }
 
+    // Alternate launcher icon (hand-drawn default vs 3D clay). Exactly one
+    // activity-alias stays enabled; enable the target first so the launcher
+    // never sees zero entry points.
+    private fun launcherAlias(variant: String): ComponentName {
+        val cls = if (variant == "clay") {
+            "com.xhd2005.puretone.MiyinClayLauncher"
+        } else {
+            "com.xhd2005.puretone.MeluneLauncher"
+        }
+        return ComponentName(context.packageName, cls)
+    }
+
+    private fun currentLauncherIconVariant(): String {
+        val state = try {
+            context.packageManager.getComponentEnabledSetting(launcherAlias("clay"))
+        } catch (_: Exception) {
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+        }
+        // Clay alias is android:enabled="false" in the manifest, so DEFAULT
+        // means hand-drawn; only an explicit ENABLED means clay is active.
+        return if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) "clay" else "hand"
+    }
+
+    @PluginMethod
+    fun getLauncherIcon(call: PluginCall) {
+        val ret = JSObject()
+        ret.put("variant", currentLauncherIconVariant())
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun setLauncherIcon(call: PluginCall) {
+        val variant = if (call.getString("variant") == "clay") "clay" else "hand"
+        val other = if (variant == "clay") "hand" else "clay"
+        try {
+            val pm = context.packageManager
+            pm.setComponentEnabledSetting(
+                launcherAlias(variant),
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+            pm.setComponentEnabledSetting(
+                launcherAlias(other),
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        } catch (e: Exception) {
+            call.reject("setLauncherIcon failed: ${e.message}")
+            return
+        }
+        val ret = JSObject()
+        ret.put("variant", currentLauncherIconVariant())
+        call.resolve(ret)
+    }
+
     @PluginMethod
     fun moveToBackground(call: PluginCall) {
         activity?.runOnUiThread {

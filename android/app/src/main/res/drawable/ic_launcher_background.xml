@@ -6,47 +6,20 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- MIYIN Deep Moonlit Indigo-Sapphire Liquid Glass Gradient -->
+    <!-- MIYIN icon background: purple-pink starry gradient matching the
+         approved artwork, behind the inset foreground illustration. -->
     <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="19"
+                android:startX="54"
                 android:startY="0"
-                android:endX="89"
+                android:endX="54"
                 android:endY="108">
-                <item android:color="#FF3456BE" android:offset="0.0" />
-                <item android:color="#FF1A2D70" android:offset="0.48" />
-                <item android:color="#FF0B1336" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Soft Lunar Top Ambient Glow -->
-    <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="37"
-                android:centerY="15"
-                android:gradientRadius="65">
-                <item android:color="#60A6CCFF" android:offset="0.0" />
-                <item android:color="#186A95F7" android:offset="0.48" />
-                <item android:color="#006A95F7" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Subtle Twilight Violet Rim Sheen -->
-    <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="91"
-                android:centerY="93"
-                android:gradientRadius="56">
-                <item android:color="#427B6BFF" android:offset="0.0" />
-                <item android:color="#007B6BFF" android:offset="1.0" />
+                <item android:color="#FF2A0A5E" android:offset="0.0" />
+                <item android:color="#FF5E208C" android:offset="0.45" />
+                <item android:color="#FFA04096" android:offset="0.75" />
+                <item android:color="#FFCD66A4" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>

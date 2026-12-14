@@ -978,21 +978,21 @@ mod tests {
         assert_eq!(&first, b"HELLO_");
 
         // Append remaining 6 bytes while reader is open
-        w.write_all(b"MIYIN").unwrap();
+        w.write_all(b"MIYIN_").unwrap();
         w.flush().unwrap();
         drop(w);
         shared.notify_done(12, None);
 
         let mut second = [0u8; 6];
         assert_eq!(reader.read(&mut second).unwrap(), 6);
-        assert_eq!(&second, b"MIYIN");
+        assert_eq!(&second, b"MIYIN_");
 
         // Seek back to start and verify byte_len
         assert_eq!(reader.byte_len(), Some(12));
         reader.seek(SeekFrom::Start(0)).unwrap();
         let mut all = [0u8; 12];
         assert_eq!(reader.read(&mut all).unwrap(), 12);
-        assert_eq!(&all, b"HELLO_MELUNE");
+        assert_eq!(&all, b"HELLO_MIYIN_");
 
         // Dropping reader must immediately delete the temporary .part file
         drop(reader);

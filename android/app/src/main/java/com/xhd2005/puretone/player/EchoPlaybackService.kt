@@ -6395,7 +6395,7 @@ class EchoPlaybackService : MediaLibraryService() {
             if (cleanVariant == "vocal") {
                 val matched = labels.indexOfFirst { raw ->
                     val label = raw?.lowercase().orEmpty()
-                    label.contains("人聲") ||
+                    label.contains("人聲") || label.contains("人声") ||
                         label.contains("vocal") ||
                         label.contains("voice") ||
                         label.contains("vox") ||

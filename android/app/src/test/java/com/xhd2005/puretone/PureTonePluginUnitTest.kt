@@ -455,10 +455,10 @@ class PureTonePluginUnitTest {
         assertEquals(CommandButton.ICON_REPEAT_ALL, EchoPlaybackService.resolvePlayModeCommandIcon("sequence"))
         assertEquals(CommandButton.ICON_REPEAT_ALL, EchoPlaybackService.resolvePlayModeCommandIcon("fm"))
 
-        assertEquals("随机播放", EchoPlaybackService.resolvePlayModeLabel("shuffle"))
-        assertEquals("单曲循环", EchoPlaybackService.resolvePlayModeLabel("repeat-one"))
-        assertEquals("私人电台", EchoPlaybackService.resolvePlayModeLabel("fm"))
-        assertEquals("列表循环", EchoPlaybackService.resolvePlayModeLabel("sequence"))
+        assertEquals("隨機播放", EchoPlaybackService.resolvePlayModeLabel("shuffle"))
+        assertEquals("單曲循環", EchoPlaybackService.resolvePlayModeLabel("repeat-one"))
+        assertEquals("私人電台", EchoPlaybackService.resolvePlayModeLabel("fm"))
+        assertEquals("列表循環", EchoPlaybackService.resolvePlayModeLabel("sequence"))
     }
 
     @Test
@@ -563,8 +563,8 @@ class PureTonePluginUnitTest {
         assertEquals("Music/QQMusic", EchoSystemPlugin.normalizeLocalAudioFolder("Music/QQMusic/"))
         assertEquals("NetEase/cloudmusic", EchoSystemPlugin.normalizeLocalAudioFolder("/storage/emulated/0/Download/NetEase/cloudmusic/song.flac"))
         assertEquals("Download", EchoSystemPlugin.normalizeLocalAudioFolder("/storage/emulated/0/Download/track.mp3"))
-        assertEquals("根目录", EchoSystemPlugin.normalizeLocalAudioFolder("/storage/emulated/0/root.mp3"))
-        assertEquals("根目录", EchoSystemPlugin.normalizeLocalAudioFolder(""))
+        assertEquals("根目錄", EchoSystemPlugin.normalizeLocalAudioFolder("/storage/emulated/0/root.mp3"))
+        assertEquals("根目錄", EchoSystemPlugin.normalizeLocalAudioFolder(""))
 
         // Audio format label extractor
         assertEquals("FLAC", EchoSystemPlugin.inferAudioFormatLabel("song.FLAC", "audio/flac"))
@@ -708,7 +708,7 @@ class PureTonePluginUnitTest {
             EchoSystemPlugin.parseSafTreeDocumentId("primary:Music/HiRes"),
         )
         assertEquals(
-            "根目录" to "内部存储",
+            "根目錄" to "內部儲存",
             EchoSystemPlugin.parseSafTreeDocumentId("primary:"),
         )
         assertEquals(

@@ -339,7 +339,7 @@ class NativePlaybackAndIslandTest {
             events = listOf(FlightEvent(1700000000000L, "EOF_AUTO", "triggering native advance")),
             processExits = listOf(ProcessExitSummary(1700000001000L, 9, PlaybackFlightRecorder.describeExitReason(9), "bg drain", 400)),
         )
-        assertTrue(report.contains("系统进程历史退出记录"))
+        assertTrue(report.contains("系統程式歷史退出記錄"))
         assertTrue(report.contains("EXCESSIVE_RESOURCE"))
         assertTrue(report.contains("EOF_AUTO: triggering native advance"))
     }

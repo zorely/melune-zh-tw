@@ -4430,11 +4430,11 @@ class EchoSystemPlugin : Plugin() {
             "ringtones", "notifications", "alarms",
             "micromsg", "tencent/mobileqq", "tencent/micromsg", "miui/sound_recorder", "coloros/record",
             "wechat", "wxwork", "dingtalk",
-            "錄音", "通話", "語音備忘", "系統鈴聲", "提示音",
+            "錄音", "录音", "通話", "通话", "語音備忘", "语音备忘", "系統鈴聲", "系统铃声", "提示音",
         )
 
         private val RECORDING_NAME_SUBSTRINGS = listOf(
-            "錄音", "通話錄音", "語音備忘", "call@", "callrec", "call_rec", "callrecord", "call_record",
+            "錄音", "录音", "通話錄音", "通话录音", "語音備忘", "语音备忘", "call@", "callrec", "call_rec", "callrecord", "call_record",
             "soundrecord", "audiorecord", "voice_note", "voice_memo", "voicenote", "voicememo",
         )
 

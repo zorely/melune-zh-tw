@@ -2,6 +2,11 @@ name: MELUNE zh-TW ARM64 Build
 
 on:
   workflow_dispatch:
+    inputs:
+      only_macos:
+        description: 'Only build macOS DMG'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -16,6 +21,7 @@ env:
 jobs:
   android-arm64:
     name: Android ARM64 APK
+    if: ${{ !inputs.only_macos }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -83,7 +89,7 @@ jobs:
 
   macos-arm64:
     name: macOS ARM64 DMG
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -127,6 +133,7 @@ jobs:
 
   windows-arm64:
     name: Windows ARM64 Portable
+    if: ${{ !inputs.only_macos }}
     runs-on: windows-11-arm
     steps:
       - name: Preserve LF line endings

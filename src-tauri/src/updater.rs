@@ -116,9 +116,13 @@ pub fn detect_install_mode_from_path(exe_path: &Path) -> DesktopInstallModeInfo 
         .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from("."));
     let has_uninstaller = dir.join("uninstall.exe").exists() || dir.join("Uninstall.exe").exists();
-    let dir_lower = dir.to_string_lossy().to_lowercase();
-    let in_programs = dir_lower.contains("\\programs\\")
-        || dir_lower.contains("\\program files")
+    // Normalize both separators so Windows paths classify correctly on macOS too
+    let dir_lower = exe_path
+        .to_string_lossy()
+        .to_lowercase()
+        .replace('\\', "/");
+    let in_programs = dir_lower.contains("/programs/")
+        || dir_lower.contains("/program files")
         || dir_lower.contains("/applications/");
     let is_installed = has_uninstaller || in_programs;
     DesktopInstallModeInfo {

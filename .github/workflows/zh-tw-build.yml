@@ -78,13 +78,13 @@ jobs:
       - name: Package APK
         run: |
           mkdir -p dist-zh-tw
-          cp android/app/build/outputs/apk/release/app-release.apk dist-zh-tw/Miyin-zh-TW-Android-ARM64.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist-zh-tw/Miyin-zh-TW-Android-ARM64-v2.apk
           ls -la dist-zh-tw
           sha256sum dist-zh-tw/*
       - uses: actions/upload-artifact@v4
         with:
-          name: Miyin-zh-TW-Android-ARM64
-          path: dist-zh-tw/Miyin-zh-TW-Android-ARM64.apk
+          name: Miyin-zh-TW-Android-ARM64-v2
+          path: dist-zh-tw/Miyin-zh-TW-Android-ARM64-v2.apk
           retention-days: 30
 
   macos-arm64:
@@ -122,13 +122,13 @@ jobs:
           mkdir -p dist-zh-tw
           DMG=$(find src-tauri/target/aarch64-apple-darwin/release/bundle/dmg -name '*.dmg' | head -1)
           echo "DMG: $DMG"
-          cp "$DMG" dist-zh-tw/Miyin-zh-TW-macOS-ARM64.dmg
+          cp "$DMG" dist-zh-tw/Miyin-zh-TW-macOS-ARM64-v2.dmg
           ls -la dist-zh-tw
           shasum -a 256 dist-zh-tw/*
       - uses: actions/upload-artifact@v4
         with:
-          name: Miyin-zh-TW-macOS-ARM64
-          path: dist-zh-tw/Miyin-zh-TW-macOS-ARM64.dmg
+          name: Miyin-zh-TW-macOS-ARM64-v2
+          path: dist-zh-tw/Miyin-zh-TW-macOS-ARM64-v2.dmg
           retention-days: 30
 
   windows-arm64:
@@ -194,11 +194,11 @@ jobs:
             "2. 請保持 WebView2Loader.dll 與 MIYIN.exe 在同一目錄。",
             "3. 本版為 GPL-3.0 開源專案 HaydenXue/puretone 的繁體中文修改版。"
           ) | Set-Content -Path (Join-Path $stage "使用說明.txt") -Encoding UTF8
-          Compress-Archive -Path "$stage\*" -DestinationPath (Join-Path $outDir "Miyin-zh-TW-Windows-ARM64-Portable.zip") -Force
+          Compress-Archive -Path "$stage\*" -DestinationPath (Join-Path $outDir "Miyin-zh-TW-Windows-ARM64-Portable-v2.zip") -Force
           Get-ChildItem $outDir
-          Get-FileHash (Join-Path $outDir "Miyin-zh-TW-Windows-ARM64-Portable.zip") -Algorithm SHA256
+          Get-FileHash (Join-Path $outDir "Miyin-zh-TW-Windows-ARM64-Portable-v2.zip") -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         with:
-          name: Miyin-zh-TW-Windows-ARM64
-          path: dist-zh-tw/Miyin-zh-TW-Windows-ARM64-Portable.zip
+          name: Miyin-zh-TW-Windows-ARM64-v2
+          path: dist-zh-tw/Miyin-zh-TW-Windows-ARM64-Portable-v2.zip
           retention-days: 30

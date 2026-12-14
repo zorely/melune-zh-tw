@@ -44,6 +44,8 @@ import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import SongRow from '@/components/SongRow.vue';
 import PlaylistCover from '@/components/PlaylistCover.vue';
+import { useCoverTheme } from '@/composables/useCoverTheme';
+import { convertToTraditional, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 
 const route = useRoute();
 const router = useRouter();
@@ -233,6 +235,25 @@ const displayTotal = computed(() => {
     return Math.max(combinedSongs.value.length, storeCount + localExtra);
   }
   return Math.max(combinedSongs.value.length, totalCount.value + localExtra, expectedCount.value);
+});
+
+// Cover-dominant-colour page theme + display-layer Traditional conversion
+// (English names stay as-is; raw `name`/`intro` remain for edit logic).
+const themeCover = computed(
+  () => cover.value || storePlaylist.value?.coverUrl || fallbackCovers.value[0] || songs.value[0]?.coverUrl || '',
+);
+const { themeStyle } = useCoverTheme(themeCover);
+const displayName = computed(() => {
+  void zhConvertVersion.value;
+  return convertToTraditional(name.value);
+});
+const displayIntro = computed(() => {
+  void zhConvertVersion.value;
+  return intro.value ? convertToTraditional(intro.value) : '';
+});
+const displayCreator = computed(() => {
+  void zhConvertVersion.value;
+  return storePlaylist.value?.creator ? convertToTraditional(storePlaylist.value.creator) : '';
 });
 
 watch(
@@ -565,6 +586,7 @@ function handleManualSync() {
 }
 
 onMounted(async () => {
+  void ensureZhConvertLoaded();
   await hydrateSortModeForPlaylist();
   if (accounts.isLoggedIn && !playlistsStore.playlists.length) {
     await playlistsStore.fetchPlaylists(false);
@@ -606,7 +628,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="h-full flex flex-col relative">
+  <div class="h-full flex flex-col relative detail-themed" :style="themeStyle" data-playlist-detail>
     <header class="sticky-bar" :class="{ 'sticky-glass': headerGlassActive }">
       <div class="h-11 px-3 flex items-center justify-between gap-1.5">
         <button
@@ -622,7 +644,7 @@ onUnmounted(() => {
           class="text-[16px] font-semibold truncate flex-1 text-center text-[var(--text-primary)] pointer-events-none"
           :style="{ opacity: compactTitleOpacity }"
         >
-          {{ batchMode ? t('playlist.selectedCount', { count: selectedSongs.length }) : name }}
+          {{ batchMode ? t('playlist.selectedCount', { count: selectedSongs.length }) : displayName }}
         </span>
 
         <div v-if="batchMode" class="flex items-center gap-1 shrink-0">
@@ -694,12 +716,12 @@ onUnmounted(() => {
         class="px-6 md:px-7 pt-[calc(var(--safe-top)+56px)] pb-5 text-center md:text-left md:flex md:items-end md:gap-7 max-w-[1380px] mx-auto w-full"
         data-playlist-hero
       >
-        <div class="w-[212px] h-[212px] md:w-[196px] md:h-[196px] mx-auto md:mx-0 rounded-[18px] overflow-hidden shadow-2xl shrink-0">
+        <div class="detail-cover-enter w-[212px] h-[212px] md:w-[196px] md:h-[196px] mx-auto md:mx-0 rounded-[18px] overflow-hidden shadow-2xl shrink-0">
           <PlaylistCover
             :playlist-key="cacheKey"
             :cover-url="cover"
             :fallback-covers="fallbackCovers"
-            :alt="name"
+            :alt="displayName"
           />
         </div>
 
@@ -709,7 +731,7 @@ onUnmounted(() => {
             :style="{ opacity: heroTitleOpacity }"
           >
             <h1 class="text-[22px] md:text-[28px] font-bold tracking-tight text-[var(--text-primary)] leading-snug m-0 min-w-0">
-              {{ name }}
+              {{ displayName }}
             </h1>
             <button
               v-if="isOwner && !isFavorite && listId"
@@ -723,11 +745,15 @@ onUnmounted(() => {
             </button>
           </div>
 
+          <div v-if="displayCreator" class="text-[13.5px] font-semibold text-[var(--text-secondary)] mt-1">
+            {{ displayCreator }}
+          </div>
+
           <p
-            v-if="intro"
+            v-if="displayIntro"
             class="text-[12.5px] md:text-[13.5px] text-[var(--text-secondary)] mt-1.5 line-clamp-2 max-w-xs md:max-w-xl mx-auto md:mx-0 leading-relaxed"
           >
-            {{ intro }}
+            {{ displayIntro }}
           </p>
 
           <div
@@ -753,7 +779,7 @@ onUnmounted(() => {
           <div class="grid grid-cols-2 gap-3 mt-4.5 max-w-sm md:max-w-[320px] mx-auto md:mx-0">
             <button
               type="button"
-              class="h-11 rounded-[14px] am-accent-bg text-[var(--accent-fg)] text-[15px] font-semibold border-0 flex items-center justify-center gap-1.5 am-tap shadow-sm"
+              class="h-11 rounded-full am-accent-bg text-[var(--accent-fg)] text-[15px] font-semibold border-0 flex items-center justify-center gap-1.5 am-tap shadow-sm"
               :disabled="!filteredSongs.length"
               @click="player.playQueue(filteredSongs, 0)"
             >
@@ -762,7 +788,7 @@ onUnmounted(() => {
             </button>
             <button
               type="button"
-              class="h-11 rounded-[14px] bg-[var(--bg-subtle)] am-accent-text text-[15px] font-semibold border-0 flex items-center justify-center gap-1.5 am-tap"
+              class="h-11 rounded-full bg-[var(--bg-subtle)] am-accent-text text-[15px] font-semibold border-0 flex items-center justify-center gap-1.5 am-tap"
               :disabled="!filteredSongs.length"
               @click="shufflePlay"
             >
@@ -847,12 +873,16 @@ onUnmounted(() => {
       </div>
       <div v-else>
         <div
-          v-for="song in filteredSongs"
+          v-for="(song, idx) in filteredSongs"
           :key="songKey(song)"
           :data-song-key="songKey(song)"
         >
           <SongRow
             :song="song"
+            :index="idx"
+            :show-cover="false"
+            show-index
+            show-duration
             :highlighted="highlightedSongKey === songKey(song)"
             :playlist-context="playlistContext"
             :selectable="batchMode"

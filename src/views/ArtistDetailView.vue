@@ -21,6 +21,7 @@ import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import SongRow from '@/components/SongRow.vue';
 import AlbumStackView from '@/components/AlbumStackView.vue';
+import AlbumShelfView from '@/components/AlbumShelfView.vue';
 import AlbumDisplayToggle from '@/components/AlbumDisplayToggle.vue';
 import { useSettingsStore } from '@/stores/settings';
 
@@ -469,6 +470,11 @@ watch(artistId, () => void bootstrap());
           <div class="flex justify-end"><AlbumDisplayToggle /></div>
           <AlbumStackView
             v-if="settings.albumDisplayMode === 'stack'"
+            :items="albums"
+            @select="(item) => openAlbum(item as AlbumSummary)"
+          />
+          <AlbumShelfView
+            v-else-if="settings.albumDisplayMode === 'shelf'"
             :items="albums"
             @select="(item) => openAlbum(item as AlbumSummary)"
           />

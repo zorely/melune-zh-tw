@@ -99,7 +99,7 @@ export interface PersistedSettings {
   lyricOffsets: Record<string, number>;
   showTranslation: boolean;
   lyricsToTraditional: boolean;
-  albumDisplayMode: 'grid' | 'stack';
+  albumDisplayMode: 'grid' | 'stack' | 'shelf';
   showRomanization?: boolean;
   showCoverLyricsPreview: boolean;
   coverLyricsFontSize?: LyricFontSize;
@@ -415,7 +415,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const lyricOffsets = ref<Record<string, number>>({});
   const showTranslation = ref<boolean>(DEFAULTS.showTranslation);
   const lyricsToTraditional = ref<boolean>(DEFAULTS.lyricsToTraditional);
-  const albumDisplayMode = ref<'grid' | 'stack'>(DEFAULTS.albumDisplayMode);
+  const albumDisplayMode = ref<'grid' | 'stack' | 'shelf'>(DEFAULTS.albumDisplayMode);
   const showRomanization = ref<boolean>(DEFAULTS.showRomanization ?? true);
   const showCoverLyricsPreview = ref<boolean>(DEFAULTS.showCoverLyricsPreview);
   const coverLyricsFontSize = ref<LyricFontSize>(DEFAULTS.coverLyricsFontSize ?? 'large');
@@ -764,7 +764,10 @@ export const useSettingsStore = defineStore('settings', () => {
     showTranslation.value = saved.showTranslation ?? DEFAULTS.showTranslation;
     lyricsToTraditional.value =
       typeof saved.lyricsToTraditional === 'boolean' ? saved.lyricsToTraditional : DEFAULTS.lyricsToTraditional;
-    albumDisplayMode.value = saved.albumDisplayMode === 'stack' ? 'stack' : 'grid';
+    albumDisplayMode.value =
+      saved.albumDisplayMode === 'stack' || saved.albumDisplayMode === 'shelf'
+        ? saved.albumDisplayMode
+        : 'grid';
     showRomanization.value =
       typeof saved.showRomanization === 'boolean' ? saved.showRomanization : (DEFAULTS.showRomanization ?? true);
     showCoverLyricsPreview.value = saved.showCoverLyricsPreview ?? DEFAULTS.showCoverLyricsPreview;
@@ -1112,7 +1115,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     if (typeof saved.showTranslation === 'boolean') showTranslation.value = saved.showTranslation;
     if (typeof saved.lyricsToTraditional === 'boolean') lyricsToTraditional.value = saved.lyricsToTraditional;
-    if (saved.albumDisplayMode === 'stack' || saved.albumDisplayMode === 'grid') albumDisplayMode.value = saved.albumDisplayMode;
+    if (saved.albumDisplayMode === 'stack' || saved.albumDisplayMode === 'shelf' || saved.albumDisplayMode === 'grid') albumDisplayMode.value = saved.albumDisplayMode;
     if (typeof saved.showRomanization === 'boolean') showRomanization.value = saved.showRomanization;
     if (typeof saved.showCoverLyricsPreview === 'boolean') showCoverLyricsPreview.value = saved.showCoverLyricsPreview;
     if (saved.coverLyricsFontSize !== undefined) {

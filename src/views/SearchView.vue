@@ -11,7 +11,7 @@ import iconChevronRight from '@iconify/icons-tabler/chevron-right';
 import iconWaveSine from '@iconify/icons-tabler/wave-sine';
 import type { AlbumSummary, ArtistSummary, HotSearchTab, PlaylistSummary, Song } from '@/types/music';
 import { formatCompactCount, kugouApi } from '@/services/kugou/kugouEngine';
-import { getPlaylistCacheKey } from '@/services/playback/playlistCoverResolver';
+import { getPlaylistCacheKey, getResolvedPlaylistCovers } from '@/services/playback/playlistCoverResolver';
 import { echoSystem } from '@/native/echoSystem';
 import { useNetworkStore } from '@/stores/network';
 import { usePlayerStore } from '@/stores/player';
@@ -22,6 +22,7 @@ import AvatarButton from '@/components/AvatarButton.vue';
 import SongRow from '@/components/SongRow.vue';
 import PlaylistCover from '@/components/PlaylistCover.vue';
 import AlbumStackView from '@/components/AlbumStackView.vue';
+import AlbumShelfView, { type AlbumShelfItem } from '@/components/AlbumShelfView.vue';
 import AlbumDisplayToggle from '@/components/AlbumDisplayToggle.vue';
 import { useSettingsStore } from '@/stores/settings';
 
@@ -187,6 +188,24 @@ function openArtist(art: ArtistSummary) {
     path: `/artist/${encodeURIComponent(art.id)}`,
     query: { name: art.name, avatar: art.avatar },
   });
+}
+
+function openSearchPlaylist(pl: PlaylistSummary) {
+  void router.push({ path: `/playlist/${encodeURIComponent(pl.globalCollectionId || pl.id)}`, query: { name: pl.name, cover: pl.coverUrl, count: String(pl.trackCount), owner: '0', intro: pl.description || '', createUserId: pl.createUserId || '', createListId: pl.createListId || '' } });
+}
+
+// Shelf/stack items for the playlist tab, sharing the album display mode.
+const playlistShelfItems = computed<AlbumShelfItem[]>(() =>
+  playlists.value.map((pl) => ({
+    id: pl.globalCollectionId || pl.id,
+    name: pl.name,
+    subtitle: pl.creator || t('search.songUnitShort', { count: pl.trackCount }),
+    coverUrl: getResolvedPlaylistCovers(getPlaylistCacheKey(pl), pl.coverUrl)[0] || pl.coverUrl || '',
+  })),
+);
+function openPlaylistShelfItem(item: AlbumShelfItem) {
+  const pl = playlists.value.find((p) => (p.globalCollectionId || p.id) === item.id);
+  if (pl) openSearchPlaylist(pl);
 }
 
 function openAlbum(al: AlbumSummary) {
@@ -397,6 +416,11 @@ function openAlbum(al: AlbumSummary) {
                 :items="albums"
                 @select="(item) => openAlbum(item as AlbumSummary)"
               />
+              <AlbumShelfView
+                v-else-if="settings.albumDisplayMode === 'shelf'"
+                :items="albums"
+                @select="(item) => openAlbum(item as AlbumSummary)"
+              />
               <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-4">
               <div
                 v-for="al in albums"
@@ -420,12 +444,24 @@ function openAlbum(al: AlbumSummary) {
           <!-- Tab 4: Playlists -->
           <div v-else key="search-playlist" class="px-5">
             <div v-if="!playlists.length" class="py-12 text-center text-[14px] text-[var(--text-secondary)]">{{ t('search.noResults') }}</div>
+            <template v-else>
+              <div class="flex justify-end pb-3"><AlbumDisplayToggle /></div>
+              <AlbumStackView
+                v-if="settings.albumDisplayMode === 'stack'"
+                :items="playlistShelfItems.map((p) => ({ id: p.id, name: p.name, artist: p.subtitle || '', coverUrl: p.coverUrl }))"
+                @select="openPlaylistShelfItem"
+              />
+              <AlbumShelfView
+                v-else-if="settings.albumDisplayMode === 'shelf'"
+                :items="playlistShelfItems"
+                @select="openPlaylistShelfItem"
+              />
             <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-4">
               <div
                 v-for="pl in playlists"
                 :key="pl.id"
                 class="cursor-pointer am-tap min-w-0"
-                @click="router.push({ path: `/playlist/${encodeURIComponent(pl.globalCollectionId || pl.id)}`, query: { name: pl.name, cover: pl.coverUrl, count: String(pl.trackCount), owner: '0', intro: pl.description || '', createUserId: pl.createUserId || '', createListId: pl.createListId || '' } })"
+                @click="openSearchPlaylist(pl)"
               >
                 <div class="aspect-square rounded-[14px] overflow-hidden shadow-sm">
                   <PlaylistCover
@@ -438,6 +474,7 @@ function openAlbum(al: AlbumSummary) {
                 <div class="text-[12px] text-[var(--text-secondary)] tabular-nums">{{ t('search.songUnitShort', { count: pl.trackCount }) }}</div>
               </div>
             </div>
+            </template>
           </div>
         </Transition>
         </div>
@@ -568,6 +605,7 @@ function openAlbum(al: AlbumSummary) {
   gap: 8px;
 }
 
+/* Capsule tab bar (Albums | Playlists shelf-style switch). */
 .srch-tab-bar {
   position: relative;
   display: grid;
@@ -575,6 +613,8 @@ function openAlbum(al: AlbumSummary) {
   height: 40px;
   contain: layout paint style;
   isolation: isolate;
+  background: var(--bg-subtle, rgb(127 127 127 / 0.16));
+  border-radius: 999px;
 }
 
 .srch-tab-btn {
@@ -592,19 +632,26 @@ function openAlbum(al: AlbumSummary) {
 
 .srch-tab-indicator {
   position: absolute;
+  top: 0;
   bottom: 0;
-  height: 2.5px;
+  padding: 3px;
+  box-sizing: border-box;
   pointer-events: none;
-  display: flex;
-  justify-content: center;
   transition: left 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .srch-tab-indicator::after {
   content: '';
-  width: 28px;
+  display: block;
+  width: 100%;
   height: 100%;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--bg-elevated, #fff);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.16);
+}
+.srch-tab-btn:focus-visible {
+  outline: 2px solid var(--accent, #888);
+  outline-offset: -2px;
+  border-radius: 999px;
 }
 </style>

@@ -195,8 +195,8 @@ const keepScreenOnOptions = computed<Array<{ id: KeepScreenOnMode; label: string
 
 const langOptions = computed<Array<{ id: AppLocale; label: string }>>(() => [
   { id: 'system', label: t('settings.lang.system') },
-  { id: 'zh-CN', label: t('settings.lang.zhCN') },
   { id: 'zh-TW', label: t('settings.lang.zhTW') },
+  { id: 'zh-CN', label: t('settings.lang.zhCN') },
   { id: 'en', label: t('settings.lang.en') },
 ]);
 
@@ -212,11 +212,11 @@ const lyricSizeOptions = computed<Array<{ id: LyricFontSize; label: string }>>((
 ]);
 
 const defaultPlaylistSortOptions = computed<Array<{ id: 'default' | 'newest' | 'oldest' | 'title' | 'artist'; label: string }>>(() => [
-  { id: 'default', label: '預設' },
-  { id: 'newest', label: '最新' },
-  { id: 'oldest', label: '最早' },
-  { id: 'title', label: '歌名' },
-  { id: 'artist', label: '歌手' },
+  { id: 'default', label: t('sort.default') },
+  { id: 'newest', label: t('sort.newest') },
+  { id: 'oldest', label: t('sort.oldest') },
+  { id: 'title', label: t('sort.title') },
+  { id: 'artist', label: t('sort.artist') },
 ]);
 
 const lyricRenderModeOptions = computed<Array<{ id: LyricRenderMode; label: string }>>(() => [
@@ -289,12 +289,12 @@ const desktopLyricsColorOptions = computed<Array<{ id: DesktopLyricsColorPreset;
   { id: 'cyan', label: t('settings.desktopLyricsColorCyan') },
 ]);
 
-const formFactorOptions: Array<{ id: UiFormFactorOverride; label: string }> = [
-  { id: 'auto', label: '自動識別' },
-  { id: 'mobile', label: '手機平板' },
-  { id: 'car', label: '車機' },
-  { id: 'tv', label: '電視' },
-];
+const formFactorOptions = computed<Array<{ id: UiFormFactorOverride; label: string }>>(() => [
+  { id: 'auto', label: t('settings.formAuto') },
+  { id: 'mobile', label: t('settings.formMobile') },
+  { id: 'car', label: t('settings.formCar') },
+  { id: 'tv', label: t('settings.formTv') },
+]);
 
 function selectFormFactorMode(mode: UiFormFactorOverride) {
   if (settings.uiFormFactorMode === mode) return;
@@ -833,7 +833,24 @@ async function handleCopyDiagnostics() {
         </button>
         <SmoothCollapse :open="showLanguagePanel">
           <div class="px-4 pb-3.5 pt-0.5">
-            <SegmentedControl v-model="settings.locale" :options="langOptions" />
+            <div class="grid grid-cols-2 gap-2" role="radiogroup" :aria-label="t('settings.language')">
+              <button
+                v-for="opt in langOptions"
+                :key="opt.id"
+                type="button"
+                role="radio"
+                :aria-checked="settings.locale === opt.id"
+                class="h-10 rounded-[12px] border text-[13px] font-semibold am-tap"
+                :class="
+                  settings.locale === opt.id
+                    ? 'am-accent-bg text-[var(--accent-fg)] border-transparent'
+                    : 'bg-[var(--bg-subtle)] text-[var(--text-primary)] border-[var(--hairline)]'
+                "
+                @click="echoSystem.haptic('selection'); settings.locale = opt.id"
+              >
+                {{ opt.label }}
+              </button>
+            </div>
           </div>
         </SmoothCollapse>
       </div>
@@ -864,10 +881,10 @@ async function handleCopyDiagnostics() {
           </span>
           <div class="min-w-0">
             <div class="text-[14px] font-medium text-[var(--text-primary)] leading-snug">
-              啟動品牌動畫
+              {{ t('settings.splashAnim') }}
             </div>
             <div class="text-[11px] text-[var(--text-secondary)] leading-snug truncate mt-0.5">
-              預設關閉以實現冷啟動秒進主介面
+              {{ t('settings.splashAnimSub') }}
             </div>
           </div>
         </div>
@@ -887,10 +904,10 @@ async function handleCopyDiagnostics() {
           </span>
           <div class="min-w-0">
             <div class="text-[14px] font-semibold text-[var(--text-primary)] truncate">
-              裝置介面形態
+              {{ t('settings.formFactor') }}
             </div>
             <div class="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
-              單一通用安裝包自動識別手機、平板、車機與電視，亦可手動一鍵切換
+              {{ t('settings.formFactorSub') }}
             </div>
           </div>
         </div>
@@ -1034,8 +1051,8 @@ async function handleCopyDiagnostics() {
 
               <label class="p-3 flex items-center justify-between gap-3 cursor-pointer" data-romanization-setting>
                 <div class="min-w-0">
-                  <div class="text-[13px] font-medium text-[var(--text-primary)] leading-snug">顯示音譯 / 羅馬音</div>
-                  <div class="text-[11px] text-[var(--text-secondary)] leading-snug truncate mt-0.5">日韓等外語歌曲自動展示羅馬音 / 音譯輔助</div>
+                  <div class="text-[13px] font-medium text-[var(--text-primary)] leading-snug">{{ t('settings.showRomanization') }}</div>
+                  <div class="text-[11px] text-[var(--text-secondary)] leading-snug truncate mt-0.5">{{ t('settings.showRomanizationSub') }}</div>
                 </div>
                 <input v-model="settings.showRomanization" type="checkbox" class="ios-switch shrink-0" />
               </label>
@@ -1049,12 +1066,12 @@ async function handleCopyDiagnostics() {
               </label>
 
               <div v-if="settings.showCoverLyricsPreview" class="p-3 space-y-2" data-cover-lyric-size-setting>
-                <div class="text-[12.5px] font-semibold text-[var(--text-secondary)]">封面小歌詞字號</div>
+                <div class="text-[12.5px] font-semibold text-[var(--text-secondary)]">{{ t('settings.coverLyricSize') }}</div>
                 <SegmentedControl v-model="settings.coverLyricsFontSize" :options="lyricSizeOptions" />
               </div>
 
               <div class="p-3 space-y-2" data-default-playlist-sort-setting>
-                <div class="text-[12.5px] font-semibold text-[var(--text-secondary)]">播放清單預設排序（單個播放清單可獨立記憶）</div>
+                <div class="text-[12.5px] font-semibold text-[var(--text-secondary)]">{{ t('settings.playlistSortDefault') }}</div>
                 <SegmentedControl v-model="settings.defaultPlaylistSort" :options="defaultPlaylistSortOptions" />
               </div>
 
@@ -1714,15 +1731,15 @@ async function handleCopyDiagnostics() {
                 </span>
                 <div class="min-w-0">
                   <div class="text-[13px] font-bold text-[var(--text-primary)] truncate">
-                    喜歡迷音？去 GitHub 點顆 Star 支援開源
+                    {{ t('settings.starTitle') }}
                   </div>
                   <div class="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
-                    完全免費無廣告，你的 Star 是持續迭代的最大動力
+                    {{ t('settings.starSub') }}
                   </div>
                 </div>
               </div>
               <span class="px-2.5 h-7 rounded-full am-accent-bg text-[var(--accent-fg)] text-[11.5px] font-semibold inline-flex items-center shrink-0">
-                去點亮 ↗
+                {{ t('settings.starGo') }}
               </span>
             </button>
 

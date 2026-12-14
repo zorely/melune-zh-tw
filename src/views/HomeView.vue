@@ -260,7 +260,7 @@ watch(
                 {{ t('home.loginCardTitle') }}
               </div>
               <div class="text-[12px] text-[var(--text-secondary)] truncate mt-0.5">
-                登入同步每日推薦與我的播放清單
+                {{ t('home.loginSync') }}
               </div>
             </div>
           </div>
@@ -385,9 +385,9 @@ watch(
           class="w-full rounded-[16px] bg-[var(--bg-card)] px-4 py-3 shadow-xs border-0 flex items-center justify-between gap-2 text-left am-tap"
           @click="loadPublicDiscovery(true)"
         >
-          <span class="text-[13px] text-[var(--text-secondary)]">網路較慢，發現頁暫未載入完成</span>
+          <span class="text-[13px] text-[var(--text-secondary)]">{{ t('home.discoverSlow') }}</span>
           <span class="px-3 h-7 rounded-full am-accent-bg text-[var(--accent-fg)] text-[12px] font-semibold inline-flex items-center shrink-0">
-            點擊重試
+            {{ t('home.tapRetry') }}
           </span>
         </button>
       </section>
@@ -400,7 +400,7 @@ watch(
             class="flex items-center gap-1 bg-transparent border-0 p-0 text-[21px] font-bold tracking-tight text-[var(--text-primary)] am-tap"
             @click="router.push('/rankings')"
           >
-            <span>排行榜</span>
+            <span>{{ t('home.rankingsTitle') }}</span>
             <Icon :icon="iconChevronRight" class="w-5 h-5 text-[var(--text-tertiary)]" />
           </button>
           <button
@@ -464,7 +464,7 @@ watch(
             class="flex items-center gap-1 bg-transparent border-0 p-0 text-[21px] font-bold tracking-tight text-[var(--text-primary)] am-tap"
             @click="router.push('/new-songs')"
           >
-            <span>新歌速遞</span>
+            <span>{{ t('home.newSongsTitle') }}</span>
             <Icon :icon="iconChevronRight" class="w-5 h-5 text-[var(--text-tertiary)]" />
           </button>
           <button

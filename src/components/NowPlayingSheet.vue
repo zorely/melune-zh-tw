@@ -82,16 +82,16 @@ const { t } = useI18n();
 
 const weakNetworkPill = computed<{ text: string; canRetry: boolean } | null>(() => {
   if (!network.isOnline && (player.isResolving || player.isBuffering || player.playbackStalledReason === 'offline')) {
-    return { text: '網路已斷開 · 點擊重試', canRetry: true };
+    return { text: t('player.offlineRetry'), canRetry: true };
   }
   if (player.playbackStalledReason === 'timeout') {
-    return { text: '載入超時 · 點擊重試', canRetry: true };
+    return { text: t('player.timeoutRetry'), canRetry: true };
   }
   if (player.playbackStalledReason === 'error') {
-    return { text: '連線中斷 · 點擊重試', canRetry: true };
+    return { text: t('player.connectionLostRetry'), canRetry: true };
   }
   if (player.isResolvingSlow || player.isBufferingSlow) {
-    return { text: '網路較慢，正在緩衝…', canRetry: false };
+    return { text: t('player.bufferingSlow'), canRetry: false };
   }
   return null;
 });
@@ -306,7 +306,7 @@ watch(
 
 function enterLandscapeMode() {
   if (!plugins.hasLandscapeCapability) {
-    ui.showToast('請先在「我的 → 外掛中心」啟用「封面視界」體驗橫屏舞台');
+    ui.showToast(t('player.enableCoverStage'));
     return;
   }
   ui.setNowPlayingLandscape(true);
@@ -1815,7 +1815,7 @@ onUnmounted(() => {
             v-if="ui.nowPlayingMode === 'cover' && plugins.hasPortraitCoverWall && plugins.isPlayerShortcutVisible('melune-folia')"
             type="button"
             class="np-portrait-wall-trigger np-glass-chip am-tap"
-            aria-label="豎版封面視界"
+            :aria-label="t('player.portraitCover')"
             data-open-portrait-wall-btn
             @click.stop="ui.openPortraitCoverWall('queue')"
           >
@@ -1929,7 +1929,7 @@ onUnmounted(() => {
                 type="button"
                 class="np-circle-btn np-glass-chip am-tap text-[13px] font-bold"
                 :class="{ '!bg-white/30 !text-white': settings.showRomanization }"
-                aria-label="切換音譯或羅馬音"
+                :aria-label="t('player.toggleRomanization')"
                 data-np-romanization-btn
                 @click="settings.showRomanization = !settings.showRomanization; echoSystem.haptic('selection')"
               >
@@ -2077,7 +2077,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   class="np-circle-btn np-glass-chip am-tap"
-                  aria-label="收藏到我喜歡"
+                  :aria-label="t('player.favoriteAdd')"
                   @click="handleFavoriteButtonClick"
                 >
                   <Icon
@@ -2092,7 +2092,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   class="np-circle-btn np-glass-chip am-tap"
-                  aria-label="更多選項"
+                  :aria-label="t('player.moreOptions')"
                   @click="ui.openSongActions(player.currentSong)"
                 >
                   <Icon :icon="iconDots" class="w-[21px] h-[21px] text-white/95" />
@@ -2212,7 +2212,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   class="np-drag-handle w-9 h-10 -mr-1 rounded-xl flex items-center justify-center text-white/55 bg-transparent border-0 shrink-0"
-                  aria-label="拖動調整順序"
+                  :aria-label="t('player.dragReorder')"
                   data-queue-drag-handle
                   @touchstart.stop.prevent="onQueueGripTouchStart($event, row.index)"
                   @mousedown.stop.prevent="onQueueGripMouseDown($event, row.index)"
@@ -2309,7 +2309,7 @@ onUnmounted(() => {
             <button
               type="button"
               class="np-skip-btn np-transport-btn np-skip-prev"
-              aria-label="上一首"
+              :aria-label="t('player.previous')"
               @click="player.previous(); scheduleLyricsAutoHide()"
             >
               <Icon :icon="iconPlayerTrackPrevFilled" class="w-9 h-9" />
@@ -2317,7 +2317,7 @@ onUnmounted(() => {
             <button
               type="button"
               class="np-play-btn np-transport-btn"
-              :aria-label="player.isPlaying ? '暫停' : '播放'"
+              :aria-label="player.isPlaying ? t('player.pause') : t('common.play')"
               @click="player.togglePlay()"
             >
               <Transition name="np-play-swap" mode="out-in">
@@ -2331,7 +2331,7 @@ onUnmounted(() => {
             <button
               type="button"
               class="np-skip-btn np-transport-btn np-skip-next"
-              aria-label="下一首"
+              :aria-label="t('player.next')"
               @click="player.next(); scheduleLyricsAutoHide()"
             >
               <Icon :icon="iconPlayerTrackNextFilled" class="w-9 h-9" />
@@ -2364,7 +2364,7 @@ onUnmounted(() => {
               type="button"
               class="np-tool-btn relative am-tap"
               :class="{ 'is-on': ui.connectSheetOpen, 'text-white': connect.hasLivePeers && !ui.connectSheetOpen }"
-              aria-label="迷音接力"
+              :aria-label="t('player.relay')"
               data-np-connect-btn
               @click="ui.openConnectSheet()"
             >
@@ -2420,7 +2420,7 @@ onUnmounted(() => {
               v-if="plugins.hasPortraitCoverWall && plugins.isPlayerShortcutVisible('melune-folia')"
               type="button"
               class="np-portrait-wall-trigger np-glass-chip am-tap"
-              aria-label="豎版封面視界"
+              :aria-label="t('player.portraitCover')"
               @click.stop="ui.openPortraitCoverWall('queue')"
             >
               <Icon :icon="iconLayoutGrid" class="w-4 h-4 text-white/92" />
@@ -2508,7 +2508,7 @@ onUnmounted(() => {
                   <button
                     type="button"
                     class="np-circle-btn np-glass-chip am-tap"
-                    aria-label="收藏到我喜歡"
+                    :aria-label="t('player.favoriteAdd')"
                     @click="handleFavoriteButtonClick"
                   >
                     <Icon
@@ -2523,7 +2523,7 @@ onUnmounted(() => {
                   <button
                     type="button"
                     class="np-circle-btn np-glass-chip am-tap"
-                    aria-label="更多選項"
+                    :aria-label="t('player.moreOptions')"
                     @click="ui.openSongActions(player.currentSong)"
                   >
                     <Icon :icon="iconDots" class="w-[20px] h-[20px] text-white/95" />
@@ -2575,13 +2575,13 @@ onUnmounted(() => {
 
               <!-- Transport Controls -->
               <div class="np-transport !my-1">
-                <button type="button" class="np-skip-btn np-transport-btn np-skip-prev" aria-label="上一首" @click="player.previous()">
+                <button type="button" class="np-skip-btn np-transport-btn np-skip-prev" :aria-label="t('player.previous')" @click="player.previous()">
                   <Icon :icon="iconPlayerTrackPrevFilled" class="w-8 h-8" />
                 </button>
                 <button
                   type="button"
                   class="np-play-btn np-transport-btn"
-                  :aria-label="player.isPlaying ? '暫停' : '播放'"
+                  :aria-label="player.isPlaying ? t('player.pause') : t('common.play')"
                   @click="player.togglePlay()"
                 >
                   <Transition name="np-play-swap" mode="out-in">
@@ -2592,7 +2592,7 @@ onUnmounted(() => {
                     />
                   </Transition>
                 </button>
-                <button type="button" class="np-skip-btn np-transport-btn np-skip-next" aria-label="下一首" @click="player.next()">
+                <button type="button" class="np-skip-btn np-transport-btn np-skip-next" :aria-label="t('player.next')" @click="player.next()">
                   <Icon :icon="iconPlayerTrackNextFilled" class="w-8 h-8" />
                 </button>
               </div>
@@ -2620,7 +2620,7 @@ onUnmounted(() => {
                   type="button"
                   class="np-tool-btn relative am-tap"
                   :class="{ 'is-on': ui.connectSheetOpen, 'text-white': connect.hasLivePeers && !ui.connectSheetOpen }"
-                  aria-label="迷音接力"
+                  :aria-label="t('player.relay')"
                   @click="ui.openConnectSheet()"
                 >
                   <Icon :icon="iconDevices" class="w-5.5 h-5.5" />
@@ -2689,7 +2689,7 @@ onUnmounted(() => {
                       type="button"
                       class="np-circle-btn np-glass-chip am-tap text-[12px] font-bold"
                       :class="{ '!bg-white/30 !text-white': settings.showRomanization }"
-                      aria-label="切換音譯或羅馬音"
+                      :aria-label="t('player.toggleRomanization')"
                       @click="settings.showRomanization = !settings.showRomanization; echoSystem.haptic('selection')"
                     >
                       音

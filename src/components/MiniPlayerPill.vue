@@ -13,6 +13,7 @@ import iconMusic from '@iconify/icons-tabler/music';
 import iconRefresh from '@iconify/icons-tabler/refresh';
 import iconDevices from '@iconify/icons-tabler/devices';
 import { usePlayerStore } from '@/stores/player';
+import { useI18n } from '@/i18n';
 import { useUiStore } from '@/stores/ui';
 import { useNetworkStore } from '@/stores/network';
 import { usePluginsStore } from '@/stores/plugins';
@@ -21,6 +22,7 @@ import { echoSystem } from '@/native/echoSystem';
 import { useOpticalGlassLens } from '@/composables/useOpticalGlassLens';
 
 const player = usePlayerStore();
+const { t } = useI18n();
 const ui = useUiStore();
 const network = useNetworkStore();
 const plugins = usePluginsStore();
@@ -37,22 +39,22 @@ const isWeakLoading = computed(
 
 const subtitleText = computed(() => {
   if (!network.isOnline && (player.isResolving || player.isBuffering || player.playbackStalledReason === 'offline')) {
-    return '網路已斷開，等待重連…';
+    return t('player.offlineWait');
   }
   if (player.playbackStalledReason === 'timeout') {
-    return '網路載入超時，點右側重試';
+    return t('player.timeoutRetrySide');
   }
   if (player.playbackStalledReason === 'error') {
-    return '載入中斷，點右側重試';
+    return t('player.interruptedRetrySide');
   }
   if (player.isResolvingSlow || player.isBufferingSlow) {
-    return '網路較慢，正在緩衝…';
+    return t('player.bufferingSlow');
   }
   if (player.isResolving) {
-    return '正在解析音源…';
+    return t('player.resolvingSource');
   }
   if (player.isBuffering) {
-    return '正在緩衝…';
+    return t('player.buffering');
   }
   return player.currentSong?.artist || '';
 });
@@ -209,7 +211,7 @@ function onTouchCancel() {
         type="button"
         class="mini-btn mini-btn-tablet-only am-tap"
         :class="player.isCurrentFavorite ? 'text-[#fa2d48]' : 'text-[var(--text-secondary)]'"
-        aria-label="喜歡"
+        :aria-label="t('player.favorite')"
         data-mini-tablet-like
         @click="player.currentSong && player.toggleFavorite(player.currentSong)"
       >
@@ -219,7 +221,7 @@ function onTouchCancel() {
         v-if="plugins.hasDeviceConnectCapability && connect.hasLivePeers"
         type="button"
         class="mini-btn relative am-tap"
-        aria-label="迷音接力 · 已發現電腦"
+        :aria-label="t('player.relayFound')"
         data-mini-connect-btn
         @click="ui.openConnectSheet()"
       >
@@ -230,7 +232,7 @@ function onTouchCancel() {
       <button
         type="button"
         class="mini-btn mini-btn-tablet-only am-tap"
-        aria-label="上一首"
+        :aria-label="t('player.previous')"
         data-mini-tablet-prev
         @click="player.previous()"
       >
@@ -239,7 +241,7 @@ function onTouchCancel() {
       <button
         type="button"
         class="mini-btn am-tap"
-        :aria-label="player.playbackStalledReason ? '重試載入' : player.isPlaying ? '暫停' : '播放'"
+        :aria-label="player.playbackStalledReason ? t('player.retryLoad') : player.isPlaying ? t('player.pause') : t('common.play')"
         @click="handlePrimaryPlayOrRetry"
       >
         <Transition name="mini-icon-pop" mode="out-in">
@@ -260,7 +262,7 @@ function onTouchCancel() {
       <button
         type="button"
         class="mini-btn am-tap"
-        aria-label="下一首"
+        :aria-label="t('player.next')"
         @click="player.next()"
       >
         <Icon :icon="iconPlayerTrackNextFilled" class="w-[21px] h-[21px]" />
@@ -270,7 +272,7 @@ function onTouchCancel() {
       <button
         type="button"
         class="mini-btn mini-btn-tablet-only text-[var(--text-secondary)] am-tap"
-        aria-label="歌詞"
+        :aria-label="t('player.lyrics')"
         data-mini-tablet-lyrics
         @click="ui.openNowPlaying('lyrics')"
       >
@@ -279,7 +281,7 @@ function onTouchCancel() {
       <button
         type="button"
         class="mini-btn mini-btn-tablet-only text-[var(--text-secondary)] am-tap"
-        aria-label="待播佇列"
+        :aria-label="t('player.queue')"
         data-mini-tablet-queue
         @click="ui.openNowPlaying('queue')"
       >

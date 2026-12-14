@@ -46,7 +46,7 @@ const emit = defineEmits<{
   <section class="dt-hero-wrap px-8 pt-7 pb-6 flex items-end gap-7 dt-stage-pad" data-desktop-playlist-hero>
     <!-- Borderless Apple Music Artwork with Deep Ambient Drop Shadow (Supports Dynamic Album Video) -->
     <div
-      class="dt-hero-art w-[224px] h-[224px] rounded-[13px] overflow-hidden shrink-0 ring-1 ring-inset ring-black/[0.08] dark:ring-white/[0.12] shadow-[0_22px_54px_rgba(15,23,42,0.22)] bg-[var(--bg-subtle)] relative"
+      class="dt-hero-art detail-cover-enter w-[224px] h-[224px] rounded-[13px] overflow-hidden shrink-0 ring-1 ring-inset ring-black/[0.08] dark:ring-white/[0.12] shadow-[0_22px_54px_rgba(15,23,42,0.22)] bg-[var(--bg-subtle)] relative"
     >
       <video
         v-if="dynamicCoverVideoUrl"
@@ -97,7 +97,7 @@ const emit = defineEmits<{
       <div class="mt-5 flex flex-wrap items-center gap-2.5">
         <button
           type="button"
-          class="dt-spring-press h-9 px-5.5 rounded-[10px] border-0 bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-92 text-[13px] font-semibold flex items-center gap-2 cursor-pointer shadow-xs"
+          class="dt-spring-press h-9 px-5.5 rounded-full border-0 bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-92 text-[13px] font-semibold flex items-center gap-2 cursor-pointer shadow-xs"
           @click="emit('play-all')"
         >
           <Icon :icon="iconPlayerPlayFilled" class="w-4 h-4" />
@@ -106,7 +106,7 @@ const emit = defineEmits<{
 
         <button
           type="button"
-          class="dt-spring-press h-9 px-4.5 rounded-[10px] border-0 bg-[var(--bg-subtle)] hover:bg-[var(--dt-hover-row)] text-[var(--text-primary)] text-[13px] font-semibold flex items-center gap-2 cursor-pointer transition-colors"
+          class="dt-spring-press h-9 px-4.5 rounded-full border-0 bg-[var(--bg-subtle)] hover:bg-[var(--dt-hover-row)] text-[var(--text-primary)] text-[13px] font-semibold flex items-center gap-2 cursor-pointer transition-colors"
           @click="emit('shuffle-all')"
         >
           <Icon :icon="iconArrowsShuffle" class="w-4 h-4 am-accent-text" />

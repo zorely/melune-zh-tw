@@ -24,6 +24,14 @@ const settings = useSettingsStore();
     >
       {{ t('album.displayStack') }}
     </button>
+    <button
+      type="button"
+      :class="{ 'is-on': settings.albumDisplayMode === 'shelf' }"
+      :aria-pressed="settings.albumDisplayMode === 'shelf'"
+      @click="settings.albumDisplayMode = 'shelf'"
+    >
+      {{ t('album.displayShelf') }}
+    </button>
   </div>
 </template>
 
@@ -45,6 +53,10 @@ const settings = useSettingsStore();
   font-weight: 600;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+.album-display-toggle button:focus-visible {
+  outline: 2px solid var(--accent, #888);
+  outline-offset: 1px;
 }
 .album-display-toggle button.is-on {
   background: var(--bg-elevated, #fff);

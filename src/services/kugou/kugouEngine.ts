@@ -1465,6 +1465,12 @@ export function normalizeSong(raw: Record<string, any>): Song {
     raw.base?.album_id;
   const albumId = albumIdRaw && String(albumIdRaw) !== '0' ? String(albumIdRaw) : undefined;
 
+  const discNumber =
+    Number(raw.disc_number ?? raw.discNumber ?? raw.disc_no ?? raw.disc ?? raw.cd_number ?? raw.volume_number ?? 0) ||
+    undefined;
+  const trackNumber =
+    Number(raw.track_number ?? raw.trackNumber ?? raw.track_no ?? raw.track ?? 0) || undefined;
+
   return {
     id: String(mixSongId || hash || `${artist}-${title}`),
     hash,
@@ -1475,6 +1481,8 @@ export function normalizeSong(raw: Record<string, any>): Song {
     fileId,
     addedAt,
     albumId,
+    discNumber,
+    trackNumber,
     title: title || '未知歌曲',
     artist: artist || '未知歌手',
     artists: artists.length ? artists : undefined,

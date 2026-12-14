@@ -15,7 +15,7 @@ import iconTrash from '@iconify/icons-tabler/trash';
 import iconX from '@iconify/icons-tabler/x';
 import type { PlaylistSummary } from '@/types/music';
 import { kugouApi } from '@/services/kugou/kugouEngine';
-import { getPlaylistCacheKey } from '@/services/playback/playlistCoverResolver';
+import { getPlaylistCacheKey, getResolvedPlaylistCovers } from '@/services/playback/playlistCoverResolver';
 import {
   readPlaylistSnapshot,
   resolveFavoriteQuickPlaySongs,
@@ -33,6 +33,10 @@ import { useCollapsingTitle } from '@/composables/useCollapsingTitle';
 import { echoSystem } from '@/native/echoSystem';
 import AvatarButton from '@/components/AvatarButton.vue';
 import PlaylistCover from '@/components/PlaylistCover.vue';
+import AlbumStackView from '@/components/AlbumStackView.vue';
+import AlbumShelfView, { type AlbumShelfItem } from '@/components/AlbumShelfView.vue';
+import AlbumDisplayToggle from '@/components/AlbumDisplayToggle.vue';
+import { useSettingsStore } from '@/stores/settings';
 
 const router = useRouter();
 const accounts = useAccountsStore();
@@ -41,6 +45,7 @@ const playlistsStore = usePlaylistsStore();
 const pluginsStore = usePluginsStore();
 const ui = useUiStore();
 const { t } = useI18n();
+const settings = useSettingsStore();
 const { scrollContainerRef, largeTitleOpacity, compactTitleOpacity, headerGlassActive, onScroll } = useCollapsingTitle();
 
 const favoritePlaylist = computed(() => playlistsStore.favoritePlaylist);
@@ -77,7 +82,7 @@ async function handleFavoriteCardClick() {
   if (fav) {
     openPlaylist(fav);
   } else if (accounts.sessionExpired) {
-    ui.showToast('登入狀態已過期，請重新登入');
+    ui.showToast(t('library.sessionExpired'));
     ui.loginModalOpen = true;
   } else if (player.localFavorites.length > 0) {
     void router.push({
@@ -85,7 +90,7 @@ async function handleFavoriteCardClick() {
       query: { name: t('library.favorites'), favorite: '1', owner: '1' },
     });
   } else {
-    ui.showToast(playlistsStore.lastSyncError || '雲端“我喜歡”暫未同步成功，請下拉重試或重新登入', 3200);
+    ui.showToast(playlistsStore.lastSyncError || t('library.favoriteSyncFailed'), 3200);
   }
 }
 
@@ -101,7 +106,7 @@ async function playFavoritesQuick() {
     fav = list.find((p) => p.isFavorite) || playlistsStore.favoritePlaylist;
   }
   if (!fav) {
-    ui.showToast(accounts.sessionExpired ? '登入狀態已過期，請重新登入' : '未能載入“我喜歡”播放清單，請稍後重試');
+    ui.showToast(accounts.sessionExpired ? t('library.sessionExpired') : t('library.favoriteLoadFailed'));
     if (accounts.sessionExpired) ui.loginModalOpen = true;
     return;
   }
@@ -174,6 +179,22 @@ function openPlaylist(pl: PlaylistSummary) {
       createListId: pl.createListId || '',
     },
   });
+}
+
+// Shelf/stack items for playlist sections, sharing the album display mode.
+// Manage actions (rename/uncollect) stay on the grid cards; switch back to
+// grid to manage a playlist.
+function playlistShelfItems(list: PlaylistSummary[]): AlbumShelfItem[] {
+  return list.map((pl) => ({
+    id: pl.globalCollectionId || pl.id,
+    name: pl.name,
+    subtitle: t('common.songsCount', { count: pl.trackCount }),
+    coverUrl: getResolvedPlaylistCovers(getPlaylistCacheKey(pl), pl.coverUrl)[0] || pl.coverUrl || '',
+  }));
+}
+function openPlaylistShelfItem(list: PlaylistSummary[], item: AlbumShelfItem) {
+  const pl = list.find((p) => (p.globalCollectionId || p.id) === item.id);
+  if (pl) openPlaylist(pl);
 }
 
 function openCreateModal() {
@@ -393,7 +414,7 @@ watch(() => accounts.activeAccount?.userid, () => void playlistsStore.fetchPlayl
             </span>
             <div class="min-w-0 md:mt-auto">
               <div class="text-[15px] font-semibold text-[var(--text-primary)] leading-tight truncate">
-                我的音樂雲端硬碟
+                {{ t('library.myCloudDrive') }}
               </div>
               <div class="text-[12px] text-[var(--text-secondary)] mt-0.5 truncate">
                 {{ accounts.isLoggedIn ? '酷狗私有云曲庫 · 跨端同步流式播放' : '登入後同步你的酷狗雲端硬碟曲目' }}
@@ -454,6 +475,8 @@ watch(() => accounts.activeAccount?.userid, () => void playlistsStore.fetchPlayl
             <h2 class="text-[21px] font-bold tracking-tight text-[var(--text-primary)] m-0">
               {{ t('playlist.createdSection') }}
             </h2>
+            <div class="flex items-center gap-2 shrink-0">
+              <AlbumDisplayToggle />
             <button
               type="button"
               class="h-8 px-3 rounded-full bg-[var(--bg-subtle)] am-accent-text text-[12.5px] font-semibold border-0 inline-flex items-center gap-1 am-tap shrink-0"
@@ -462,6 +485,7 @@ watch(() => accounts.activeAccount?.userid, () => void playlistsStore.fetchPlayl
               <Icon :icon="iconPlus" class="w-3.5 h-3.5" />
               <span>{{ t('playlist.newBtn') }}</span>
             </button>
+            </div>
           </div>
 
           <div v-if="playlistsStore.loading && !playlistsStore.playlists.length" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
@@ -471,6 +495,16 @@ watch(() => accounts.activeAccount?.userid, () => void playlistsStore.fetchPlayl
             </div>
           </div>
 
+          <AlbumStackView
+            v-else-if="createdPlaylists.length && settings.albumDisplayMode === 'stack'"
+            :items="playlistShelfItems(createdPlaylists).map((p) => ({ id: p.id, name: p.name, artist: p.subtitle || '', coverUrl: p.coverUrl }))"
+            @select="(item) => openPlaylistShelfItem(createdPlaylists, item)"
+          />
+          <AlbumShelfView
+            v-else-if="createdPlaylists.length && settings.albumDisplayMode === 'shelf'"
+            :items="playlistShelfItems(createdPlaylists)"
+            @select="(item) => openPlaylistShelfItem(createdPlaylists, item)"
+          />
           <div v-else-if="createdPlaylists.length" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-4 gap-y-5">
             <div
               v-for="pl in createdPlaylists"
@@ -522,7 +556,17 @@ watch(() => accounts.activeAccount?.userid, () => void playlistsStore.fetchPlayl
           <h2 class="text-[21px] font-bold tracking-tight text-[var(--text-primary)] mb-3.5">
             {{ t('playlist.collectedSection') }}
           </h2>
-          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-4 gap-y-5">
+          <AlbumStackView
+            v-if="settings.albumDisplayMode === 'stack'"
+            :items="playlistShelfItems(collectedPlaylists).map((p) => ({ id: p.id, name: p.name, artist: p.subtitle || '', coverUrl: p.coverUrl }))"
+            @select="(item) => openPlaylistShelfItem(collectedPlaylists, item)"
+          />
+          <AlbumShelfView
+            v-else-if="settings.albumDisplayMode === 'shelf'"
+            :items="playlistShelfItems(collectedPlaylists)"
+            @select="(item) => openPlaylistShelfItem(collectedPlaylists, item)"
+          />
+          <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-4 gap-y-5">
             <div
               v-for="pl in collectedPlaylists"
               :key="pl.id"

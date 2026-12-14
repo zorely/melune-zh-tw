@@ -687,9 +687,9 @@ export const echoSystem = {
       return EchoSystemNative.getLaunchFlags();
     }
     if (isDesktopUiMode()) {
-      return { openNowPlaying: false, pendingDeepLink: '', versionName: '2.8.3', versionCode: 80 };
+      return { openNowPlaying: false, pendingDeepLink: '', versionName: '2.8.3-miyin.2', versionCode: 81 };
     }
-    return { openNowPlaying: false, pendingDeepLink: '', versionName: '2.8.3', versionCode: 80 };
+    return { openNowPlaying: false, pendingDeepLink: '', versionName: '2.8.3-miyin.2', versionCode: 81 };
   },
 
   async checkNotificationPermission(): Promise<{ granted: boolean; systemEnabled: boolean; runtimeGranted: boolean }> {

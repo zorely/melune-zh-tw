@@ -294,9 +294,9 @@ const accentOptions = computed(() => [
 
 const localeOptions = computed(() => [
   { id: 'system' as AppLocale, label: t('settings.lang.system') },
-  { id: 'zh-CN' as AppLocale, label: t('settings.lang.zhCN') },
   { id: 'zh-TW' as AppLocale, label: t('settings.lang.zhTW') },
-  { id: 'en' as AppLocale, label: 'English' },
+  { id: 'zh-CN' as AppLocale, label: t('settings.lang.zhCN') },
+  { id: 'en' as AppLocale, label: t('settings.lang.en') },
 ]);
 
 const fontOptions = computed<Array<{ id: DesktopFontPreset; label: string; previewFont: string }>>(() => [

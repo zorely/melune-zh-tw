@@ -17,6 +17,8 @@ import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import { isDesktopUiMode } from '@/platform/runtime';
 import SongRow from '@/components/SongRow.vue';
+import { useCoverTheme } from '@/composables/useCoverTheme';
+import { convertToTraditional, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 const DesktopPlaylistHero = defineAsyncComponent(() => import('@/desktop/DesktopPlaylistHero.vue'));
 const DesktopSongTable = defineAsyncComponent(() => import('@/desktop/DesktopSongTable.vue'));
 
@@ -38,11 +40,40 @@ const loading = ref(true);
 const introExpanded = ref(false);
 const scrollTop = ref(0);
 
-const displayTitle = computed(() => album.value?.name || fallbackName.value || 'Album');
+// Display-layer Traditional conversion only: English titles/artists stay
+// exactly as-is, Simplified characters become Taiwan Traditional.
+const displayTitle = computed(() => {
+  void zhConvertVersion.value;
+  return convertToTraditional(album.value?.name || fallbackName.value || 'Album');
+});
 const displayCover = computed(() => album.value?.coverUrl || fallbackCover.value || '');
-const displayArtist = computed(() => album.value?.artist || fallbackArtist.value || '');
+const displayArtist = computed(() => {
+  void zhConvertVersion.value;
+  return convertToTraditional(album.value?.artist || fallbackArtist.value || '');
+});
+const displayIntro = computed(() => {
+  void zhConvertVersion.value;
+  return album.value?.intro ? convertToTraditional(album.value.intro) : '';
+});
+// Genre/language · year, only the parts the source actually provides.
+const displayMeta = computed(() =>
+  [album.value?.language, album.value?.publishDate?.slice(0, 4)].filter(Boolean).join(' · '),
+);
+const { themeStyle } = useCoverTheme(displayCover);
 const displayArtistId = computed(() => album.value?.artistId || fallbackArtistId.value || '');
 const songs = computed(() => album.value?.songs || []);
+
+// Group by disc only when the source carries disc numbers.
+const discGroups = computed(() => {
+  if (!songs.value.some((s) => s.discNumber)) return null;
+  const groups = new Map<number, Song[]>();
+  for (const song of songs.value) {
+    const disc = song.discNumber || 1;
+    if (!groups.has(disc)) groups.set(disc, []);
+    groups.get(disc)!.push(song);
+  }
+  return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([disc, list]) => ({ disc, list }));
+});
 
 const compactTitleOpacity = computed(() => Number(Math.max(0, Math.min(1, (scrollTop.value - 200) / 40)).toFixed(3)));
 const headerGlassActive = computed(() => scrollTop.value > 180);
@@ -92,12 +123,15 @@ async function openArtist() {
   );
 }
 
-onMounted(() => void loadAlbum());
+onMounted(() => {
+  void ensureZhConvertLoaded();
+  void loadAlbum();
+});
 watch(albumId, () => void loadAlbum());
 </script>
 
 <template>
-  <div class="h-full flex flex-col relative bg-[var(--bg-canvas)]">
+  <div class="h-full flex flex-col relative bg-[var(--bg-canvas)] detail-themed" :style="themeStyle" data-album-detail>
     <header v-if="!isDesktop" class="sticky-bar" :class="{ 'sticky-glass': headerGlassActive }">
       <div class="h-11 px-3 flex items-center justify-between gap-2">
         <button
@@ -134,8 +168,8 @@ watch(albumId, () => void loadAlbum());
         v-if="isDesktop"
         :playlist-key="`album_${albumId}`"
         :title="displayTitle"
-        :subtitle="[displayArtist, album?.publishDate, album?.language].filter(Boolean).join(' · ')"
-        :description="album?.intro"
+        :subtitle="[displayArtist, displayMeta].filter(Boolean).join(' · ')"
+        :description="displayIntro"
         :cover-url="displayCover"
         :badge-text="t('album.badge')"
         :track-count="songs.length"
@@ -150,7 +184,7 @@ watch(albumId, () => void loadAlbum());
         data-album-hero
       >
         <div class="flex flex-col md:flex-row items-center md:items-end text-center md:text-left gap-3.5 md:gap-7">
-          <div class="w-[200px] h-[200px] md:w-[196px] md:h-[196px] rounded-[18px] overflow-hidden bg-[var(--bg-subtle)] shadow-2xl flex items-center justify-center shrink-0">
+          <div class="detail-cover-enter w-[200px] h-[200px] md:w-[196px] md:h-[196px] rounded-[18px] overflow-hidden bg-[var(--bg-subtle)] shadow-2xl flex items-center justify-center shrink-0">
             <img v-if="displayCover" :src="displayCover" :alt="displayTitle" class="w-full h-full object-cover" />
             <Icon v-else :icon="iconDisc" class="w-14 h-14 text-[var(--text-tertiary)]" />
           </div>
@@ -173,9 +207,8 @@ watch(albumId, () => void loadAlbum());
                 <Icon :icon="iconChevronRight" class="w-4 h-4 opacity-70" />
               </button>
               <div class="text-[12px] text-[var(--text-secondary)] tabular-nums">
-                <template v-if="album?.publishDate">{{ album.publishDate }}</template>
-                <template v-if="album?.language"> · {{ album.language }}</template>
-                <template v-if="songs.length"> · {{ t('common.songsCount', { count: songs.length }) }}</template>
+                <template v-if="displayMeta">{{ displayMeta }}</template>
+                <template v-if="songs.length"><template v-if="displayMeta"> · </template>{{ t('common.songsCount', { count: songs.length }) }}</template>
               </div>
             </div>
 
@@ -183,7 +216,7 @@ watch(albumId, () => void loadAlbum());
             <div class="w-full max-w-sm md:max-w-[320px] mx-auto md:mx-0 grid grid-cols-2 gap-3 pt-1">
               <button
                 type="button"
-                class="h-11 rounded-[14px] am-accent-bg text-[var(--accent-fg)] text-[14.5px] font-semibold border-0 inline-flex items-center justify-center gap-1.5 shadow-xs am-tap"
+                class="h-11 rounded-full am-accent-bg text-[var(--accent-fg)] text-[14.5px] font-semibold border-0 inline-flex items-center justify-center gap-1.5 shadow-xs am-tap"
                 :disabled="!songs.length"
                 @click="playAll"
               >
@@ -192,7 +225,7 @@ watch(albumId, () => void loadAlbum());
               </button>
               <button
                 type="button"
-                class="h-11 rounded-[14px] bg-[var(--bg-subtle)] am-accent-text text-[14.5px] font-semibold border-0 inline-flex items-center justify-center gap-1.5 am-tap"
+                class="h-11 rounded-full bg-[var(--bg-subtle)] am-accent-text text-[14.5px] font-semibold border-0 inline-flex items-center justify-center gap-1.5 am-tap"
                 :disabled="!songs.length"
                 @click="shufflePlay"
               >
@@ -205,7 +238,7 @@ watch(albumId, () => void loadAlbum());
 
         <!-- Expandable Album Intro -->
         <div
-          v-if="album?.intro"
+          v-if="displayIntro"
           class="w-full text-left rounded-[18px] bg-[var(--bg-card)] px-4 py-3 shadow-xs space-y-1 cursor-pointer"
           @click="introExpanded = !introExpanded"
         >
@@ -214,7 +247,7 @@ watch(albumId, () => void loadAlbum());
             class="text-[12.5px] leading-relaxed text-[var(--text-secondary)] m-0"
             :class="{ 'line-clamp-2': !introExpanded }"
           >
-            {{ album.intro }}
+            {{ displayIntro }}
           </p>
           <div class="text-right text-[11.5px] font-semibold am-accent-text">
             {{ introExpanded ? t('album.collapseIntro') : t('album.expandIntro') }}
@@ -236,14 +269,32 @@ watch(albumId, () => void loadAlbum());
           :empty-text="t('album.empty')"
           @play="(song) => playSong(song)"
         />
+        <div v-else-if="discGroups">
+          <template v-for="group in discGroups" :key="group.disc">
+            <h2 class="px-5 pt-4 pb-1 text-[15px] font-bold text-[var(--text-primary)] m-0">
+              {{ t('album.discNumber', { count: group.disc }) }}
+            </h2>
+            <SongRow
+              v-for="(song, idx) in group.list"
+              :key="`${song.hash || song.id}-${group.disc}-${idx}`"
+              :song="song"
+              :index="song.trackNumber ? song.trackNumber - 1 : idx"
+              :show-cover="false"
+              show-index
+              show-duration
+              @play="playSong(song)"
+            />
+          </template>
+        </div>
         <div v-else>
           <SongRow
             v-for="(song, idx) in songs"
             :key="`${song.hash || song.id}-${idx}`"
             :song="song"
-            :index="idx"
+            :index="song.trackNumber ? song.trackNumber - 1 : idx"
             :show-cover="false"
             show-index
+            show-duration
             @play="playSong(song)"
           />
         </div>

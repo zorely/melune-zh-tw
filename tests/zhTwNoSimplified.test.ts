@@ -31,7 +31,11 @@ const CJK = /[\u3400-\u9fff]/;
 describe('zh-TW interface strings contain no Simplified Chinese', () => {
   it('every zhTW i18n value is already Taiwan Traditional', () => {
     const bad: string[] = [];
+    // Language self-names are shown in their own script in every locale
+    // (e.g. 简体中文 in the language picker) and are whitelisted.
+    const SELF_NAME_KEYS = new Set(['settings.lang.zhCN']);
     for (const [key, value] of Object.entries(zhTW)) {
+      if (SELF_NAME_KEYS.has(key)) continue;
       if (CJK.test(value) && convert(value) !== value) bad.push(`${key}: ${value} -> ${convert(value)}`);
     }
     expect(bad).toEqual([]);

@@ -6,7 +6,18 @@ export const DEFAULT_APPLE_PALETTE: CoverPalette = {
   accentLight: '#3456BE',
   accentDark: '#6B96FF',
   fluidColors: ['#28469E', '#1A2D70', '#0B1336', '#16255C'],
+  dominant: '#28469E',
 };
+
+export function hexToRgb(hex: string): Rgb | null {
+  const clean = (hex || '').trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16),
+  };
+}
 
 interface Rgb {
   r: number;
@@ -157,10 +168,22 @@ export function buildPaletteFromSamples(samples: Rgb[]): CoverPalette {
     }),
   ) as [string, string, string, string];
 
+  // Dominant colour at near-natural lightness for detail-page backdrops:
+  // a mint cover stays mint, a purple cover stays purple. Lightness is only
+  // clamped away from extremes so ink contrast stays readable.
+  const dominant = isMonochrome
+    ? hslToHex({ h: primary.h, s: Math.min(0.18, primary.s), l: Math.max(0.3, Math.min(0.72, primary.l)) })
+    : hslToHex({
+        h: primary.h,
+        s: Math.max(0.32, Math.min(0.88, primary.s * 1.05)),
+        l: Math.max(0.3, Math.min(0.72, primary.l)),
+      });
+
   return {
     accentLight,
     accentDark,
     fluidColors: fluid,
+    dominant,
   };
 }
 

@@ -30,10 +30,12 @@ const props = withDefaults(
     playlistContext?: PlaylistActionContext | null;
     selectable?: boolean;
     selected?: boolean;
+    showDuration?: boolean;
   }>(),
   {
     showCover: true,
     showIndex: false,
+    showDuration: false,
   },
 );
 
@@ -51,6 +53,12 @@ const isCurrent = computed(
 );
 
 const isFavorited = computed(() => player.isSongFavorite(props.song));
+
+const durationText = computed(() => {
+  const total = Math.max(0, Math.round(props.song.duration || 0));
+  if (!total) return '';
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+});
 
 const swipeX = ref(0);
 const swiping = ref(false);
@@ -196,7 +204,7 @@ onUnmounted(() => {
 <template>
   <div class="song-row-shell" :class="{ 'is-highlighted': highlighted }">
     <!-- Lazy-mounted iOS Swipe-Left Action Tray (0 extra DOM nodes while scrolling vertically) -->
-    <div v-if="swipeX < -1 || swiping" class="swipe-actions" aria-label="快捷操作">
+    <div v-if="swipeX < -1 || swiping" class="swipe-actions" :aria-label="t('song.quickActions')">
       <button
         type="button"
         class="swipe-action-btn is-next"
@@ -299,11 +307,19 @@ onUnmounted(() => {
           </div>
         </div>
 
+        <span
+          v-if="showDuration && durationText"
+          class="text-[12.5px] text-[var(--text-secondary)] tabular-nums shrink-0"
+          data-song-duration
+        >
+          {{ durationText }}
+        </span>
+
         <button
           v-if="!selectable"
           type="button"
           class="w-10 h-10 -mr-1 rounded-full flex items-center justify-center bg-transparent border-0 text-[var(--text-secondary)] am-tap shrink-0"
-          aria-label="歌曲操作"
+          :aria-label="t('song.actions')"
           @click.stop="openActionsMenu"
         >
           <Icon :icon="iconDots" class="w-5 h-5" />

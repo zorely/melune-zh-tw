@@ -13,6 +13,8 @@ import { useI18n } from '@/i18n';
 import DesktopPlaylistHero from '../DesktopPlaylistHero.vue';
 import DesktopSongTable from '../DesktopSongTable.vue';
 import { useDesktopStore } from '../desktopState';
+import { useCoverTheme } from '@/composables/useCoverTheme';
+import { convertToTraditional, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 
 defineOptions({ name: 'DesktopAlbumView' });
 
@@ -36,9 +38,16 @@ const dynamicCoverVideoUrl = ref('');
 const loading = ref(true);
 const filterQuery = ref('');
 
-const displayTitle = computed(() => album.value?.name || fallbackName.value || 'Album');
+const displayTitle = computed(() => {
+  void zhConvertVersion.value;
+  return convertToTraditional(album.value?.name || fallbackName.value || 'Album');
+});
 const displayCover = computed(() => album.value?.coverUrl || fallbackCover.value || '');
-const displayArtist = computed(() => album.value?.artist || fallbackArtist.value || '');
+const displayArtist = computed(() => {
+  void zhConvertVersion.value;
+  return convertToTraditional(album.value?.artist || fallbackArtist.value || '');
+});
+const { themeStyle } = useCoverTheme(displayCover);
 const displayArtistId = computed(() => album.value?.artistId || fallbackArtistId.value || '');
 const songs = computed<Song[]>(() => album.value?.songs || []);
 
@@ -53,8 +62,8 @@ const filteredSongs = computed(() => {
 const subtitleMeta = computed(() => {
   const parts: string[] = [];
   if (displayArtist.value) parts.push(displayArtist.value);
-  if (album.value?.publishDate) parts.push(album.value.publishDate);
   if (album.value?.language) parts.push(album.value.language);
+  if (album.value?.publishDate) parts.push(album.value.publishDate.slice(0, 4));
   return parts.join(' · ');
 });
 
@@ -104,11 +113,14 @@ watch(
     if (seq > 0) filterInputRef.value?.focus();
   },
 );
-onMounted(() => void loadAlbum());
+onMounted(() => {
+  void ensureZhConvertLoaded();
+  void loadAlbum();
+});
 </script>
 
 <template>
-  <div ref="scrollRef" class="h-full overflow-y-auto dt-scroll select-none relative" data-desktop-album-view>
+  <div ref="scrollRef" class="h-full overflow-y-auto dt-scroll select-none relative detail-themed" :style="themeStyle" data-desktop-album-view>
     <div v-if="displayCover" class="absolute inset-x-0 top-0 h-[280px] overflow-hidden pointer-events-none z-0">
       <img :src="displayCover" alt="" class="w-full h-full object-cover scale-125 blur-3xl opacity-[0.14]" />
       <div

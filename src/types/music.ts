@@ -21,6 +21,10 @@ export interface Song {
   fileId?: number;
   addedAt?: number;
   albumId?: string;
+  /** Disc / volume number within an album, when the source provides it. */
+  discNumber?: number;
+  /** Track number within its disc, when the source provides it. */
+  trackNumber?: number;
   title: string;
   artist: string;
   artists?: SongArtistRef[];
@@ -203,6 +207,8 @@ export interface CoverPalette {
   accentLight: string;
   accentDark: string;
   fluidColors: [string, string, string, string];
+  /** Dominant cover colour at natural lightness (detail-page backdrop). */
+  dominant?: string;
 }
 
 export interface HotSearchItem {

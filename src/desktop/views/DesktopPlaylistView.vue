@@ -36,6 +36,8 @@ import DesktopSongTable from '../DesktopSongTable.vue';
 import { useDesktopDownloadStore } from '../desktopDownloadStore';
 import { useDesktopStore } from '../desktopState';
 import { findPlaylistDuplicates } from '../playlistUtils';
+import { useCoverTheme } from '@/composables/useCoverTheme';
+import { convertToTraditional, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 
 defineOptions({ name: 'DesktopPlaylistView' });
 
@@ -168,6 +170,13 @@ const fallbackCovers = computed(() =>
     .filter((u): u is string => Boolean(u))
     .slice(0, 4),
 );
+
+const themeCover = computed(() => heroCover.value || fallbackCovers.value[0] || '');
+const { themeStyle } = useCoverTheme(themeCover);
+const displayName = computed(() => {
+  void zhConvertVersion.value;
+  return convertToTraditional(name.value);
+});
 
 const sortLabel = computed(() => {
   if (sortMode.value === 'default') return t('sort.default');
@@ -431,14 +440,14 @@ watch(
 
 watch(id, () => void bootstrapPlaylist());
 
-onMounted(() => void bootstrapPlaylist());
+onMounted(() => { void ensureZhConvertLoaded(); void bootstrapPlaylist(); });
 onUnmounted(() => {
   abortSignal.aborted = true;
 });
 </script>
 
 <template>
-  <div ref="scrollRef" class="h-full overflow-y-auto dt-scroll select-none relative" data-desktop-playlist-view>
+  <div ref="scrollRef" class="h-full overflow-y-auto dt-scroll select-none relative detail-themed" :style="themeStyle" data-desktop-playlist-view>
     <!-- Ambient Top Cover Aura -->
     <div v-if="heroCover" class="absolute inset-x-0 top-0 h-[280px] overflow-hidden pointer-events-none z-0">
       <img :src="heroCover" alt="" referrerpolicy="no-referrer" class="w-full h-full object-cover scale-125 blur-3xl opacity-[0.14]" />
@@ -451,7 +460,7 @@ onUnmounted(() => {
     <div class="dt-stage-container relative z-10">
       <DesktopPlaylistHero
         :playlist-key="cacheKey"
-        :title="name"
+        :title="displayName"
         :subtitle="subtitleMeta"
         :description="description"
         :cover-url="heroCover"

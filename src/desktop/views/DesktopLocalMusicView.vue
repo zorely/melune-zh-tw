@@ -24,6 +24,7 @@ import { useI18n } from '@/i18n';
 import { useConnectStore } from '@/services/sync/meluneConnectService';
 import DesktopSongTable from '../DesktopSongTable.vue';
 import AlbumStackView from '@/components/AlbumStackView.vue';
+import AlbumShelfView from '@/components/AlbumShelfView.vue';
 import AlbumDisplayToggle from '@/components/AlbumDisplayToggle.vue';
 import { useSettingsStore } from '@/stores/settings';
 import DesktopSegmentedGlider from '../components/DesktopSegmentedGlider.vue';
@@ -581,6 +582,11 @@ onUnmounted(() => {
         <AlbumStackView
           v-if="settings.albumDisplayMode === 'stack'"
           :items="albumGroups.map((a) => ({ id: a.name, name: a.name, artist: a.subtitle, coverUrl: a.coverUrl }))"
+          @select="(item) => openGroup('album', item.id)"
+        />
+        <AlbumShelfView
+          v-else-if="settings.albumDisplayMode === 'shelf'"
+          :items="albumGroups.map((a) => ({ id: a.name, name: a.name, subtitle: a.subtitle, coverUrl: a.coverUrl }))"
           @select="(item) => openGroup('album', item.id)"
         />
         <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">

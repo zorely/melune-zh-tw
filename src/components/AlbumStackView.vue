@@ -24,6 +24,7 @@ const scroller = ref<HTMLElement | null>(null);
 const scrollTop = ref(0);
 const viewportH = ref(560);
 const spineColors = ref<Record<string, string>>({});
+const openingId = ref<string | null>(null);
 
 const centerIndex = computed(() => scrollTop.value / PITCH);
 const visible = computed(() => {
@@ -40,7 +41,22 @@ function onScroll() {
   viewportH.value = scroller.value.clientHeight || viewportH.value;
 }
 
-function slabStyle(index: number): Record<string, string> {
+function onSelect(item: AlbumStackItem) {
+  // Sleeve-opening transition: slab flattens and the cover slides aside
+  // revealing the album panel, then navigation happens.
+  if (openingId.value) return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    emit('select', item);
+    return;
+  }
+  openingId.value = item.id;
+  window.setTimeout(() => {
+    openingId.value = null;
+    emit('select', item);
+  }, 480);
+}
+
+function slabStyle(index: number, item?: AlbumStackItem): Record<string, string> {
   const offset = index - centerIndex.value; // <0 above centre, >0 below
   const abs = Math.abs(offset);
   const rotateX = Math.max(-64, Math.min(64, offset * 26));
@@ -48,7 +64,18 @@ function slabStyle(index: number): Record<string, string> {
   const y = viewportH.value / 2 + offset * PITCH * 0.92;
   const blur = props.reducedEffects ? 0 : Math.min(7, Math.max(0, (abs - 2.2) * 1.7));
   const opacity = Math.max(0.25, 1 - abs * 0.11);
+  if (item && openingId.value === item.id) {
+    return {
+      transform: 'translate(-50%, -50%) rotateX(0deg) scale(1.04)',
+      filter: 'none',
+      opacity: '1',
+      zIndex: '200',
+      transition: 'transform 0.48s cubic-bezier(0.22, 1, 0.36, 1), filter 0.48s, opacity 0.48s',
+      '--sheen': '70%',
+    };
+  }
   return {
+    '--sheen': `${50 + offset * 14}%`,
     transform: `translate(-50%, -50%) translateY(${y - viewportH.value / 2}px) rotateX(${rotateX}deg) scale(${scale})`,
     filter: blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : 'none',
     opacity: String(opacity),
@@ -120,12 +147,18 @@ onMounted(() => {
           :key="item.id"
           type="button"
           class="album-slab"
-          :style="slabStyle(index)"
+          :style="slabStyle(index, item)"
+          :class="{ 'is-opening': openingId === item.id }"
           :aria-label="spineText(item)"
-          @click="emit('select', item)"
+          @click="onSelect(item)"
         >
           <span class="album-slab-spine" :style="{ background: spineColor(item) }">
             <span class="album-slab-spine-text">{{ spineText(item) }}</span>
+          </span>
+          <span class="album-slab-inner">
+            <span class="album-slab-panel">
+              <span class="album-slab-panel-title">{{ spineText(item) }}</span>
+            </span>
           </span>
           <span class="album-slab-cover">
             <img
@@ -241,6 +274,46 @@ onMounted(() => {
   transform: rotateX(-90deg);
   transform-origin: top;
   backface-visibility: hidden;
+}
+.album-slab-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent calc(var(--sheen, 50%) - 28%), rgb(255 255 255 / 0.22) var(--sheen, 50%), transparent calc(var(--sheen, 50%) + 28%));
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+.album-slab-inner {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: 3px;
+  background: var(--bg-elevated, #1c1c22);
+  box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.25);
+  opacity: 0;
+}
+.album-slab.is-opening .album-slab-inner { opacity: 1; transition: opacity 0.3s; }
+.album-slab.is-opening .album-slab-cover {
+  transform: translateX(-38%) rotateY(14deg);
+  transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.album-slab-panel {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 56%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+}
+.album-slab-panel-title {
+  color: var(--text-primary, #eee);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
 }
 @media (prefers-reduced-motion: reduce) {
   .album-slab { filter: none !important; }

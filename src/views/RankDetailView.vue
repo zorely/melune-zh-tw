@@ -24,7 +24,7 @@ const { compactTitleOpacity, headerGlassActive, onScroll } = useCollapsingTitle(
 const isDesktop = computed(() => isDesktopUiMode());
 
 const rankId = computed(() => Number(route.params.id || 8888));
-const rankName = computed(() => String(route.query.name || '音乐排行榜'));
+const rankName = computed(() => String(route.query.name || '音樂排行榜'));
 const rankCover = computed(() => String(route.query.cover || ''));
 const rankIntro = computed(() => String(route.query.intro || ''));
 const rankFreq = computed(() => String(route.query.freq || ''));
@@ -110,7 +110,7 @@ onMounted(async () => {
         v-if="isDesktop"
         :playlist-key="`rank_${rankId}`"
         :title="rankName"
-        :subtitle="rankFreq || '官方实时榜单'"
+        :subtitle="rankFreq || '官方即時榜單'"
         :description="rankIntro"
         :cover-url="rankCover || songs[0]?.coverUrl || ''"
         badge-text="排行榜"
@@ -187,7 +187,7 @@ onMounted(async () => {
           class="w-full h-10 rounded-[14px] bg-[var(--bg-subtle)] text-[13.5px] font-semibold text-[var(--text-secondary)] border-0 am-tap"
           @click="loadMore"
         >
-          {{ loadingMore ? '加载中…' : t('common.loadMore') }}
+          {{ loadingMore ? '載入中…' : t('common.loadMore') }}
         </button>
       </div>
     </div>

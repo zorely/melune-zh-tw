@@ -493,7 +493,7 @@ export const echoSystem = {
     const cleanPrefix = String(prefix || '').trim();
     // Strict safety guard: only allow scoped plugin sandbox prefixes to prevent accidental wipe of accounts/settings
     if (!cleanPrefix || !cleanPrefix.startsWith('ext.data.') || !cleanPrefix.endsWith(':')) {
-      throw new Error('仅允许按插件隔离前缀（ext.data.<id>:）批量清理存储');
+      throw new Error('僅允許按外掛隔離前綴（ext.data.<id>:）批次清理儲存');
     }
     const keys = await this.kvKeys(cleanPrefix);
     let deleted = 0;
@@ -767,26 +767,26 @@ export const echoSystem = {
 
   async probeUploadAudioFile(pathOrUri: string): Promise<UploadAudioProbeResult> {
     const clean = String(pathOrUri || '').trim();
-    if (!clean) throw new Error('文件路径为空');
+    if (!clean) throw new Error('檔案路徑為空');
     if (isDesktopRuntime()) {
       return tauriSystemBridge.probeUploadAudioFile(clean);
     }
     if (Capacitor.isNativePlatform()) {
       return EchoSystemNative.probeUploadAudioFile({ uri: clean });
     }
-    throw new Error('当前环境不支持原生文件流探测');
+    throw new Error('當前環境不支援原生檔案流探測');
   },
 
   async readAudioFileSliceBase64(pathOrUri: string, offset: number, length: number): Promise<FileSliceBase64Result> {
     const clean = String(pathOrUri || '').trim();
-    if (!clean) throw new Error('文件路径为空');
+    if (!clean) throw new Error('檔案路徑為空');
     if (isDesktopRuntime()) {
       return tauriSystemBridge.readFileSliceBase64(clean, offset, length);
     }
     if (Capacitor.isNativePlatform()) {
       return EchoSystemNative.readAudioFileSliceBase64({ uri: clean, offset, length });
     }
-    throw new Error('当前环境不支持原生切片读取');
+    throw new Error('當前環境不支援原生切片讀取');
   },
 
   async scanUploadFolderPaths(folderPathOrTreeUri: string): Promise<ScanUploadFolderResult> {
@@ -907,7 +907,7 @@ export const echoSystem = {
     if (Capacitor.isNativePlatform()) {
       return EchoSystemNative.downloadAudioFile(options);
     }
-    throw new Error('当前非客户端环境，仅支持在客户端中下载音频到本机');
+    throw new Error('當前非客戶端環境，僅支援在客戶端中下載音訊到本機');
   },
 
   async cancelAudioDownload(taskId: string): Promise<{ cancelled: boolean }> {
@@ -1032,7 +1032,7 @@ export const echoSystem = {
     const primaryUrl = opts.candidates?.[0]?.url || opts.url || '';
     if (!Capacitor.isNativePlatform()) {
       if (typeof window !== 'undefined' && primaryUrl) window.open(primaryUrl, '_blank', 'noopener');
-      return { started: false, message: '已在浏览器打开下载链接' };
+      return { started: false, message: '已在瀏覽器開啟下載連結' };
     }
     return EchoSystemNative.downloadAndInstallApk(opts);
   },
@@ -1070,7 +1070,7 @@ export const echoSystem = {
     base64Image: string,
   ): Promise<{ launched: boolean; savedToGallery: boolean; appName?: string; message?: string }> {
     if (!Capacitor.isNativePlatform()) {
-      return { launched: false, savedToGallery: false, message: '请使用手机端酷狗扫描二维码登录' };
+      return { launched: false, savedToGallery: false, message: '請使用手機端酷狗掃描二維碼登入' };
     }
     return EchoSystemNative.launchKugouWithQr({ base64Image });
   },
@@ -1079,7 +1079,7 @@ export const echoSystem = {
     base64Image: string,
   ): Promise<{ launched: boolean; savedToGallery: boolean; message?: string }> {
     if (!Capacitor.isNativePlatform()) {
-      return { launched: false, savedToGallery: false, message: '仅支持在 Android 真机拉起微信' };
+      return { launched: false, savedToGallery: false, message: '僅支援在 Android 真機拉起微信' };
     }
     return EchoSystemNative.launchWeChatScanWithQr({ base64Image });
   },
@@ -1103,17 +1103,17 @@ export const echoSystem = {
     return false;
   },
 
-  async shareImage(base64Image: string, title = '分享歌词海报'): Promise<{ launched: boolean; message?: string }> {
+  async shareImage(base64Image: string, title = '分享歌詞海報'): Promise<{ launched: boolean; message?: string }> {
     if (Capacitor.isNativePlatform()) {
-      return EchoSystemNative.shareImage({ base64Image, title }).catch(() => ({ launched: false, message: '分享失败' }));
+      return EchoSystemNative.shareImage({ base64Image, title }).catch(() => ({ launched: false, message: '分享失敗' }));
     }
     const ok = await this.saveImageToGallery(base64Image);
-    return { launched: ok, message: ok ? '已保存高清海报图片' : '浏览器暂不支持系统分享' };
+    return { launched: ok, message: ok ? '已儲存高畫質海報圖片' : '瀏覽器暫不支援系統分享' };
   },
 
   async shareQrToWeChat(base64Image: string): Promise<{ launched: boolean; message?: string }> {
     if (!Capacitor.isNativePlatform()) {
-      return { launched: false, message: '仅支持在 Android 真机分享至微信' };
+      return { launched: false, message: '僅支援在 Android 真機分享至微信' };
     }
     return EchoSystemNative.shareQrToWeChat({ base64Image });
   },
@@ -1128,7 +1128,7 @@ export const echoSystem = {
     error?: string;
   }> {
     if (!Capacitor.isNativePlatform()) {
-      return { granted: false, started: false, error: '仅支持在 Android 真机进行听歌识曲录音' };
+      return { granted: false, started: false, error: '僅支援在 Android 真機進行聽歌識曲錄音' };
     }
     const payload =
       typeof options === 'number'
@@ -1149,7 +1149,7 @@ export const echoSystem = {
       .catch((err: any) => ({
         granted: false,
         started: false,
-        error: err?.message || '无法启动麦克风录音',
+        error: err?.message || '無法啟動麥克風錄音',
       }));
   },
 
@@ -1292,7 +1292,7 @@ export const echoSystem = {
     if (Capacitor.isNativePlatform()) {
       return EchoSystemNative.getDeviceRomInfo().catch(() => ({
         rom: 'aosp' as DeviceRomId,
-        romDisplayName: 'Android 原生 / 其他系统',
+        romDisplayName: 'Android 原生 / 其他系統',
         manufacturer: '',
         brand: '',
         model: '',
@@ -1470,10 +1470,10 @@ export const echoSystem = {
           text: '',
           content: '',
           cancelled: true,
-          error: '扫码初始化失败，请确认已开启相机权限',
+          error: '掃碼初始化失敗，請確認已開啟相機權限',
         }));
     }
-    return { scanned: false, text: '', content: '', cancelled: true, error: '当前环境不支持相机扫码' };
+    return { scanned: false, text: '', content: '', cancelled: true, error: '當前環境不支援相機掃碼' };
   },
 
   async saveBackupJsonFile(

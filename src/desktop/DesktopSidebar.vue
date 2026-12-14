@@ -197,11 +197,11 @@ function sortList(items: PlaylistSummary[]): PlaylistSummary[] {
   return copy;
 }
 
-// EchoMusic-style pinned top playlists in "自建歌单" (默认收藏 + 我喜欢) separated by hairline divider
+// EchoMusic-style pinned top playlists in "自建播放清單" (預設收藏 + 我喜歡) separated by hairline divider
 const pinnedCreatedPlaylists = computed<PlaylistSummary[]>(() => {
   const out: PlaylistSummary[] = [];
   for (const pl of playlistsStore.createdPlaylists) {
-    if (pl.isFavorite || pl.name === '默认收藏') {
+    if (pl.isFavorite || pl.name === '預設收藏') {
       out.push(pl);
     }
   }
@@ -478,7 +478,7 @@ onUnmounted(() => {
           v-if="!desktop.sidebarCollapsed"
           class="px-2.5 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--text-tertiary)]"
         >
-          扩展工具
+          擴充套件工具
         </div>
         <div class="space-y-0.5">
           <button
@@ -507,7 +507,7 @@ onUnmounted(() => {
             <span
               v-else-if="ext.liveDot"
               class="w-2 h-2 rounded-full bg-[#34c759] shrink-0"
-              title="局域网发现已就绪"
+              title="區域網發現已就緒"
             />
           </button>
         </div>
@@ -776,7 +776,7 @@ onUnmounted(() => {
         <span
           v-if="item.id === 'settings' && ui.availableUpdateVersion"
           class="w-2 h-2 rounded-full bg-[#ff3b30] shrink-0"
-          :title="`发现新版本 v${ui.availableUpdateVersion}`"
+          :title="`發現新版本 v${ui.availableUpdateVersion}`"
           data-sidebar-update-dot
         />
       </button>

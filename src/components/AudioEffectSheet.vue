@@ -139,7 +139,7 @@ function selectSpatialSubTab(id: SpatialSubTab) {
 }
 
 async function onSelectSongEffect(id: SongEffectId) {
-  // Always allow immediate preemption so weak-network switches can be superseded or reverted to 原声 immediately
+  // Always allow immediate preemption so weak-network switches can be superseded or reverted to 原聲 immediately
   await player.applySongEffect(id);
 }
 
@@ -154,10 +154,10 @@ async function handleResetAllAudio() {
 }
 
 const qualityOptions = computed<Array<{ id: AudioQuality; label: string; shortTitle: string; spec: string }>>(() => [
-  { id: '128', label: t('settings.quality128'), shortTitle: '标准', spec: '128k' },
+  { id: '128', label: t('settings.quality128'), shortTitle: '標準', spec: '128k' },
   { id: '320', label: t('settings.quality320'), shortTitle: '高品', spec: '320k' },
-  { id: 'flac', label: t('settings.qualityFlac'), shortTitle: '无损', spec: 'FLAC' },
-  { id: 'high', label: t('settings.qualityHigh'), shortTitle: '母带', spec: 'Hi-Res' },
+  { id: 'flac', label: t('settings.qualityFlac'), shortTitle: '無損', spec: 'FLAC' },
+  { id: 'high', label: t('settings.qualityHigh'), shortTitle: '母帶', spec: 'Hi-Res' },
 ]);
 
 const eqPresetOptions = computed<Array<{ id: Exclude<EqPresetId, 'custom'>; label: string }>>(() => [
@@ -423,7 +423,7 @@ async function applyRemoteOrLocalSpatial(payload: {
       await refreshLocalEffects();
       ui.showToast(`${payload.name} 已生效`);
     } else {
-      ui.showToast(res.error || '音效文件加载失败');
+      ui.showToast(res.error || '音效檔案載入失敗');
     }
   } finally {
     applyingEffectId.value = '';
@@ -579,7 +579,7 @@ watch(
             >
               <div class="flex items-center gap-2.5">
                 <span class="text-[12px] font-bold text-[var(--text-secondary)] shrink-0 pl-0.5">
-                  音质
+                  音質
                 </span>
                 <div class="flex-1 min-w-0 grid grid-cols-4 gap-1.5">
                   <button
@@ -609,7 +609,7 @@ watch(
                 class="flex items-center justify-between gap-2 px-0.5 text-[10.5px] text-[var(--text-tertiary)] leading-snug"
                 data-audio-quality-cap-hint
               >
-                <span class="truncate">{{ player.qualityCapReason || '实播解码规格' }}</span>
+                <span class="truncate">{{ player.qualityCapReason || '實播解碼規格' }}</span>
                 <span v-if="activeDecodedSpecText" class="shrink-0 font-semibold tabular-nums text-[var(--text-secondary)]">
                   {{ activeDecodedSpecText }}
                 </span>
@@ -657,13 +657,13 @@ watch(
                     {{
                       player.songEffectSwitching
                         ? !network.isOnline
-                          ? '网络已断开，点击右侧取消或等待重连'
+                          ? '網路已斷開，點擊右側取消或等待重連'
                           : player.songEffectSlow
-                            ? '网络较慢，正在切换云端音轨（可直接改点或取消）'
-                            : '正在切换云端音轨…'
+                            ? '網路較慢，正在切換雲端音軌（可直接改點或取消）'
+                            : '正在切換雲端音軌…'
                         : player.activeSongEffectId !== 'off'
-                          ? `当前生效：${player.activeSongEffectLabel}（切歌自动保持）`
-                          : '酷狗原厂云端分轨，伴奏 / 人声秒切不卡顿'
+                          ? `當前生效：${player.activeSongEffectLabel}（切歌自動保持）`
+                          : '酷狗原廠雲端分軌，伴奏 / 人聲秒切不卡頓'
                     }}
                   </div>
                 </div>
@@ -704,13 +704,13 @@ watch(
                 class="rounded-[12px] bg-[var(--bg-subtle)] px-3 py-2 text-[11.5px] text-[var(--text-secondary)] leading-relaxed"
                 data-song-effect-fallback-hint
               >
-                当前歌曲暂不支持「{{ getSongEffectLabel(settings.songEffectId) }}」，已保留原声播放；切换到下一首支持曲目时将自动生效。
+                當前歌曲暫不支援「{{ getSongEffectLabel(settings.songEffectId) }}」，已保留原聲播放；切換到下一首支援曲目時將自動生效。
               </div>
               <div
                 v-else
                 class="text-[11px] text-[var(--text-tertiary)] leading-relaxed px-0.5"
               >
-                伴奏与人声共享云端 MKV 双音轨，互切零缓冲；效果跨曲持久化，无需每首歌重新开启。
+                伴奏與人聲共享雲端 MKV 雙音軌，互切零緩衝；效果跨曲持久化，無需每首歌重新開啟。
               </div>
             </div>
             </div>
@@ -726,7 +726,7 @@ watch(
                 <AudioEngineSettingsPanel />
               </div>
               <div class="rounded-[16px] bg-[var(--bg-card)] px-3.5 py-2.5 text-[11px] text-[var(--text-secondary)] leading-relaxed shadow-xs">
-                DSP 防干扰已自动启用：均衡器 512 点精确净空防削波、干声侧链防响度抽吸，夜听护耳模式下自动旁路额外响度增益。
+                DSP 防干擾已自動啟用：均衡器 512 點精確淨空防削波、幹聲側鏈防響度抽吸，夜聽護耳模式下自動旁路額外響度增益。
               </div>
             </div>
 
@@ -746,7 +746,7 @@ watch(
                     {{ t('audio.tabEq') }} · {{ t(`settings.eq.${settings.eqPreset}` as any) }}
                   </div>
                   <div class="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
-                    自动计算频响净空防破音，日常一键选用预设即可
+                    自動計算頻響淨空防破音，日常一鍵選用預設即可
                   </div>
                 </div>
                 <button
@@ -853,7 +853,7 @@ watch(
                       :class="settings.spatialEffectId ? 'am-accent-bg' : 'bg-[var(--text-tertiary)] opacity-45'"
                     />
                     <span class="text-[13.5px] font-semibold text-[var(--text-primary)] truncate">
-                      {{ settings.spatialEffectId ? settings.spatialEffectName : `${t('audio.spatialOriginal')}（未开启）` }}
+                      {{ settings.spatialEffectId ? settings.spatialEffectName : `${t('audio.spatialOriginal')}（未開啟）` }}
                     </span>
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
@@ -873,7 +873,7 @@ watch(
                       @click="handleImportLocal"
                     >
                       <Icon :icon="iconUpload" class="w-3.5 h-3.5 am-accent-text" />
-                      <span>导入</span>
+                      <span>匯入</span>
                     </button>
                   </div>
                 </div>
@@ -963,7 +963,7 @@ watch(
                       <div class="min-w-0 flex-1">
                         <div class="text-[13.5px] font-semibold text-[var(--text-primary)] truncate">{{ item.name }}</div>
                         <div class="text-[11px] text-[var(--text-secondary)] tabular-nums mt-0.5">
-                          {{ Math.max(1, Math.round(item.sizeBytes / 1024)) }} KB · 本地已缓存
+                          {{ Math.max(1, Math.round(item.sizeBytes / 1024)) }} KB · 本地已快取
                         </div>
                       </div>
                       <Icon
@@ -1048,7 +1048,7 @@ watch(
                       v-else-if="localEffectIdSet.has(fx.id)"
                       class="px-2.5 h-7 rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)] text-[11px] font-semibold inline-flex items-center shrink-0"
                     >
-                      已下载
+                      已下載
                     </span>
                     <Icon v-else :icon="iconDownload" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0 mr-1" />
                   </button>
@@ -1092,7 +1092,7 @@ watch(
                   <div class="space-y-2">
                     <div class="flex items-center justify-between gap-2 px-0.5">
                       <span class="text-[12px] font-semibold text-[var(--text-secondary)]">
-                        品牌 · {{ selectedBrandName || '热门' }}
+                        品牌 · {{ selectedBrandName || '熱門' }}
                       </span>
                       <button
                         v-if="!headphoneQuery && headphoneBrands.length > 8"
@@ -1213,7 +1213,7 @@ watch(
                     </button>
                   </div>
                   <div v-else class="py-6 text-center text-[12px] text-[var(--text-secondary)]">
-                    当前筛选下暂无对应耳机型号
+                    當前篩選下暫無對應耳機型號
                   </div>
                 </template>
               </div>
@@ -1238,7 +1238,7 @@ watch(
                     </button>
                   </div>
                   <span v-if="marketTotal > 0" class="text-[11px] font-medium tabular-nums text-[var(--text-tertiary)] shrink-0">
-                    {{ marketTotal }} 个音效
+                    {{ marketTotal }} 個音效
                   </span>
                 </div>
 
@@ -1322,7 +1322,7 @@ watch(
                       v-else-if="localEffectIdSet.has(fx.id)"
                       class="px-2.5 h-7 rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)] text-[11px] font-semibold inline-flex items-center shrink-0"
                     >
-                      已下载
+                      已下載
                     </span>
                     <Icon v-else :icon="iconDownload" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0 mr-1" />
                   </button>

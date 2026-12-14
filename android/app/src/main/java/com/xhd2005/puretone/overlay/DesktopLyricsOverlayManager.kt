@@ -368,10 +368,10 @@ object DesktopLyricsOverlayManager : DesktopLyricsStateListener {
                 controlsVisible = false
                 controlsBar?.visibility = View.GONE
                 dragHandlePill?.visibility = View.GONE
-                Toast.makeText(ctx, "桌面歌词已锁定，可在通知栏或弥音内一键解锁", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "桌面歌詞已鎖定，可在通知欄或迷音內一鍵解鎖", Toast.LENGTH_SHORT).show()
             } else {
                 showControlsTemporarily()
-                Toast.makeText(ctx, "桌面歌词已解锁，可上下拖动位置", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "桌面歌詞已解鎖，可上下拖動位置", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -563,11 +563,11 @@ object DesktopLyricsOverlayManager : DesktopLyricsStateListener {
         val playBtn = makeControlChip(overlayCtx, "⏸") {
             EchoPlaybackService.activeService?.handleWidgetTogglePlay()
         }
-        val dualBtn = makeControlChip(overlayCtx, if (cfg.dualLine) "双" else "单") {
+        val dualBtn = makeControlChip(overlayCtx, if (cfg.dualLine) "雙" else "單") {
             val cur = readConfig(ctx)
             updateConfig(ctx, dualLine = !cur.dualLine)
         }
-        val stBtn = makeControlChip(overlayCtx, if (cfg.style == "clean") "简" else "玻") {
+        val stBtn = makeControlChip(overlayCtx, if (cfg.style == "clean") "簡" else "玻") {
             val cur = readConfig(ctx)
             updateConfig(ctx, style = if (cur.style == "clean") "glass" else "clean")
         }
@@ -616,7 +616,7 @@ object DesktopLyricsOverlayManager : DesktopLyricsStateListener {
                     updateConfig(ctx, colorPreset = nextColor)
                 },
             )
-            addView(makeControlChip(overlayCtx, "锁") { setLocked(ctx, true) })
+            addView(makeControlChip(overlayCtx, "鎖") { setLocked(ctx, true) })
             addView(makeControlChip(overlayCtx, "✕") { updateConfig(ctx, enabled = false) })
         }
 
@@ -825,7 +825,7 @@ object DesktopLyricsOverlayManager : DesktopLyricsStateListener {
 
         val line1 = snap?.lyricCurrent?.takeIf { it.isNotBlank() }
             ?: snap?.title?.takeIf { it.isNotBlank() }
-            ?: if (inPreview) "音乐终会停止，余音却可以绵延。" else "弥音 · MELUNE"
+            ?: if (inPreview) "音樂終會停止，餘音卻可以綿延。" else "迷音 · MIYIN"
 
         val line2 = snap?.lyricTranslation?.takeIf { it.isNotBlank() }
             ?: snap?.lyricNext?.takeIf { it.isNotBlank() }
@@ -855,8 +855,8 @@ object DesktopLyricsOverlayManager : DesktopLyricsStateListener {
         }
 
         playPauseBtn?.text = if (snap?.isPlaying == true) "⏸" else "▶"
-        dualLineBtn?.text = if (cfg.dualLine) "双" else "单"
-        styleBtn?.text = if (isGlass) "玻" else "简"
+        dualLineBtn?.text = if (cfg.dualLine) "雙" else "單"
+        styleBtn?.text = if (isGlass) "玻" else "簡"
     }
 
     private fun showControlsTemporarily() {
@@ -904,10 +904,10 @@ object DesktopLyricsOverlayManager : DesktopLyricsStateListener {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
                     UNLOCK_CHANNEL_ID,
-                    "桌面悬浮歌词解锁控制",
+                    "桌面懸浮歌詞解鎖控制",
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = "锁定桌面悬浮歌词后，可从通知栏一键解锁拖动"
+                    description = "鎖定桌面懸浮歌詞後，可從通知欄一鍵解鎖拖動"
                     setShowBadge(false)
                 }
                 nm.createNotificationChannel(channel)
@@ -923,8 +923,8 @@ object DesktopLyricsOverlayManager : DesktopLyricsStateListener {
             )
             val notif = NotificationCompat.Builder(ctx, UNLOCK_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_puretone)
-                .setContentTitle("弥音桌面歌词已锁定")
-                .setContentText("已开启触摸穿透防误触 · 轻点此处一键解锁")
+                .setContentTitle("迷音桌面歌詞已鎖定")
+                .setContentText("已開啟觸控穿透防誤觸 · 輕點此處一鍵解鎖")
                 .setOngoing(true)
                 .setSilent(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)

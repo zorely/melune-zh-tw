@@ -117,7 +117,7 @@ const remotePlatformLabel = computed(() =>
 );
 const localSelfLabel = computed(() => {
   const name = getDefaultLocalClientName();
-  return name.includes('平板') ? '平板' : '手机';
+  return name.includes('平板') ? '平板' : '手機';
 });
 
 const allSelectablePeers = computed<SelectableConnectPeer[]>(() => connect.uniqueSelectablePeers);
@@ -211,13 +211,13 @@ async function handleSelectPeerChip(peer: SelectableConnectPeer) {
   echoSystem.haptic('selection');
   const ok = await connect.selectTargetHost(peer, accounts.activeAccount?.userid);
   if (ok) {
-    ui.showToast(`已切换控制「${peer.deviceName}」`);
+    ui.showToast(`已切換控制「${peer.deviceName}」`);
     if (activeTab.value === 'nas') void refreshNasLibrary();
   } else {
     manualIp.value = peer.hostIp;
     manualPort.value = peer.port;
     manualOpen.value = true;
-    ui.showToast(connect.lastActionError || `请扫码或输入「${peer.deviceName}」的 6 位配对码`, 3000);
+    ui.showToast(connect.lastActionError || `請掃碼或輸入「${peer.deviceName}」的 6 位配對碼`, 3000);
   }
 }
 
@@ -226,7 +226,7 @@ async function handleSyncLocalHostLib() {
   syncingLocalHostLib.value = true;
   try {
     await connect.syncAndroidLocalLibraryToHost();
-    ui.showToast(`本机曲库已索引（${connect.hostInfo.nasTrackCount || 0} 首可供其他设备直听）`);
+    ui.showToast(`本機曲庫已索引（${connect.hostInfo.nasTrackCount || 0} 首可供其他裝置直聽）`);
   } finally {
     syncingLocalHostLib.value = false;
   }
@@ -234,7 +234,7 @@ async function handleSyncLocalHostLib() {
 
 async function handleRotateLocalHostPin() {
   await connect.rotatePin();
-  ui.showToast('已刷新本机 6 位配对码');
+  ui.showToast('已重新整理本機 6 位配對碼');
 }
 const isLiveConnected = computed(
   () => Boolean(connect.activeRemoteHost) && connect.connectionState === 'connected',
@@ -263,9 +263,9 @@ watch(
 );
 
 const tabList = computed<ReadonlyArray<{ id: PanelTab; label: string }>>(() => [
-  { id: 'relay', label: '接力遥控' },
-  { id: 'nas', label: `${connect.activeRemoteHost ? remotePlatformLabel.value : '对方'}曲库` },
-  { id: 'cloud', label: '跨网同步' },
+  { id: 'relay', label: '接力遙控' },
+  { id: 'nas', label: `${connect.activeRemoteHost ? remotePlatformLabel.value : '對方'}曲庫` },
+  { id: 'cloud', label: '跨網同步' },
 ]);
 const activeTabIndex = computed(() => Math.max(0, tabList.value.findIndex((t) => t.id === activeTab.value)));
 const paneTransition = useApplePaneTransition(activeTabIndex);
@@ -307,14 +307,14 @@ const nasTotalSizeLabel = computed(() => {
 
 const brokenBadgeLabel = computed(() => {
   if (connect.connectionState === 'auth_expired') return '令牌已失效';
-  if (connect.connectionState === 'pc_disabled') return '电脑未开启接力';
-  return '已断开离线';
+  if (connect.connectionState === 'pc_disabled') return '電腦未開啟接力';
+  return '已斷開離線';
 });
 
 const brokenHeadline = computed(() => {
-  if (connect.connectionState === 'auth_expired') return '配对授权已失效，需要重新扫码配对';
-  if (connect.connectionState === 'pc_disabled') return '电脑端当前已关闭「迷音接力」插件';
-  return '电脑已退出或不在同一 Wi-Fi 网络';
+  if (connect.connectionState === 'auth_expired') return '配對授權已失效，需要重新掃碼配對';
+  if (connect.connectionState === 'pc_disabled') return '電腦端當前已關閉「迷音接力」外掛';
+  return '電腦已退出或不在同一 Wi-Fi 網路';
 });
 
 function formatDuration(sec: number): string {
@@ -495,7 +495,7 @@ function onVolumePointerEnd(e: PointerEvent) {
 async function handlePushToPc() {
   if (!connect.activeRemoteHost) return;
   if (!player.queue.length) {
-    ui.showToast('当前手机暂无播放队列');
+    ui.showToast('當前手機暫無播放佇列');
     return;
   }
   echoSystem.haptic('medium');
@@ -512,11 +512,11 @@ async function handlePushToPc() {
     playMode: player.playMode,
   });
   if (ok) {
-    ui.showToast(`已精准接力至「${connect.activeRemoteHost.deviceName}」`);
+    ui.showToast(`已精準接力至「${connect.activeRemoteHost.deviceName}」`);
     connect.startRemoteStatusPolling();
   } else {
     if (wasPlaying) void player.togglePlay(true);
-    ui.showToast(connect.lastActionError || '推送失败，请确认电脑已启动且处于同一 Wi-Fi', 3200);
+    ui.showToast(connect.lastActionError || '推送失敗，請確認電腦已啟動且處於同一 Wi-Fi', 3200);
   }
 }
 
@@ -524,11 +524,11 @@ async function handlePullToPhone() {
   echoSystem.haptic('medium');
   const res = await connect.pullHandoffFromRemoteHost({ forceAutoPlay: true });
   if (!res.ok || !res.queue.length) {
-    ui.showToast(res.error || '电脑当前暂无可拉回的队列', 3000);
+    ui.showToast(res.error || '電腦當前暫無可拉回的佇列', 3000);
     return;
   }
   await player.applyHandoffState(res);
-  ui.showToast('已精准拉回手机继续播放');
+  ui.showToast('已精準拉回手機繼續播放');
   emit('close');
 }
 
@@ -545,7 +545,7 @@ async function handlePlayNasTrack(index: number) {
     .map((t) => connect.buildNasPlayableSong(t))
     .filter((s): s is NonNullable<typeof s> => Boolean(s));
   if (!songs.length) {
-    ui.showToast('请先连接电脑设备');
+    ui.showToast('請先連線電腦裝置');
     return;
   }
   const picked = list[index];
@@ -556,7 +556,7 @@ async function handlePlayNasTrack(index: number) {
     }
   }
   await player.playQueue(songs, index, 'sequence', { skipCrossfade: true });
-  ui.showToast(`正在直连无损串流：${picked.title}`);
+  ui.showToast(`正在直連無損串流：${picked.title}`);
   emit('close');
 }
 
@@ -569,11 +569,11 @@ async function handleRetryReconnect() {
     });
     if (ok) {
       echoSystem.haptic('success');
-      ui.showToast(`已重新连上「${connect.activeRemoteHost?.deviceName}」`);
+      ui.showToast(`已重新連上「${connect.activeRemoteHost?.deviceName}」`);
       connect.startRemoteStatusPolling();
       if (activeTab.value === 'nas') void refreshNasLibrary();
     } else {
-      ui.showToast(connect.connectionNotice || '暂未连上电脑，可尝试重新扫码配对', 3000);
+      ui.showToast(connect.connectionNotice || '暫未連上電腦，可嘗試重新掃碼配對', 3000);
     }
   } finally {
     scanning.value = false;
@@ -585,9 +585,9 @@ async function handleDisconnect(forget = false) {
   echoSystem.haptic('light');
   disconnecting.value = true;
   try {
-    const name = connect.activeRemoteHost?.deviceName || '电脑';
+    const name = connect.activeRemoteHost?.deviceName || '電腦';
     await connect.disconnectActiveHost(forget);
-    ui.showToast(forget ? `已断开并移除「${name}」配对记录` : `已断开与「${name}」的连接`);
+    ui.showToast(forget ? `已斷開並移除「${name}」配對記錄` : `已斷開與「${name}」的連線`);
   } finally {
     disconnecting.value = false;
   }
@@ -606,11 +606,11 @@ async function handleScanQr() {
     const res = await connect.pairByQrContent(qr.content, getDefaultLocalClientName());
     if (res.ok && res.host) {
       echoSystem.haptic('success');
-      ui.showToast(`已扫码连接「${res.host.deviceName}」`);
+      ui.showToast(`已掃碼連線「${res.host.deviceName}」`);
       connect.startRemoteStatusPolling();
       void refreshNasLibrary();
     } else {
-      ui.showToast(res.error || '扫码配对失败，请确认处于同一 Wi-Fi', 3200);
+      ui.showToast(res.error || '掃碼配對失敗，請確認處於同一 Wi-Fi', 3200);
     }
   } finally {
     qrScanning.value = false;
@@ -629,13 +629,13 @@ async function handleManualPair() {
     });
     if (res.ok && res.host) {
       echoSystem.haptic('success');
-      ui.showToast(`已连接「${res.host.deviceName}」`);
+      ui.showToast(`已連線「${res.host.deviceName}」`);
       manualPin.value = '';
       manualOpen.value = false;
       connect.startRemoteStatusPolling();
       void refreshNasLibrary();
     } else {
-      ui.showToast(res.error || '配对失败，请检查 IP 与 6 位配对码', 3200);
+      ui.showToast(res.error || '配對失敗，請檢查 IP 與 6 位配對碼', 3200);
     }
   } finally {
     pairingManual.value = false;
@@ -766,12 +766,12 @@ async function handleSyncWebDavNow() {
                   class="text-[10.5px] font-semibold px-2 py-0.5 rounded-full shrink-0"
                   :class="remotePb?.isPlaying ? 'pt-tone-success' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'"
                 >
-                  {{ remotePb?.isPlaying ? '播放中' : '已暂停' }}
+                  {{ remotePb?.isPlaying ? '播放中' : '已暫停' }}
                 </span>
                 <button
                   type="button"
                   class="w-7 h-7 rounded-full border-0 bg-[var(--bg-subtle)] text-[var(--text-secondary)] flex items-center justify-center am-tap"
-                  aria-label="刷新设备状态"
+                  aria-label="重新整理裝置狀態"
                   @click="refreshScan"
                 >
                   <Icon :icon="iconRefresh" class="w-3.5 h-3.5" :class="{ 'animate-spin': scanning }" />
@@ -834,7 +834,7 @@ async function handleSyncWebDavNow() {
                   ref="seekTrackRef"
                   class="relative h-6 flex items-center cursor-pointer touch-none"
                   role="slider"
-                  aria-label="远端播放进度"
+                  aria-label="遠端播放進度"
                   :aria-valuenow="displaySeekPosMs"
                   aria-valuemin="0"
                   :aria-valuemax="remotePb.durationMs"
@@ -863,7 +863,7 @@ async function handleSyncWebDavNow() {
               </div>
             </div>
             <div v-else class="py-2 text-center text-[12.5px] text-[var(--text-secondary)]">
-              {{ connect.activeRemoteHost.deviceName }} 当前暂无播放歌曲，可直接推送队列接力
+              {{ connect.activeRemoteHost.deviceName }} 當前暫無播放歌曲，可直接推送佇列接力
             </div>
 
             <!-- Single-Row Minimal Apple Control Center Transport (Monochrome High-Contrast, Zero Neon Glare) -->
@@ -879,7 +879,7 @@ async function handleSyncWebDavNow() {
               <button
                 type="button"
                 class="w-13 h-13 rounded-full border-0 bg-[var(--text-primary)] text-[var(--bg-canvas)] flex items-center justify-center am-tap shadow-sm"
-                aria-label="播放暂停"
+                aria-label="播放暫停"
                 @click="echoSystem.haptic('medium'); connect.sendRemoteControl('toggle')"
               >
                 <Icon
@@ -902,7 +902,7 @@ async function handleSyncWebDavNow() {
               <button
                 type="button"
                 class="w-7 h-7 rounded-full border-0 bg-transparent text-[var(--text-secondary)] flex items-center justify-center shrink-0 am-tap"
-                aria-label="静音切换"
+                aria-label="靜音切換"
                 @click="
                   localVolumePct = localVolumePct > 0 ? 0 : 80;
                   volumeSyncHoldUntil = Date.now() + 900;
@@ -915,7 +915,7 @@ async function handleSyncWebDavNow() {
                 ref="volumeTrackRef"
                 class="relative flex-1 h-8 flex items-center cursor-pointer touch-none"
                 role="slider"
-                aria-label="远端音量"
+                aria-label="遠端音量"
                 :aria-valuenow="localVolumePct"
                 aria-valuemin="0"
                 aria-valuemax="100"
@@ -952,7 +952,7 @@ async function handleSyncWebDavNow() {
                 @click="handlePushToPc"
               >
                 <Icon :icon="iconArrowUpRight" class="w-4 h-4 shrink-0" />
-                <span>推给{{ remotePlatformLabel }}播</span>
+                <span>推給{{ remotePlatformLabel }}播</span>
               </button>
               <button
                 type="button"
@@ -961,7 +961,7 @@ async function handleSyncWebDavNow() {
                 @click="handlePullToPhone"
               >
                 <Icon :icon="iconArrowDownLeft" class="w-4 h-4 shrink-0" />
-                <span>拉回{{ localSelfLabel }}听</span>
+                <span>拉回{{ localSelfLabel }}聽</span>
               </button>
             </div>
 
@@ -974,7 +974,7 @@ async function handleSyncWebDavNow() {
               >
                 <span class="inline-flex items-center gap-1.5">
                   <Icon :icon="iconPlaylist" class="w-4 h-4" />
-                  <span>{{ remotePlatformLabel }}待播队列 ({{ connect.parsedRemoteQueue.length }})</span>
+                  <span>{{ remotePlatformLabel }}待播佇列 ({{ connect.parsedRemoteQueue.length }})</span>
                 </span>
                 <Icon
                   :icon="iconChevronDown"
@@ -1005,7 +1005,7 @@ async function handleSyncWebDavNow() {
                     v-if="idx === (remotePb?.currentIndex ?? -1)"
                     class="text-[10.5px] font-semibold pt-tone-success px-2 py-0.5 rounded-full shrink-0"
                   >
-                    当前
+                    當前
                   </span>
                 </button>
               </div>
@@ -1022,9 +1022,9 @@ async function handleSyncWebDavNow() {
               <div class="flex items-center gap-3 min-w-0">
                 <Icon :icon="iconServer" class="w-4.5 h-4.5 am-accent-text shrink-0" />
                 <div class="min-w-0">
-                  <div class="text-[13.5px] font-semibold text-[var(--text-primary)]">浏览{{ remotePlatformLabel }}无损曲库</div>
+                  <div class="text-[13.5px] font-semibold text-[var(--text-primary)]">瀏覽{{ remotePlatformLabel }}無損曲庫</div>
                   <div class="text-[11.5px] text-[var(--text-secondary)] truncate mt-0.5">
-                    {{ connect.nasTotal > 0 ? `已就绪 ${connect.nasTotal} 首本地无损/DSD 曲目` : `零占用直连收听${remotePlatformLabel}本地歌曲` }}
+                    {{ connect.nasTotal > 0 ? `已就緒 ${connect.nasTotal} 首本地無損/DSD 曲目` : `零佔用直連收聽${remotePlatformLabel}本地歌曲` }}
                   </div>
                 </div>
               </div>
@@ -1041,10 +1041,10 @@ async function handleSyncWebDavNow() {
                 <Icon :icon="iconChartBar" class="w-4.5 h-4.5 am-accent-text shrink-0" :class="{ 'animate-pulse': lanStatsSyncing }" />
                 <div class="min-w-0">
                   <div class="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                    {{ lanStatsSyncing ? '正在同步双端听歌档案…' : '同步双端听歌档案' }}
+                    {{ lanStatsSyncing ? '正在同步雙端聽歌檔案…' : '同步雙端聽歌檔案' }}
                   </div>
                   <div class="text-[11.5px] text-[var(--text-secondary)] truncate mt-0.5">
-                    手机与电脑按曲目无重复累加合并
+                    手機與電腦按曲目無重複累加合併
                   </div>
                 </div>
               </div>
@@ -1060,7 +1060,7 @@ async function handleSyncWebDavNow() {
             >
               <div class="flex items-center gap-3 min-w-0">
                 <Icon :icon="iconQrcode" class="w-4.5 h-4.5 am-accent-text shrink-0" />
-                <span class="text-[13.5px] font-semibold text-[var(--text-primary)]">扫码切换其他电脑</span>
+                <span class="text-[13.5px] font-semibold text-[var(--text-primary)]">掃碼切換其他電腦</span>
               </div>
               <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
             </button>
@@ -1074,7 +1074,7 @@ async function handleSyncWebDavNow() {
             >
               <div class="flex items-center gap-3 min-w-0">
                 <Icon :icon="iconPlugOff" class="w-4.5 h-4.5 text-[var(--tone-danger-fg)] shrink-0" />
-                <span class="text-[13.5px] font-semibold text-[var(--tone-danger-fg)]">断开当前连接</span>
+                <span class="text-[13.5px] font-semibold text-[var(--tone-danger-fg)]">斷開當前連線</span>
               </div>
             </button>
           </section>
@@ -1091,7 +1091,7 @@ async function handleSyncWebDavNow() {
           </div>
           <div class="space-y-1">
             <div class="text-[15px] font-bold text-[var(--text-primary)]">
-              正在连接 {{ connect.activeRemoteHost.deviceName }}…
+              正在連線 {{ connect.activeRemoteHost.deviceName }}…
             </div>
             <p class="m-0 text-[12px] font-mono text-[var(--text-secondary)]">
               {{ connect.activeRemoteHost.hostIp }}:{{ connect.activeRemoteHost.port }}
@@ -1104,14 +1104,14 @@ async function handleSyncWebDavNow() {
               data-mobile-connect-scan-qr-btn
               @click="handleScanQr"
             >
-              改用扫码连接
+              改用掃碼連線
             </button>
             <button
               type="button"
               class="h-9.5 px-4 rounded-full border-0 bg-[var(--bg-subtle)] text-[var(--text-secondary)] text-[12.5px] font-semibold am-tap"
               @click="handleDisconnect(false)"
             >
-              取消连接
+              取消連線
             </button>
           </div>
         </section>
@@ -1160,7 +1160,7 @@ async function handleSyncWebDavNow() {
                 @click="handleScanQr"
               >
                 <Icon :icon="iconQrcode" class="w-4 h-4 shrink-0" />
-                <span>重新扫码</span>
+                <span>重新掃碼</span>
               </button>
               <button
                 type="button"
@@ -1169,7 +1169,7 @@ async function handleSyncWebDavNow() {
                 @click="handleRetryReconnect"
               >
                 <Icon :icon="iconRefresh" class="w-4 h-4 shrink-0" :class="{ 'animate-spin': scanning }" />
-                <span>重试连接</span>
+                <span>重試連線</span>
               </button>
             </div>
             <button
@@ -1177,7 +1177,7 @@ async function handleSyncWebDavNow() {
               class="w-full h-8.5 rounded-full border-0 bg-transparent text-[12px] font-semibold text-[var(--tone-danger-fg)] am-tap"
               @click="handleDisconnect(true)"
             >
-              断开并移除此电脑记录
+              斷開並移除此電腦記錄
             </button>
           </div>
         </section>
@@ -1193,10 +1193,10 @@ async function handleSyncWebDavNow() {
           </div>
           <div class="space-y-1">
             <div class="text-[15.5px] font-bold text-[var(--text-primary)]">
-              扫一扫连接电脑
+              掃一掃連線電腦
             </div>
             <p class="m-0 text-[12.5px] text-[var(--text-secondary)] leading-relaxed">
-              在迷音 PC 端打开「迷音接力」扫码一次即可永久配对，支持毫秒续播接力、双端听歌档案同步与电脑无损 NAS 直连。
+              在迷音 PC 端開啟「迷音接力」掃碼一次即可永久配對，支援毫秒續播接力、雙端聽歌檔案同步與電腦無損 NAS 直連。
             </p>
           </div>
 
@@ -1208,7 +1208,7 @@ async function handleSyncWebDavNow() {
             @click="handleScanQr"
           >
             <Icon :icon="iconQrcode" class="w-4.5 h-4.5" />
-            <span>{{ qrScanning ? '正在启动相机…' : '扫一扫连接电脑' }}</span>
+            <span>{{ qrScanning ? '正在啟動相機…' : '掃一掃連線電腦' }}</span>
           </button>
         </section>
 
@@ -1219,14 +1219,14 @@ async function handleSyncWebDavNow() {
         >
           <div class="px-4 py-2.5 flex items-center justify-between am-hairline-b">
             <span class="text-[12px] font-semibold text-[var(--text-secondary)]">
-              附近其他可接力设备 ({{ unconnectedDiscoveredPeers.length }})
+              附近其他可接力裝置 ({{ unconnectedDiscoveredPeers.length }})
             </span>
             <button
               type="button"
               class="border-0 bg-transparent text-[12px] font-semibold am-accent-text p-0 am-tap"
               @click="refreshScan"
             >
-              刷新
+              重新整理
             </button>
           </div>
           <div class="divide-y divide-[var(--hairline)]">
@@ -1251,7 +1251,7 @@ async function handleSyncWebDavNow() {
                 </div>
               </div>
               <span class="px-3 py-1 rounded-full text-[11.5px] font-semibold bg-[var(--text-primary)] text-[var(--bg-canvas)] shrink-0">
-                连接
+                連線
               </span>
             </button>
           </div>
@@ -1269,13 +1269,13 @@ async function handleSyncWebDavNow() {
               </div>
               <div class="min-w-0">
                 <div class="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                  允许作为被控端（接收接力）
+                  允許作為被控端（接收接力）
                 </div>
                 <div class="text-[11.5px] text-[var(--text-secondary)] truncate mt-0.5">
                   {{
                     settings.connectAllowControlled
-                      ? `${connect.hostInfo.hostIp}:${connect.hostInfo.port} · 可被手机/平板/电脑控制`
-                      : '开启后电脑与其他设备可发现本机并双向续播（默认开启）'
+                      ? `${connect.hostInfo.hostIp}:${connect.hostInfo.port} · 可被手機/平板/電腦控制`
+                      : '開啟後電腦與其他裝置可發現本機並雙向續播（預設開啟）'
                   }}
                 </div>
               </div>
@@ -1284,7 +1284,7 @@ async function handleSyncWebDavNow() {
               type="checkbox"
               class="ios-switch shrink-0"
               :checked="settings.connectAllowControlled"
-              aria-label="允许作为被控端"
+              aria-label="允許作為被控端"
               data-mobile-host-role-switch
               @change="settings.connectAllowControlled = !settings.connectAllowControlled"
             />
@@ -1294,14 +1294,14 @@ async function handleSyncWebDavNow() {
           <div v-if="settings.connectAllowControlled" class="px-4 py-3 space-y-2.5 am-hairline-b bg-[var(--bg-subtle)]/35">
             <div class="flex items-center justify-between gap-2">
               <div class="text-[12.5px] font-mono text-[var(--text-secondary)] whitespace-nowrap">
-                配对码：<strong class="text-[var(--text-primary)] tracking-[0.12em]">{{ localHostPinFormatted }}</strong>
+                配對碼：<strong class="text-[var(--text-primary)] tracking-[0.12em]">{{ localHostPinFormatted }}</strong>
               </div>
               <button
                 type="button"
                 class="h-7 px-3 rounded-full border-0 bg-[var(--bg-card)] text-[11.5px] font-semibold text-[var(--text-secondary)] whitespace-nowrap shrink-0 am-tap"
                 @click="handleRotateLocalHostPin"
               >
-                刷新码
+                重新整理碼
               </button>
             </div>
             <div class="grid grid-cols-2 gap-2">
@@ -1310,7 +1310,7 @@ async function handleSyncWebDavNow() {
                 class="h-8 px-3 rounded-full border-0 bg-[var(--bg-card)] text-[12px] font-semibold text-[var(--text-primary)] whitespace-nowrap am-tap"
                 @click="hostQrExpanded = !hostQrExpanded"
               >
-                {{ hostQrExpanded ? '收起二维码' : '显示二维码' }}
+                {{ hostQrExpanded ? '收起二維碼' : '顯示二維碼' }}
               </button>
               <button
                 type="button"
@@ -1318,7 +1318,7 @@ async function handleSyncWebDavNow() {
                 :disabled="syncingLocalHostLib"
                 @click="handleSyncLocalHostLib"
               >
-                {{ syncingLocalHostLib ? '索引中…' : `共享曲库 (${connect.hostInfo.nasTrackCount || 0})` }}
+                {{ syncingLocalHostLib ? '索引中…' : `共享曲庫 (${connect.hostInfo.nasTrackCount || 0})` }}
               </button>
             </div>
             <div v-if="hostQrExpanded" class="flex items-center gap-3.5 pt-1">
@@ -1333,7 +1333,7 @@ async function handleSyncWebDavNow() {
                 </svg>
               </div>
               <div class="text-[11.5px] text-[var(--text-secondary)] leading-relaxed">
-                用另一台手机、平板或电脑扫描此二维码即可将本机设为被控端；登录同一账号在同一 Wi-Fi 下也会自动发现免密连接。
+                用另一臺手機、平板或電腦掃描此二維碼即可將本機設為被控端；登入同一帳號在同一 Wi-Fi 下也會自動發現免密連線。
               </div>
             </div>
           </div>
@@ -1341,8 +1341,8 @@ async function handleSyncWebDavNow() {
           <!-- Smart Linkage Toggles -->
           <label class="px-4 py-3 flex items-center justify-between gap-3 am-hairline-b cursor-pointer">
             <div class="min-w-0">
-              <div class="text-[13px] font-semibold text-[var(--text-primary)]">自动独占播放</div>
-              <div class="text-[11px] text-[var(--text-secondary)] mt-0.5">本机开始播放时自动暂停对方设备，防止两头同时发声</div>
+              <div class="text-[13px] font-semibold text-[var(--text-primary)]">自動獨佔播放</div>
+              <div class="text-[11px] text-[var(--text-secondary)] mt-0.5">本機開始播放時自動暫停對方裝置，防止兩頭同時發聲</div>
             </div>
             <input
               type="checkbox"
@@ -1353,8 +1353,8 @@ async function handleSyncWebDavNow() {
           </label>
           <label class="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer">
             <div class="min-w-0">
-              <div class="text-[13px] font-semibold text-[var(--text-primary)]">智能续播提醒胶囊</div>
-              <div class="text-[11px] text-[var(--text-secondary)] mt-0.5">检测到其他设备正在播放或刚刚暂停（15 分钟内）时，顶部弹出续播胶囊</div>
+              <div class="text-[13px] font-semibold text-[var(--text-primary)]">智慧續播提醒膠囊</div>
+              <div class="text-[11px] text-[var(--text-secondary)] mt-0.5">檢測到其他裝置正在播放或剛剛暫停（15 分鐘內）時，頂部彈出續播膠囊</div>
             </div>
             <input
               type="checkbox"
@@ -1373,7 +1373,7 @@ async function handleSyncWebDavNow() {
             @click="manualOpen = !manualOpen"
           >
             <span class="text-[13px] font-semibold text-[var(--text-secondary)]">
-              无法扫码？手动输入 IP 与配对码
+              無法掃碼？手動輸入 IP 與配對碼
             </span>
             <Icon
               :icon="iconChevronDown"
@@ -1386,7 +1386,7 @@ async function handleSyncWebDavNow() {
               <input
                 v-model="manualIp"
                 type="text"
-                placeholder="电脑 IP (192.168.x.x)"
+                placeholder="電腦 IP (192.168.x.x)"
                 class="col-span-2 h-10 px-3.5 rounded-full bg-[var(--bg-subtle)] border-0 text-[13px] text-[var(--text-primary)] outline-none"
               />
               <input
@@ -1401,7 +1401,7 @@ async function handleSyncWebDavNow() {
                 v-model="manualPin"
                 type="text"
                 maxlength="6"
-                placeholder="6 位配对码"
+                placeholder="6 位配對碼"
                 class="flex-1 min-w-0 h-10 px-3.5 rounded-full bg-[var(--bg-subtle)] border-0 text-[14px] text-[var(--text-primary)] font-mono tracking-[0.2em] outline-none"
               />
               <button
@@ -1410,7 +1410,7 @@ async function handleSyncWebDavNow() {
                 :disabled="pairingManual"
                 @click="handleManualPair"
               >
-                {{ pairingManual ? '连接中…' : '配对' }}
+                {{ pairingManual ? '連線中…' : '配對' }}
               </button>
             </div>
           </div>
@@ -1433,13 +1433,13 @@ async function handleSyncWebDavNow() {
             <Icon :icon="iconServer" class="w-6 h-6" />
           </div>
           <div class="text-[15px] font-bold text-[var(--text-primary)]">
-            {{ isBrokenConnection ? brokenHeadline : '连接电脑即可直听无损曲库' }}
+            {{ isBrokenConnection ? brokenHeadline : '連線電腦即可直聽無損曲庫' }}
           </div>
           <p class="m-0 text-[12.5px] text-[var(--text-secondary)] leading-relaxed">
             {{
               isBrokenConnection
-                ? (connect.connectionNotice || '请返回「接力遥控」重试连接或重新扫码配对')
-                : '免下载、零占用手机存储，直接局域网无损串流电脑本地 FLAC / Hi-Res / DSD 大碟。'
+                ? (connect.connectionNotice || '請返回「接力遙控」重試連線或重新掃碼配對')
+                : '免下載、零佔用手機儲存，直接區域網無損串流電腦本地 FLAC / Hi-Res / DSD 大碟。'
             }}
           </p>
           <button
@@ -1448,7 +1448,7 @@ async function handleSyncWebDavNow() {
             @click="switchTab('relay')"
           >
             <Icon :icon="iconQrcode" class="w-4 h-4" />
-            <span>{{ isBrokenConnection ? '前往重新连接' : '前往扫码连接' }}</span>
+            <span>{{ isBrokenConnection ? '前往重新連線' : '前往掃碼連線' }}</span>
           </button>
         </section>
 
@@ -1460,18 +1460,18 @@ async function handleSyncWebDavNow() {
             <div class="flex items-center justify-between gap-2">
               <div class="min-w-0">
                 <div class="text-[14px] font-bold text-[var(--text-primary)] truncate">
-                  {{ connect.activeRemoteHost?.deviceName }} · 无损曲库
+                  {{ connect.activeRemoteHost?.deviceName }} · 無損曲庫
                 </div>
                 <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5 tabular-nums">
                   共 {{ connect.nasTotal }} 首
-                  <span v-if="connect.nasLosslessCount > 0"> · {{ connect.nasLosslessCount }} 首无损/DSD</span>
+                  <span v-if="connect.nasLosslessCount > 0"> · {{ connect.nasLosslessCount }} 首無損/DSD</span>
                   <span v-if="nasTotalSizeLabel"> · {{ nasTotalSizeLabel }}</span>
                 </div>
               </div>
               <button
                 type="button"
                 class="w-8 h-8 rounded-full border-0 bg-[var(--bg-subtle)] text-[var(--text-secondary)] flex items-center justify-center shrink-0 am-tap"
-                aria-label="刷新曲库"
+                aria-label="刷新曲庫"
                 @click="refreshNasLibrary"
               >
                 <Icon :icon="iconRefresh" class="w-4 h-4" :class="{ 'animate-spin': connect.nasLoading }" />
@@ -1486,7 +1486,7 @@ async function handleSyncWebDavNow() {
               <input
                 v-model="nasQuery"
                 type="text"
-                placeholder="搜索歌名、歌手、专辑或 DSD/FLAC…"
+                placeholder="搜尋歌名、歌手、專輯或 DSD/FLAC…"
                 class="w-full h-9.5 pl-9.5 pr-3.5 rounded-full bg-[var(--bg-subtle)] border-0 text-[13px] text-[var(--text-primary)] outline-none"
               />
             </div>
@@ -1495,8 +1495,8 @@ async function handleSyncWebDavNow() {
               <button
                 v-for="chip in [
                   { id: 'all', label: '全部曲目' },
-                  { id: 'lossless', label: '无损 FLAC / Hi-Res' },
-                  { id: 'dsd', label: 'DSD 母带' },
+                  { id: 'lossless', label: '無損 FLAC / Hi-Res' },
+                  { id: 'dsd', label: 'DSD 母帶' },
                 ]"
                 :key="chip.id"
                 type="button"
@@ -1517,7 +1517,7 @@ async function handleSyncWebDavNow() {
             v-if="connect.nasLoading && !filteredNasTracks.length"
             class="py-10 text-center text-[13px] text-[var(--text-secondary)]"
           >
-            正在读取电脑本地无损曲库…
+            正在讀取電腦本地無損曲庫…
           </div>
 
           <section
@@ -1530,7 +1530,7 @@ async function handleSyncWebDavNow() {
               class="h-8.5 px-4 rounded-full border-0 am-accent-bg text-[12px] font-semibold am-tap"
               @click="switchTab('relay')"
             >
-              前往接力遥控重新连接
+              前往接力遙控重新連線
             </button>
           </section>
 
@@ -1538,9 +1538,9 @@ async function handleSyncWebDavNow() {
             v-else-if="!filteredNasTracks.length"
             class="rounded-[22px] p-6 bg-[var(--bg-card)] text-center space-y-1.5 shadow-xs"
           >
-            <div class="text-[14px] font-bold text-[var(--text-primary)]">电脑端暂无可串流的本地歌曲</div>
+            <div class="text-[14px] font-bold text-[var(--text-primary)]">電腦端暫無可串流的本地歌曲</div>
             <div class="text-[12px] text-[var(--text-secondary)] leading-relaxed">
-              请在迷音 PC 端「本地音乐」添加目录并扫描一次，手机端刷新后即可直连播放。
+              請在迷音 PC 端「本地音樂」新增目錄並掃描一次，手機端重新整理後即可直連播放。
             </div>
           </section>
 
@@ -1609,13 +1609,13 @@ async function handleSyncWebDavNow() {
               </div>
               <div class="min-w-0">
                 <div class="text-[14.5px] font-bold text-[var(--text-primary)] truncate">
-                  WebDAV 跨网双向同步
+                  WebDAV 跨網雙向同步
                 </div>
                 <div class="text-[11.5px] text-[var(--text-secondary)] truncate mt-0.5">
                   {{
                     connect.webdavConfig.enabled
-                      ? `${activePresetMeta.label} · ${connect.webdavConfig.lastSyncSummary || '已就绪'}`
-                      : '出门在外用自有网盘双向无重复累加听歌档案'
+                      ? `${activePresetMeta.label} · ${connect.webdavConfig.lastSyncSummary || '已就緒'}`
+                      : '出門在外用自有網盤雙向無重複累加聽歌檔案'
                   }}
                 </div>
               </div>
@@ -1624,7 +1624,7 @@ async function handleSyncWebDavNow() {
               type="checkbox"
               class="ios-switch"
               :checked="connect.webdavConfig.enabled"
-              aria-label="启用 WebDAV 跨网同步"
+              aria-label="啟用 WebDAV 跨網同步"
               @change="connect.updateWebDavConfig({ enabled: !connect.webdavConfig.enabled })"
             />
           </div>
@@ -1637,7 +1637,7 @@ async function handleSyncWebDavNow() {
               @click="handleSyncWebDavNow"
             >
               <Icon :icon="iconRefresh" class="w-4 h-4" :class="{ 'animate-spin': connect.webdavSyncing }" />
-              <span>{{ connect.webdavSyncing ? '同步中…' : '立即双向同步' }}</span>
+              <span>{{ connect.webdavSyncing ? '同步中…' : '立即雙向同步' }}</span>
             </button>
             <button
               type="button"
@@ -1646,7 +1646,7 @@ async function handleSyncWebDavNow() {
               @click="handleTestWebDav"
             >
               <Icon :icon="iconCheck" class="w-4 h-4" />
-              <span>{{ davTesting ? '测试中…' : '测试连通性' }}</span>
+              <span>{{ davTesting ? '測試中…' : '測試連通性' }}</span>
             </button>
           </div>
         </section>
@@ -1658,7 +1658,7 @@ async function handleSyncWebDavNow() {
             @click="davConfigOpen = !davConfigOpen"
           >
             <span class="text-[13px] font-semibold text-[var(--text-primary)]">
-              配置 WebDAV 服务器账号与路径
+              配置 WebDAV 伺服器帳號與路徑
             </span>
             <Icon
               :icon="iconChevronDown"
@@ -1694,18 +1694,18 @@ async function handleSyncWebDavNow() {
                 <input
                   v-model="connect.webdavConfig.username"
                   type="text"
-                  placeholder="账号 / 邮箱"
+                  placeholder="帳號 / 郵箱"
                   class="h-10 px-3.5 rounded-full bg-[var(--bg-subtle)] border-0 text-[13px] text-[var(--text-primary)] outline-none"
                 />
                 <input
                   v-model="connect.webdavConfig.password"
                   type="password"
-                  placeholder="应用专用密码"
+                  placeholder="應用專用密碼"
                   class="h-10 px-3.5 rounded-full bg-[var(--bg-subtle)] border-0 text-[13px] text-[var(--text-primary)] outline-none"
                 />
               </div>
               <label class="flex items-center justify-between gap-2 pt-1.5">
-                <span class="text-[12.5px] font-medium text-[var(--text-secondary)]">启动应用时自动静默合并档案</span>
+                <span class="text-[12.5px] font-medium text-[var(--text-secondary)]">啟動應用時自動靜默合併檔案</span>
                 <input
                   type="checkbox"
                   class="ios-switch"

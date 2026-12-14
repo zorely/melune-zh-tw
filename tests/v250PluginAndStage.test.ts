@@ -161,7 +161,7 @@ describe('v2.5.0 melune-ext/v1 Plugin Protocol, Sandbox Isolation & Compliance D
       grantedPermissions: ['lyric.filter'],
     };
     expect(await pluginRuntime.loadPlugin(tampered)).toBe(false);
-    expect(pluginRuntime.getPluginRuntimeStatus('test-tampered').lastError).toContain('完整性校验失败');
+    expect(pluginRuntime.getPluginRuntimeStatus('test-tampered').lastError).toContain('完整性校驗失敗');
 
     // Valid SHA-256 without lyric.filter permission -> blocked by permission gate
     const missingPerm: InstalledMelunePlugin = {
@@ -179,7 +179,7 @@ describe('v2.5.0 melune-ext/v1 Plugin Protocol, Sandbox Isolation & Compliance D
       grantedPermissions: ['storage'],
     };
     expect(await pluginRuntime.loadPlugin(missingPerm)).toBe(false);
-    expect(pluginRuntime.getPluginRuntimeStatus('test-no-perm').lastError).toContain('未获得权限');
+    expect(pluginRuntime.getPluginRuntimeStatus('test-no-perm').lastError).toContain('未獲得權限');
 
     // Valid SHA-256 + matching permission -> runs cleanly
     const valid: InstalledMelunePlugin = {

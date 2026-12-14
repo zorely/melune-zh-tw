@@ -59,18 +59,18 @@ let driftTimer: ReturnType<typeof setInterval> | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
 const tvQuickQualities: Array<{ id: AudioQuality; label: string }> = [
-  { id: 'high', label: 'Hi-Res 母带' },
-  { id: 'flac', label: '无损 FLAC' },
+  { id: 'high', label: 'Hi-Res 母帶' },
+  { id: 'flac', label: '無損 FLAC' },
   { id: '320', label: '高品 320K' },
-  { id: '128', label: '标准 128K' },
+  { id: '128', label: '標準 128K' },
 ];
 
 const tvQuickEqs: Array<{ id: Exclude<EqPresetId, 'custom'>; label: string }> = [
-  { id: 'flat', label: '原声直出' },
-  { id: 'live', label: '客厅影院环绕' },
-  { id: 'bass', label: '重低音增强' },
-  { id: 'vocal', label: '清晰人声' },
-  { id: 'night', label: '深夜轻柔' },
+  { id: 'flat', label: '原聲直出' },
+  { id: 'live', label: '客廳影院環繞' },
+  { id: 'bass', label: '重低音增強' },
+  { id: 'vocal', label: '清晰人聲' },
+  { id: 'night', label: '深夜輕柔' },
 ];
 
 const OLED_DRIFT_OFFSETS: Array<[number, number]> = [
@@ -100,7 +100,7 @@ const nextLyricLineText = computed(() => {
 
 function updatePosterClock() {
   const d = new Date();
-  const wk = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()] || '';
+  const wk = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'][d.getDay()] || '';
   posterClock.value = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   posterDate.value = `${d.getMonth() + 1}月${d.getDate()}日 · ${wk}`;
 }
@@ -181,7 +181,7 @@ function switchTvQuality(q: AudioQuality) {
 
 function switchTvEq(id: Exclude<EqPresetId, 'custom'>, label: string) {
   settings.applyEqPreset(id);
-  ui.showToast(`已切换客厅音效：${label}`);
+  ui.showToast(`已切換客廳音效：${label}`);
 }
 
 async function fetchAlternateSources() {
@@ -193,7 +193,7 @@ async function fetchAlternateSources() {
     const list = await pluginRuntime.scanAudioCandidates(s, settings.quality);
     altCandidates.value = list.slice(0, 6);
     if (!altCandidates.value.length) {
-      ui.showToast('未检索到其他音源备选，请确认已启用音源插件');
+      ui.showToast('未檢索到其他音源備選，請確認已啟用音源外掛');
     }
   } finally {
     altLoading.value = false;
@@ -206,9 +206,9 @@ async function pickAlternateSource(cand: UnblockCandidate) {
   const ok = await player.applyUnblockCandidate(s, cand, true);
   if (ok) {
     quickDrawerOpen.value = false;
-    ui.showToast(`已切换音源：${cand.channelLabel || cand.provider}`);
+    ui.showToast(`已切換音源：${cand.channelLabel || cand.provider}`);
   } else {
-    ui.showToast('该备选音源暂不可播，请尝试其他候选');
+    ui.showToast('該備選音源暫不可播，請嘗試其他候選');
   }
 }
 
@@ -257,7 +257,7 @@ const climaxBandStyle = computed(() => {
 });
 
 const lyricSizeLabel = computed(() =>
-  settings.lyricFontSize === 'xlarge' ? '超大字' : settings.lyricFontSize === 'standard' ? '标准字' : '客厅大字',
+  settings.lyricFontSize === 'xlarge' ? '超大字' : settings.lyricFontSize === 'standard' ? '標準字' : '客廳大字',
 );
 
 function cycleLyricSize() {
@@ -265,7 +265,7 @@ function cycleLyricSize() {
   const cur = order.indexOf(settings.lyricFontSize);
   const next = order[(cur + 1) % order.length];
   settings.lyricFontSize = next;
-  ui.showToast(`大屏歌词字号：${next === 'xlarge' ? '超大 KTV' : next === 'standard' ? '标准' : '客厅大字'}`);
+  ui.showToast(`大屏歌詞字號：${next === 'xlarge' ? '超大 KTV' : next === 'standard' ? '標準' : '客廳大字'}`);
 }
 
 function formatTime(ms: number): string {
@@ -286,7 +286,7 @@ function jumpToClimax() {
   const c = player.climaxRange;
   if (!c) return;
   void player.seek(c.startMs);
-  ui.showToast('已跳转至副歌高潮段');
+  ui.showToast('已跳轉至副歌高潮段');
 }
 
 function seekByDelta(deltaMs: number) {
@@ -294,7 +294,7 @@ function seekByDelta(deltaMs: number) {
   const target = Math.max(0, Math.min(durationMs.value, nowMs.value + deltaMs));
   nowMs.value = target;
   void player.seek(target);
-  ui.showToast(deltaMs > 0 ? '快进 10 秒' : '快退 10 秒', 1200);
+  ui.showToast(deltaMs > 0 ? '快進 10 秒' : '快退 10 秒', 1200);
 }
 
 function onScrubberKeydown(ev: KeyboardEvent) {
@@ -324,9 +324,9 @@ async function toggleKtvAccompany() {
   const target = isAccompany.value ? 'off' : 'accompany';
   const ok = await player.applySongEffect(target);
   if (ok) {
-    ui.showToast(target === 'accompany' ? '已切换至 KTV 纯伴奏模式' : '已恢复原唱人声');
+    ui.showToast(target === 'accompany' ? '已切換至 KTV 純伴奏模式' : '已恢復原唱人聲');
   } else {
-    ui.showToast('当前曲目暂不支持原唱/伴奏切换');
+    ui.showToast('當前曲目暫不支援原唱/伴奏切換');
   }
 }
 
@@ -416,7 +416,7 @@ onUnmounted(() => {
             @click="emit('close')"
           >
             <Icon :icon="iconArrowLeft" class="w-4.5 h-4.5" />
-            <span>返回主页</span>
+            <span>返回主頁</span>
           </button>
 
           <div class="flex items-center gap-2 min-w-0">
@@ -450,7 +450,7 @@ onUnmounted(() => {
             @click="quickDrawerOpen = !quickDrawerOpen; altCandidates = []"
           >
             <Icon :icon="iconAdjustments" class="w-4 h-4" />
-            <span>音质音效</span>
+            <span>音質音效</span>
           </button>
 
           <button
@@ -461,7 +461,7 @@ onUnmounted(() => {
             @click="enterPosterMode"
           >
             <Icon :icon="iconPhoto" class="w-4 h-4" />
-            <span>画报屏保</span>
+            <span>畫報屏保</span>
           </button>
 
           <button
@@ -484,7 +484,7 @@ onUnmounted(() => {
             @click="rightPaneMode = rightPaneMode === 'queue' ? 'lyrics' : 'queue'"
           >
             <Icon :icon="iconList" class="w-4 h-4" />
-            <span>队列 ({{ player.queue.length }})</span>
+            <span>佇列 ({{ player.queue.length }})</span>
           </button>
 
           <button
@@ -495,7 +495,7 @@ onUnmounted(() => {
             @click="emit('open-remote')"
           >
             <Icon :icon="iconDevices" class="w-4 h-4" />
-            <span>手机点歌</span>
+            <span>手機點歌</span>
           </button>
         </div>
       </header>
@@ -518,7 +518,7 @@ onUnmounted(() => {
           </div>
 
           <div class="w-full max-w-[420px] space-y-1">
-            <h2 class="tv-ktv-title">{{ song?.title || '等待点歌播放' }}</h2>
+            <h2 class="tv-ktv-title">{{ song?.title || '等待點歌播放' }}</h2>
             <p class="tv-ktv-artist">{{ song?.artist || '迷音 MIYIN TV' }}</p>
           </div>
 
@@ -527,7 +527,7 @@ onUnmounted(() => {
             <div
               role="slider"
               tabindex="0"
-              aria-label="播放进度（遥控器左右键快进快退 10 秒）"
+              aria-label="播放進度（遙控器左右鍵快進快退 10 秒）"
               :aria-valuenow="Math.round(progressPct)"
               aria-valuemin="0"
               aria-valuemax="100"
@@ -593,7 +593,7 @@ onUnmounted(() => {
               type="button"
               class="tv-ktv-play-btn tv-focusable"
               data-tv-focusable
-              aria-label="播放暂停"
+              aria-label="播放暫停"
               @click="player.togglePlay()"
             >
               <Icon :icon="player.isPlaying ? iconPlayerPauseFilled : iconPlayerPlayFilled" class="w-7 h-7" />
@@ -614,7 +614,7 @@ onUnmounted(() => {
               type="button"
               class="tv-ktv-icon-btn tv-focusable"
               data-tv-focusable
-              aria-label="喜欢"
+              aria-label="喜歡"
               @click="player.toggleFavorite(song)"
             >
               <Icon
@@ -629,7 +629,7 @@ onUnmounted(() => {
               class="tv-ktv-icon-btn tv-focusable"
               :class="{ 'is-active-soft': settings.showTranslation }"
               data-tv-focusable
-              aria-label="切换译文"
+              aria-label="切換譯文"
               @click="settings.showTranslation = !settings.showTranslation"
             >
               <Icon :icon="iconLanguage" class="w-4.5 h-4.5" />
@@ -642,14 +642,14 @@ onUnmounted(() => {
           <Transition name="tv-pane-swap" mode="out-in">
             <div v-if="rightPaneMode === 'queue'" key="queue" class="tv-ktv-queue-pane" data-tv-ktv-queue-pane>
               <div class="flex items-center justify-between pb-2.5 mb-2 border-b border-white/12">
-                <h3 class="text-[20px] font-extrabold text-white m-0">当前待播队列（{{ player.queue.length }}）</h3>
+                <h3 class="text-[20px] font-extrabold text-white m-0">當前待播佇列（{{ player.queue.length }}）</h3>
                 <button
                   type="button"
                   class="tv-dock-btn tv-focusable"
                   data-tv-focusable
                   @click="rightPaneMode = 'lyrics'"
                 >
-                  返回大屏歌词
+                  返回大屏歌詞
                 </button>
               </div>
               <div class="tv-ktv-queue-scroll">
@@ -685,7 +685,7 @@ onUnmounted(() => {
             >
               <div v-if="!lyricLines.length" class="h-full flex flex-col items-center justify-center text-white/55 gap-3">
                 <Icon :icon="iconMusic" class="w-14 h-14 opacity-50" />
-                <div class="text-[22px] font-semibold">纯音乐或正在获取逐字歌词…</div>
+                <div class="text-[22px] font-semibold">純音樂或正在獲取逐字歌詞…</div>
               </div>
               <div v-else class="tv-ktv-lyrics-list">
                 <div
@@ -738,14 +738,14 @@ onUnmounted(() => {
           <div class="tv-ktv-quick-sheet">
             <div class="flex items-center justify-between gap-3 pb-3 border-b border-white/12">
               <div>
-                <div class="text-[19px] font-extrabold text-white">客厅快捷音质与音效</div>
-                <div class="text-[12.5px] text-white/60 mt-0.5">无需退出歌词大屏，方向键实时调整</div>
+                <div class="text-[19px] font-extrabold text-white">客廳快捷音質與音效</div>
+                <div class="text-[12.5px] text-white/60 mt-0.5">無需退出歌詞大屏，方向鍵即時調整</div>
               </div>
               <button
                 type="button"
                 class="tv-dock-btn tv-focusable !px-2.5"
                 data-tv-focusable
-                aria-label="关闭快捷抽屉"
+                aria-label="關閉快捷抽屜"
                 @click="quickDrawerOpen = false"
               >
                 <Icon :icon="iconX" class="w-4.5 h-4.5" />
@@ -754,7 +754,7 @@ onUnmounted(() => {
 
             <div class="space-y-3.5 pt-3">
               <div class="space-y-2">
-                <div class="text-[12.5px] font-bold text-white/65">串流音质</div>
+                <div class="text-[12.5px] font-bold text-white/65">串流音質</div>
                 <div class="flex flex-wrap gap-2">
                   <button
                     v-for="q in tvQuickQualities"
@@ -775,7 +775,7 @@ onUnmounted(() => {
               </div>
 
               <div class="space-y-2">
-                <div class="text-[12.5px] font-bold text-white/65">客厅 10 段音效预设</div>
+                <div class="text-[12.5px] font-bold text-white/65">客廳 10 段音效預設</div>
                 <div class="flex flex-wrap gap-2">
                   <button
                     v-for="eq in tvQuickEqs"
@@ -793,7 +793,7 @@ onUnmounted(() => {
 
               <div v-if="song && plugins.audioSourcePlugins.length > 0" class="space-y-2">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-[12.5px] font-bold text-white/65">跨音源热切换</span>
+                  <span class="text-[12.5px] font-bold text-white/65">跨音源熱切換</span>
                   <button
                     type="button"
                     class="tv-btn-glass tv-focusable !h-8 !px-3 !text-[12px]"
@@ -802,7 +802,7 @@ onUnmounted(() => {
                     @click="fetchAlternateSources"
                   >
                     <Icon :icon="iconSwitchHorizontal" class="w-3.5 h-3.5" />
-                    <span>{{ altLoading ? '检索中…' : '查找备选音源' }}</span>
+                    <span>{{ altLoading ? '檢索中…' : '查詢備選音源' }}</span>
                   </button>
                 </div>
                 <div v-if="altCandidates.length" class="flex flex-wrap gap-2">
@@ -857,10 +857,10 @@ onUnmounted(() => {
                   <span class="px-2.5 py-0.5 rounded-full bg-white/14 text-[12px] font-bold text-white/90">
                     {{ player.sourceTag || player.activeStreamQuality?.toUpperCase() || 'FLAC' }}
                   </span>
-                  <span class="text-[12px] font-semibold text-white/50">OLED 防烧屏画报模式 · 按任意键返回</span>
+                  <span class="text-[12px] font-semibold text-white/50">OLED 防燒屏畫報模式 · 按任意鍵返回</span>
                 </div>
                 <h1 class="tv-poster-song-title">{{ song?.title || '迷音 MIYIN TV' }}</h1>
-                <p class="tv-poster-song-artist">{{ song?.artist || '客厅 Hi-Res 沉浸画报' }}</p>
+                <p class="tv-poster-song-artist">{{ song?.artist || '客廳 Hi-Res 沉浸畫報' }}</p>
               </div>
 
               <div v-if="activeLyricLineObj" class="tv-poster-lyric-box">

@@ -58,7 +58,7 @@ export async function openNativeWebAuthLogin(options: WebAuthLoginOptions): Prom
       cancelled: false,
       cookie: '',
       cookies: {},
-      error: '目标登录地址不在官方音源白名单域名内，已拦截',
+      error: '目標登入地址不在官方音源白名單域名內，已攔截',
     };
   }
   const safeCookieUrls = (options.cookieUrls || []).filter(isAllowedWebAuthUrl);
@@ -81,6 +81,6 @@ export async function openNativeWebAuthLogin(options: WebAuthLoginOptions): Prom
     cancelled: false,
     cookie: '',
     cookies: {},
-    error: '当前运行环境不支持原生内置网页登录，请使用 Android 或 Windows 客户端',
+    error: '當前執行環境不支援原生內建網頁登入，請使用 Android 或 Windows 客戶端',
   };
 }

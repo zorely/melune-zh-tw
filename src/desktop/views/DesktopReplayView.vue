@@ -169,7 +169,7 @@ async function onRefreshProfile() {
             @click="loginDevicesOpen = true"
           >
             <Icon :icon="iconDevices" class="w-4 h-4" />
-            <span>登录设备</span>
+            <span>登入裝置</span>
           </button>
           <button
             v-if="active"

@@ -91,7 +91,7 @@ describe('MELUNE v2.7.2-beta.4 Honest Quality Truth, Built-in Song Effects, 4-Ta
         'https://cdn.example.com/song.mp3',
         240,
       ),
-    ).toEqual({ quality: '128', sourceTag: '标准 128k' });
+    ).toEqual({ quality: '128', sourceTag: '標準 128k' });
 
     expect(
       formatVerifiedQualityTag(
@@ -100,7 +100,7 @@ describe('MELUNE v2.7.2-beta.4 Honest Quality Truth, Built-in Song Effects, 4-Ta
         'https://cdn.example.com/song.flac',
         240,
       ),
-    ).toEqual({ quality: 'flac', sourceTag: '无损 FLAC' });
+    ).toEqual({ quality: 'flac', sourceTag: '無損 FLAC' });
 
     // 4. Full-length official 128k track (actualSec=240s, fileSize=3.8MB) must NEVER be misclassified as a 60s trial!
     expect(
@@ -120,13 +120,13 @@ describe('MELUNE v2.7.2-beta.4 Honest Quality Truth, Built-in Song Effects, 4-Ta
 
   it('bakes EchoMusic 8-tile song effects into core, removes /audio/accompany/matching from resolver & retires melune-karaoke', async () => {
     expect(SONG_EFFECT_OPTIONS.map((o) => o.label)).toEqual([
-      '原声',
-      '钢琴',
-      '人声',
+      '原聲',
+      '鋼琴',
+      '人聲',
       '伴奏',
       '骨笛',
-      '尤克里里',
-      '唢呐',
+      '尤克里裡',
+      '嗩吶',
       'DJ',
     ]);
     expect(sanitizeSongEffectId('instrumental')).toBe('accompany');

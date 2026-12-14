@@ -271,7 +271,7 @@ fn ensure_or_toggle_desktop_lyrics(app: &AppHandle, visible: bool) -> DesktopLyr
         "desktop-lyrics",
         WebviewUrl::App("index.html?window=desktop-lyrics".into()),
     )
-    .title("MELUNE Lyrics")
+    .title("MIYIN Lyrics")
     .inner_size(overlay_width, overlay_height)
     .min_inner_size(420.0, 92.0)
     .position(pos_x, pos_y)
@@ -438,7 +438,7 @@ async fn echo_sys_save_image(base64_image: String, file_name: Option<String>) ->
         let dir = dirs::picture_dir()
             .or_else(dirs::download_dir)
             .unwrap_or_else(std::env::temp_dir)
-            .join("MELUNE");
+            .join("MIYIN");
         if fs::create_dir_all(&dir).is_err() {
             return SaveImageResult {
                 saved: false,
@@ -621,7 +621,7 @@ fn echo_sys_open_folder(path: Option<String>) -> OpenedResult {
         let dir = dirs::audio_dir()
             .or_else(dirs::download_dir)
             .unwrap_or_else(std::env::temp_dir)
-            .join("MELUNE");
+            .join("MIYIN");
         let _ = fs::create_dir_all(&dir);
         dir
     } else {
@@ -920,7 +920,7 @@ fn ensure_tray_menu_window(app: &AppHandle, show_at: Option<(f64, f64)>) {
         "tray-menu",
         WebviewUrl::App("index.html?window=tray-menu".into()),
     )
-    .title("MELUNE Tray")
+    .title("MIYIN Tray")
     .inner_size(TRAY_MENU_LOGICAL_W, TRAY_MENU_LOGICAL_H)
     .position(pos_x, pos_y)
     .decorations(false)
@@ -1176,7 +1176,7 @@ fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     // Custom Apple Liquid Glass Tray Console Popup (replaces ugly Win32 dark TrackPopupMenu):
     // Left-click restores/focuses the main window; Right-click opens our floating glass console!
     let mut builder = TrayIconBuilder::with_id("melune-tray")
-        .tooltip("弥音 · MELUNE")
+        .tooltip("迷音 · MIYIN")
         .on_tray_icon_event(|tray, event| match event {
             TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -1450,7 +1450,7 @@ pub fn run() {
             updater::echo_sys_download_desktop_update,
             updater::echo_sys_cancel_desktop_update,
             updater::echo_sys_install_desktop_update,
-            // App-Native Zero-Friction MELUNE Connect (UDP Auto-Discovery + HTTP + HMAC Handshake + Built-in Web Remote)
+            // App-Native Zero-Friction MIYIN Connect (UDP Auto-Discovery + HTTP + HMAC Handshake + Built-in Web Remote)
             connect::echo_connect_get_info,
             connect::echo_connect_set_account_secret,
             connect::echo_connect_set_discovery,
@@ -1487,7 +1487,7 @@ pub fn run() {
             echo_sys_exit_app,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running MELUNE desktop application");
+        .expect("error while running MIYIN desktop application");
 }
 
 #[cfg(test)]

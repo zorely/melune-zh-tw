@@ -112,8 +112,8 @@ describe('MELUNE v2.7.4-beta.3 — Background Survival, Personal FM Fix, Liquid 
     expect(fmView).toContain('player.activeFmPoolId === selectedPoolId.value');
     expect(fmView).toContain('player.setPersonalFmPreferences');
     expect(fmView).toContain('data-fm-refresh-btn');
-    expect(fmView).toContain('换一批');
-    expect(fmView).toContain('切换并播放');
+    expect(fmView).toContain('換一批');
+    expect(fmView).toContain('切換並播放');
   });
 
   it('Pillar 3: Global Liquid Glass 4-tier optical presets produce Chromium 80+ safe CSS tokens', () => {

@@ -4,11 +4,11 @@ enum class DeviceRom(val id: String, val displayNameCn: String) {
     COLOR_OS("coloros", "OPPO / 一加 / 真我 ColorOS"),
     ORIGIN_OS("originos", "vivo / iQOO OriginOS"),
     HYPER_OS("hyperos", "小米 / Redmi HyperOS"),
-    MAGIC_OS("magicos", "荣耀 MagicOS"),
+    MAGIC_OS("magicos", "榮耀 MagicOS"),
     FLYME("flyme", "魅族 Flyme"),
     ONE_UI("oneui", "三星 One UI"),
-    HARMONY_EMUI("harmony", "华为 HarmonyOS / EMUI"),
-    AOSP("aosp", "Android 原生 / 其他系统"),
+    HARMONY_EMUI("harmony", "華為 HarmonyOS / EMUI"),
+    AOSP("aosp", "Android 原生 / 其他系統"),
 }
 
 /**

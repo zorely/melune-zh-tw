@@ -78,33 +78,33 @@ watch(
                 <div class="text-[12px] text-[var(--text-secondary)] mt-0.5 truncate flex items-center gap-1.5">
                   <template v-if="connect.activeRemoteHost && connect.connectionState === 'connected'">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#34c759] shrink-0" />
-                    <span class="truncate">已连 {{ connect.activeRemoteHost.deviceName }}</span>
+                    <span class="truncate">已連 {{ connect.activeRemoteHost.deviceName }}</span>
                   </template>
                   <template v-else-if="connect.activeRemoteHost && (connect.connectionState === 'connecting' || connect.connectionState === 'reconnecting')">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#38bdf8] animate-pulse shrink-0" />
-                    <span class="truncate">正在连接 {{ connect.activeRemoteHost.deviceName }}…</span>
+                    <span class="truncate">正在連線 {{ connect.activeRemoteHost.deviceName }}…</span>
                   </template>
                   <template v-else-if="connect.activeRemoteHost">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#ff9500] shrink-0" />
                     <span class="truncate">
                       {{
                         connect.connectionState === 'auth_expired'
-                          ? '配对令牌已失效 · 需重新扫码'
+                          ? '配對令牌已失效 · 需重新掃碼'
                           : connect.connectionState === 'pc_disabled'
-                            ? '电脑端未开启迷音接力'
-                            : `${connect.activeRemoteHost.deviceName} · 已断开`
+                            ? '電腦端未開啟迷音接力'
+                            : `${connect.activeRemoteHost.deviceName} · 已斷開`
                       }}
                     </span>
                   </template>
                   <template v-else>
-                    <span class="truncate">同 Wi-Fi 零后端直连 · 家庭无损 NAS</span>
+                    <span class="truncate">同 Wi-Fi 零後端直連 · 家庭無損 NAS</span>
                   </template>
                 </div>
               </div>
               <button
                 type="button"
                 class="w-9 h-9 rounded-full border-0 bg-[var(--bg-subtle)] text-[var(--text-secondary)] flex items-center justify-center shrink-0 am-tap"
-                aria-label="关闭"
+                aria-label="關閉"
                 @click="ui.connectSheetOpen = false"
               >
                 <Icon :icon="iconX" class="w-4.5 h-4.5" />

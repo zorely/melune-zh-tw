@@ -64,7 +64,7 @@ async function ensureProgressListener(): Promise<void> {
         if (ev.done) {
           downloading.value = false;
           cancelling.value = false;
-          ui.showToast('安装包校验通过，请在系统弹窗中确认安装');
+          ui.showToast('安裝包校驗通過，請在系統彈窗中確認安裝');
         }
       })
       .then((unsub) => {
@@ -168,7 +168,7 @@ async function handleSkip() {
   echoSystem.haptic('selection');
   await skipUpdateVersion(info.value.latestVersion);
   ui.updateReleaseInfo = null;
-  ui.showToast(`已暂忽略 v${info.value.latestVersion}`);
+  ui.showToast(`已暫忽略 v${info.value.latestVersion}`);
 }
 </script>
 
@@ -238,7 +238,7 @@ async function handleSkip() {
           <div v-if="downloading || progressPct > 0" class="rounded-[16px] bg-[var(--bg-card)] p-3.5 space-y-1.5">
             <div class="flex items-center justify-between text-[12px] font-semibold">
               <span class="text-[var(--text-primary)]">
-                {{ progressPct >= 100 ? '校验通过，正在拉起安装…' : '正在下载安装包…' }}
+                {{ progressPct >= 100 ? '校驗通過，正在拉起安裝…' : '正在下載安裝包…' }}
               </span>
               <span class="am-accent-text tabular-nums">
                 {{ progressPct }}%

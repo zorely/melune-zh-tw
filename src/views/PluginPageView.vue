@@ -25,7 +25,7 @@ const pluginId = computed(() => decodeURIComponent(String(route.params.id || '')
 const installedPlugin = computed(() => plugins.getInstalledPlugin(pluginId.value));
 const visual = computed(() => (installedPlugin.value ? resolvePluginVisual(installedPlugin.value.manifest) : null));
 const isActivePlugin = computed(() => plugins.isPluginActive(pluginId.value));
-const pageTitle = computed(() => installedPlugin.value?.manifest.name || pluginId.value || '扩展');
+const pageTitle = computed(() => installedPlugin.value?.manifest.name || pluginId.value || '擴充套件');
 
 watch(
   pluginId,
@@ -81,7 +81,7 @@ function openManageSheet() {
           v-if="installedPlugin"
           type="button"
           class="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-end bg-transparent border-0 pr-1 text-[var(--text-secondary)] am-tap shrink-0"
-          aria-label="管理扩展"
+          aria-label="管理擴充套件"
           data-plugin-page-manage-btn
           @click="openManageSheet"
         >
@@ -165,7 +165,7 @@ function openManageSheet() {
           class="rounded-[22px] bg-[var(--bg-card)] p-6 text-center space-y-3 shadow-xs mt-4 border border-[var(--hairline)]"
         >
           <Icon :icon="iconPuzzle" class="w-10 h-10 text-[var(--text-tertiary)] mx-auto" />
-          <div class="text-[15px] font-semibold text-[var(--text-primary)]">扩展未启用或未安装</div>
+          <div class="text-[15px] font-semibold text-[var(--text-primary)]">擴充套件未啟用或未安裝</div>
           <button
             type="button"
             class="h-9.5 px-4.5 rounded-full am-accent-bg text-[var(--accent-fg)] text-[13px] font-semibold border-0 am-tap cursor-pointer"

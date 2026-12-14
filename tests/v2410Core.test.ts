@@ -19,9 +19,9 @@ const SAMPLE_SONG = {
 
 describe('v2.4.10 audio cache key isolation & trial snippet detection', () => {
   it('isolates cache keys by quality and source bucket so streams never collide', () => {
-    const flacOfficial = buildAudioCacheKey(SAMPLE_SONG, 'flac', '无损 FLAC', false);
+    const flacOfficial = buildAudioCacheKey(SAMPLE_SONG, 'flac', '無損 FLAC', false);
     const hqOfficial = buildAudioCacheKey(SAMPLE_SONG, '320', '高品 320k', false);
-    const stdOfficial = buildAudioCacheKey(SAMPLE_SONG, '128', '标准 128k', false);
+    const stdOfficial = buildAudioCacheKey(SAMPLE_SONG, '128', '標準 128k', false);
     const kuwo320 = buildAudioCacheKey(SAMPLE_SONG, '320', '解灰 · 酷我 320k', true);
     const bili320 = buildAudioCacheKey(SAMPLE_SONG, '320', '解灰 · B站音频', true);
     const kgAlt = buildAudioCacheKey(SAMPLE_SONG, '320', '酷狗异版', true);
@@ -37,7 +37,7 @@ describe('v2.4.10 audio cache key isolation & trial snippet detection', () => {
   it('never caches trial snippets in SimpleCache', () => {
     expect(classifyAudioSourceBucket('试听片段', false)).toBe('trial');
     expect(buildAudioCacheKey(SAMPLE_SONG, '128', '试听片段', false)).toBeUndefined();
-    expect(buildAudioCacheKey(SAMPLE_SONG, '320', '本地缓存', false)).toBeUndefined();
+    expect(buildAudioCacheKey(SAMPLE_SONG, '320', '本地快取', false)).toBeUndefined();
   });
 
   it('catches 60s chorus trial snippets across /v5/url, /v6/priv_url and fileSize estimates', () => {
@@ -137,7 +137,7 @@ describe('v2.4.10 zero-auto-skip in-place recovery state machine', () => {
     expect(finalStop.action).toBe('stop_with_notice');
     if (finalStop.action === 'stop_with_notice') {
       expect(finalStop.toastMessage).toContain('夜曲');
-      expect(finalStop.toastMessage).toContain('已暂停在当前进度');
+      expect(finalStop.toastMessage).toContain('已暫停在當前進度');
     }
   });
 

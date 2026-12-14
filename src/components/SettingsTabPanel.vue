@@ -212,7 +212,7 @@ const lyricSizeOptions = computed<Array<{ id: LyricFontSize; label: string }>>((
 ]);
 
 const defaultPlaylistSortOptions = computed<Array<{ id: 'default' | 'newest' | 'oldest' | 'title' | 'artist'; label: string }>>(() => [
-  { id: 'default', label: '默认' },
+  { id: 'default', label: '預設' },
   { id: 'newest', label: '最新' },
   { id: 'oldest', label: '最早' },
   { id: 'title', label: '歌名' },
@@ -290,10 +290,10 @@ const desktopLyricsColorOptions = computed<Array<{ id: DesktopLyricsColorPreset;
 ]);
 
 const formFactorOptions: Array<{ id: UiFormFactorOverride; label: string }> = [
-  { id: 'auto', label: '自动识别' },
-  { id: 'mobile', label: '手机平板' },
-  { id: 'car', label: '车机' },
-  { id: 'tv', label: '电视' },
+  { id: 'auto', label: '自動識別' },
+  { id: 'mobile', label: '手機平板' },
+  { id: 'car', label: '車機' },
+  { id: 'tv', label: '電視' },
 ];
 
 function selectFormFactorMode(mode: UiFormFactorOverride) {
@@ -864,10 +864,10 @@ async function handleCopyDiagnostics() {
           </span>
           <div class="min-w-0">
             <div class="text-[14px] font-medium text-[var(--text-primary)] leading-snug">
-              启动品牌动画
+              啟動品牌動畫
             </div>
             <div class="text-[11px] text-[var(--text-secondary)] leading-snug truncate mt-0.5">
-              默认关闭以实现冷启动秒进主界面
+              預設關閉以實現冷啟動秒進主介面
             </div>
           </div>
         </div>
@@ -887,10 +887,10 @@ async function handleCopyDiagnostics() {
           </span>
           <div class="min-w-0">
             <div class="text-[14px] font-semibold text-[var(--text-primary)] truncate">
-              设备界面形态
+              裝置介面形態
             </div>
             <div class="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
-              单一通用安装包自动识别手机、平板、车机与电视，亦可手动一键切换
+              單一通用安裝包自動識別手機、平板、車機與電視，亦可手動一鍵切換
             </div>
           </div>
         </div>
@@ -1034,8 +1034,8 @@ async function handleCopyDiagnostics() {
 
               <label class="p-3 flex items-center justify-between gap-3 cursor-pointer" data-romanization-setting>
                 <div class="min-w-0">
-                  <div class="text-[13px] font-medium text-[var(--text-primary)] leading-snug">显示音译 / 罗马音</div>
-                  <div class="text-[11px] text-[var(--text-secondary)] leading-snug truncate mt-0.5">日韩等外语歌曲自动展示罗马音 / 音译辅助</div>
+                  <div class="text-[13px] font-medium text-[var(--text-primary)] leading-snug">顯示音譯 / 羅馬音</div>
+                  <div class="text-[11px] text-[var(--text-secondary)] leading-snug truncate mt-0.5">日韓等外語歌曲自動展示羅馬音 / 音譯輔助</div>
                 </div>
                 <input v-model="settings.showRomanization" type="checkbox" class="ios-switch shrink-0" />
               </label>
@@ -1049,12 +1049,12 @@ async function handleCopyDiagnostics() {
               </label>
 
               <div v-if="settings.showCoverLyricsPreview" class="p-3 space-y-2" data-cover-lyric-size-setting>
-                <div class="text-[12.5px] font-semibold text-[var(--text-secondary)]">封面小歌词字号</div>
+                <div class="text-[12.5px] font-semibold text-[var(--text-secondary)]">封面小歌詞字號</div>
                 <SegmentedControl v-model="settings.coverLyricsFontSize" :options="lyricSizeOptions" />
               </div>
 
               <div class="p-3 space-y-2" data-default-playlist-sort-setting>
-                <div class="text-[12.5px] font-semibold text-[var(--text-secondary)]">歌单默认排序（单个歌单可独立记忆）</div>
+                <div class="text-[12.5px] font-semibold text-[var(--text-secondary)]">播放清單預設排序（單個播放清單可獨立記憶）</div>
                 <SegmentedControl v-model="settings.defaultPlaylistSort" :options="defaultPlaylistSortOptions" />
               </div>
 
@@ -1340,13 +1340,13 @@ async function handleCopyDiagnostics() {
 
                   <div v-if="bgDiagReport?.live" class="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold">
                     <span class="px-2 py-0.5 rounded-full bg-[var(--bg-card)] text-[var(--text-secondary)]">
-                      {{ bgDiagReport.live.dualDeckActive ? '前台双轨混音' : '单轨无缝模式' }}
+                      {{ bgDiagReport.live.dualDeckActive ? '前臺雙軌混音' : '單軌無縫模式' }}
                     </span>
                     <span class="px-2 py-0.5 rounded-full bg-[var(--bg-card)] text-[var(--text-secondary)] tabular-nums">
-                      目录 {{ bgDiagReport.live.catalogSize ?? 0 }} 首
+                      目錄 {{ bgDiagReport.live.catalogSize ?? 0 }} 首
                     </span>
                     <span class="px-2 py-0.5 rounded-full bg-[var(--bg-card)] text-[var(--text-secondary)] tabular-nums">
-                      预解 {{ bgDiagReport.live.queuedCount ?? 0 }} 首
+                      預解 {{ bgDiagReport.live.queuedCount ?? 0 }} 首
                     </span>
                   </div>
 
@@ -1714,15 +1714,15 @@ async function handleCopyDiagnostics() {
                 </span>
                 <div class="min-w-0">
                   <div class="text-[13px] font-bold text-[var(--text-primary)] truncate">
-                    喜欢迷音？去 GitHub 点颗 Star 支持开源
+                    喜歡迷音？去 GitHub 點顆 Star 支援開源
                   </div>
                   <div class="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
-                    完全免费无广告，你的 Star 是持续迭代的最大动力
+                    完全免費無廣告，你的 Star 是持續迭代的最大動力
                   </div>
                 </div>
               </div>
               <span class="px-2.5 h-7 rounded-full am-accent-bg text-[var(--accent-fg)] text-[11.5px] font-semibold inline-flex items-center shrink-0">
-                去点亮 ↗
+                去點亮 ↗
               </span>
             </button>
 

@@ -435,7 +435,7 @@ class WebAudioFallback {
     this.audio.addEventListener('error', () => {
       const ev: PlayerErrorEvent = {
         code: 'WEB_AUDIO_ERROR',
-        message: this.audio?.error?.message || '音频加载失败',
+        message: this.audio?.error?.message || '音訊載入失敗',
         trackSeq: this.trackSeq,
       };
       this.listeners.playerError.forEach((fn) => fn(ev));
@@ -620,10 +620,10 @@ let lastDesktopTargetLufs = -11;
 export const echoPlayer = {
   async load(options: Parameters<EchoPlayerPluginInterface['load']>[0]) {
     if (isDesktopRuntime()) {
-      return withBridgeTimeout(tauriPlayerBridge.load(options), 12000, '播放器加载超时，请重试');
+      return withBridgeTimeout(tauriPlayerBridge.load(options), 12000, '播放器載入超時，請重試');
     }
     if (Capacitor.isNativePlatform()) {
-      return withBridgeTimeout(EchoPlayerNative.load(options), 12000, '播放器加载超时，请重试');
+      return withBridgeTimeout(EchoPlayerNative.load(options), 12000, '播放器載入超時，請重試');
     }
     return getWebFallback().load(options);
   },
@@ -790,7 +790,7 @@ export const echoPlayer = {
         ...(Array.isArray(options.urls) ? options.urls : []),
         ...(options.source === 'local' ? [options.id] : []),
       ].filter(Boolean);
-      let lastErr = '空间音效脉冲地址不可用';
+      let lastErr = '空間音效脈衝地址不可用';
       for (const candidate of candidates) {
         try {
           const res = await withBridgeTimeout(
@@ -801,7 +801,7 @@ export const echoPlayer = {
               wetMix,
             }),
             22000,
-            '空间音效脉冲加载超时，请检查网络后重试',
+            '空間音效脈衝載入超時，請檢查網路後重試',
           );
           if (res?.ok) {
             return { ok: true, id: res.activeId || options.id, name: res.activeName || options.name };
@@ -816,10 +816,10 @@ export const echoPlayer = {
       return withBridgeTimeout(
         EchoPlayerNative.applySpatialEffect({ ...options, wetMix }),
         22000,
-        '空间音效加载超时，请检查网络后重试',
+        '空間音效載入超時，請檢查網路後重試',
       ).catch((err: any) => ({
         ok: false,
-        error: err?.message || '空间音效加载失败',
+        error: err?.message || '空間音效載入失敗',
       }));
     }
     return { ok: true, id: options.id, name: options.name };
@@ -889,7 +889,7 @@ export const echoPlayer = {
         return {
           ok: false,
           cancelled: false,
-          error: err?.message || '导入 .irs/.wav 脉冲文件失败',
+          error: err?.message || '匯入 .irs/.wav 脈衝檔案失敗',
         };
       }
     }
@@ -897,20 +897,20 @@ export const echoPlayer = {
       return EchoPlayerNative.importLocalSpatialEffect().catch((err: any) => ({
         ok: false,
         cancelled: false,
-        error: err?.message || '导入失败',
+        error: err?.message || '匯入失敗',
       }));
     }
-    return { ok: false, cancelled: false, error: '当前环境不支持本地导入 .irs/.wav 脉冲文件' };
+    return { ok: false, cancelled: false, error: '當前環境不支援本地匯入 .irs/.wav 脈衝檔案' };
   },
   async setVocalRemovalConfig(options: VocalRemovalConfigPayload) {
     if (Capacitor.isNativePlatform()) return EchoPlayerNative.setVocalRemovalConfig(options).catch(() => {});
   },
   async crossfadeToTrack(options: Parameters<EchoPlayerPluginInterface['crossfadeToTrack']>[0]) {
     if (isDesktopRuntime()) {
-      return withBridgeTimeout(tauriPlayerBridge.crossfadeLoad(options), 12000, '切换曲目超时，请重试');
+      return withBridgeTimeout(tauriPlayerBridge.crossfadeLoad(options), 12000, '切換曲目超時，請重試');
     }
     if (Capacitor.isNativePlatform()) {
-      return withBridgeTimeout(EchoPlayerNative.crossfadeToTrack(options), 12000, '切换曲目超时，请重试');
+      return withBridgeTimeout(EchoPlayerNative.crossfadeToTrack(options), 12000, '切換曲目超時，請重試');
     }
     return getWebFallback().load(options);
   },
@@ -1115,7 +1115,7 @@ export const echoPlayer = {
     return {
       events: [],
       processExits: [],
-      formattedText: '仅 Android 原生播放器支持记录后台保活诊断日志',
+      formattedText: '僅 Android 原生播放器支援記錄後臺保活診斷日誌',
       live: { isPlaying: false },
     };
   },
@@ -1259,20 +1259,20 @@ export const echoPlayer = {
       return withBridgeTimeout(
         EchoPlayerNative.swapTrackVariantStream(options),
         12000,
-        '音轨切换超时，请检查网络后重试',
+        '音軌切換超時，請檢查網路後重試',
       ).catch((err: any) => ({
         ok: false,
-        error: err?.message || '音轨切换失败',
+        error: err?.message || '音軌切換失敗',
       }));
     }
-    return { ok: false, error: '当前预览环境暂不支持云端音轨热切' };
+    return { ok: false, error: '當前預覽環境暫不支援雲端音軌熱切' };
   },
   async selectVariantAudioTrack(options: { audioTrackIndex: number; variantId?: string }): Promise<boolean> {
     if (Capacitor.isNativePlatform()) {
       const r = await withBridgeTimeout(
         EchoPlayerNative.selectVariantAudioTrack(options),
         8000,
-        '音轨选择超时',
+        '音軌選擇超時',
       ).catch(() => ({ ok: false }));
       return Boolean(r?.ok);
     }
@@ -1283,7 +1283,7 @@ export const echoPlayer = {
       const r = await withBridgeTimeout(
         EchoPlayerNative.restoreOriginalTrackStream(),
         10000,
-        '恢复原声超时',
+        '恢復原聲超時',
       ).catch(() => ({ ok: false }));
       return Boolean(r?.ok);
     }

@@ -675,7 +675,7 @@ pub fn open_persistent_output_stream(
 ) -> Result<PersistentAudioOutput, String> {
     let default_cfg = device
         .default_output_config()
-        .map_err(|e| format!("无法获取音频设备输出配置: {e}"))?;
+        .map_err(|e| format!("無法獲取音訊裝置輸出配置: {e}"))?;
     let sample_rate = default_cfg.sample_rate().0.max(8_000);
     let out_channels = default_cfg.channels().max(1) as usize;
     let sample_format = default_cfg.sample_format();
@@ -703,7 +703,7 @@ pub fn open_persistent_output_stream(
 
     let err_flag = shared.stream_error_flag.clone();
     let err_fn = move |err| {
-        eprintln!("[MELUNE Mixer] cpal stream error (triggering auto-recovery): {err}");
+        eprintln!("[MIYIN Mixer] cpal stream error (triggering auto-recovery): {err}");
         err_flag.store(true, Ordering::Release);
     };
 
@@ -790,14 +790,14 @@ pub fn open_persistent_output_stream(
             )
         }
         other => {
-            return Err(format!("暂不支持的音频设备采样格式: {other:?}"));
+            return Err(format!("暫不支援的音訊裝置取樣格式: {other:?}"));
         }
     }
-    .map_err(|e| format!("初始化持久化音频混音流失败: {e}"))?;
+    .map_err(|e| format!("初始化持久化音訊混音流失敗: {e}"))?;
 
     stream
         .play()
-        .map_err(|e| format!("启动持久化音频混音流失败: {e}"))?;
+        .map_err(|e| format!("啟動持久化音訊混音流失敗: {e}"))?;
 
     Ok(PersistentAudioOutput {
         _stream: stream,

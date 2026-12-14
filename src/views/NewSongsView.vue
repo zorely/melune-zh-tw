@@ -82,7 +82,7 @@ watch(
           class="text-[16px] font-semibold truncate flex-1 text-center text-[var(--text-primary)] pointer-events-none"
           :style="{ opacity: compactTitleOpacity }"
         >
-          新歌速递
+          新歌速遞
         </span>
         <span class="w-12 shrink-0" />
       </div>
@@ -110,10 +110,10 @@ watch(
                   <span>NEW RELEASES</span>
                 </div>
                 <h1 class="text-[26px] font-extrabold tracking-tight ns-hero-title leading-tight m-0">
-                  新歌速递
+                  新歌速遞
                 </h1>
                 <p class="text-[12.5px] ns-hero-sub m-0">
-                  最新上架华语与全球新歌 · {{ t('common.songsCount', { count: songs.length }) }}
+                  最新上架華語與全球新歌 · {{ t('common.songsCount', { count: songs.length }) }}
                 </p>
               </div>
 
@@ -167,14 +167,14 @@ watch(
       </div>
 
       <div v-else-if="loadError && !songs.length" class="px-5 py-14 text-center space-y-3">
-        <p class="text-[13.5px] text-[var(--text-secondary)] m-0">新歌列表加载失败，请检查网络后重试</p>
+        <p class="text-[13.5px] text-[var(--text-secondary)] m-0">新歌列表載入失敗，請檢查網路後重試</p>
         <button
           type="button"
           class="px-4 h-9 rounded-full am-accent-bg text-[var(--accent-fg)] text-[13px] font-semibold border-0 inline-flex items-center gap-1.5 am-tap"
           @click="loadNewSongs"
         >
           <Icon :icon="iconRefresh" class="w-4 h-4" />
-          <span>重新加载</span>
+          <span>重新載入</span>
         </button>
       </div>
 

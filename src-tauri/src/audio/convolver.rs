@@ -57,18 +57,18 @@ pub fn decode_impulse_bytes(bytes: Vec<u8>, ext_hint: Option<&str>) -> Result<De
             &FormatOptions::default(),
             &MetadataOptions::default(),
         )
-        .map_err(|e| format!("无法解析空间脉冲文件: {e}"))?;
+        .map_err(|e| format!("無法解析空間脈衝檔案: {e}"))?;
 
     let mut format = probed.format;
     let track = format
         .default_track()
-        .ok_or_else(|| "空间脉冲文件中未检测到有效音轨".to_string())?;
+        .ok_or_else(|| "空間脈衝檔案中未檢測到有效音軌".to_string())?;
     let track_id = track.id;
     let params = track.codec_params.clone();
     let sample_rate = params.sample_rate.unwrap_or(48_000).max(8_000);
     let mut decoder = symphonia::default::get_codecs()
         .make(&params, &DecoderOptions::default())
-        .map_err(|e| format!("不支持的脉冲编码格式: {e}"))?;
+        .map_err(|e| format!("不支援的脈衝編碼格式: {e}"))?;
 
     let max_samples = BLOCK_SIZE * MAX_PARTITIONS;
     let mut left = Vec::with_capacity(4096);
@@ -124,7 +124,7 @@ pub fn decode_impulse_bytes(bytes: Vec<u8>, ext_hint: Option<&str>) -> Result<De
     }
 
     if left.is_empty() {
-        return Err("空间脉冲文件不包含有效采样数据".to_string());
+        return Err("空間脈衝檔案不包含有效取樣資料".to_string());
     }
 
     Ok(DecodedImpulse {
@@ -135,7 +135,7 @@ pub fn decode_impulse_bytes(bytes: Vec<u8>, ext_hint: Option<&str>) -> Result<De
 }
 
 pub fn decode_impulse_file(path: &Path) -> Result<DecodedImpulse, String> {
-    let bytes = fs::read(path).map_err(|e| format!("读取脉冲文件失败: {e}"))?;
+    let bytes = fs::read(path).map_err(|e| format!("讀取脈衝檔案失敗: {e}"))?;
     let ext = path.extension().and_then(|e| e.to_str());
     decode_impulse_bytes(bytes, ext)
 }
@@ -470,17 +470,17 @@ pub fn list_local_spatial_irs(dir: &Path) -> Vec<LocalSpatialEffectEntry> {
 pub fn import_local_spatial_ir(src_path: &Path, store_dir: &Path) -> Result<LocalSpatialEffectEntry, String> {
     // Verify it decodes cleanly BEFORE copying into local library
     let _ = decode_impulse_file(src_path)?;
-    fs::create_dir_all(store_dir).map_err(|e| format!("无法创建空间音效目录: {e}"))?;
+    fs::create_dir_all(store_dir).map_err(|e| format!("無法建立空間音效目錄: {e}"))?;
     let file_name = src_path
         .file_name()
         .and_then(|s| s.to_str())
-        .ok_or_else(|| "无效的文件名".to_string())?;
+        .ok_or_else(|| "無效的檔名".to_string())?;
     let dest: PathBuf = store_dir.join(file_name);
     if src_path != dest {
-        let mut src_file = File::open(src_path).map_err(|e| format!("无法打开源文件: {e}"))?;
-        let mut dst_file = File::create(&dest).map_err(|e| format!("无法写入空间音效库: {e}"))?;
+        let mut src_file = File::open(src_path).map_err(|e| format!("無法開啟原始檔: {e}"))?;
+        let mut dst_file = File::create(&dest).map_err(|e| format!("無法寫入空間音效庫: {e}"))?;
         std::io::copy(&mut src_file, &mut dst_file)
-            .map_err(|e| format!("复制脉冲文件失败: {e}"))?;
+            .map_err(|e| format!("複製脈衝檔案失敗: {e}"))?;
     }
     let size_bytes = fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
     let name = dest
@@ -509,7 +509,7 @@ pub fn delete_local_spatial_ir(id: &str, store_dir: &Path) -> Result<bool, Strin
     if !target.is_file() {
         return Ok(false);
     }
-    fs::remove_file(&target).map_err(|e| format!("删除本地空间脉冲失败: {e}"))?;
+    fs::remove_file(&target).map_err(|e| format!("刪除本地空間脈衝失敗: {e}"))?;
     Ok(true)
 }
 

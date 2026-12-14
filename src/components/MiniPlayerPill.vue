@@ -37,22 +37,22 @@ const isWeakLoading = computed(
 
 const subtitleText = computed(() => {
   if (!network.isOnline && (player.isResolving || player.isBuffering || player.playbackStalledReason === 'offline')) {
-    return '网络已断开，等待重连…';
+    return '網路已斷開，等待重連…';
   }
   if (player.playbackStalledReason === 'timeout') {
-    return '网络加载超时，点右侧重试';
+    return '網路載入超時，點右側重試';
   }
   if (player.playbackStalledReason === 'error') {
-    return '加载中断，点右侧重试';
+    return '載入中斷，點右側重試';
   }
   if (player.isResolvingSlow || player.isBufferingSlow) {
-    return '网络较慢，正在缓冲…';
+    return '網路較慢，正在緩衝…';
   }
   if (player.isResolving) {
     return '正在解析音源…';
   }
   if (player.isBuffering) {
-    return '正在缓冲…';
+    return '正在緩衝…';
   }
   return player.currentSong?.artist || '';
 });
@@ -209,7 +209,7 @@ function onTouchCancel() {
         type="button"
         class="mini-btn mini-btn-tablet-only am-tap"
         :class="player.isCurrentFavorite ? 'text-[#fa2d48]' : 'text-[var(--text-secondary)]'"
-        aria-label="喜欢"
+        aria-label="喜歡"
         data-mini-tablet-like
         @click="player.currentSong && player.toggleFavorite(player.currentSong)"
       >
@@ -219,7 +219,7 @@ function onTouchCancel() {
         v-if="plugins.hasDeviceConnectCapability && connect.hasLivePeers"
         type="button"
         class="mini-btn relative am-tap"
-        aria-label="迷音接力 · 已发现电脑"
+        aria-label="迷音接力 · 已發現電腦"
         data-mini-connect-btn
         @click="ui.openConnectSheet()"
       >
@@ -239,7 +239,7 @@ function onTouchCancel() {
       <button
         type="button"
         class="mini-btn am-tap"
-        :aria-label="player.playbackStalledReason ? '重试加载' : player.isPlaying ? '暂停' : '播放'"
+        :aria-label="player.playbackStalledReason ? '重試載入' : player.isPlaying ? '暫停' : '播放'"
         @click="handlePrimaryPlayOrRetry"
       >
         <Transition name="mini-icon-pop" mode="out-in">
@@ -270,7 +270,7 @@ function onTouchCancel() {
       <button
         type="button"
         class="mini-btn mini-btn-tablet-only text-[var(--text-secondary)] am-tap"
-        aria-label="歌词"
+        aria-label="歌詞"
         data-mini-tablet-lyrics
         @click="ui.openNowPlaying('lyrics')"
       >
@@ -279,7 +279,7 @@ function onTouchCancel() {
       <button
         type="button"
         class="mini-btn mini-btn-tablet-only text-[var(--text-secondary)] am-tap"
-        aria-label="待播队列"
+        aria-label="待播佇列"
         data-mini-tablet-queue
         @click="ui.openNowPlaying('queue')"
       >

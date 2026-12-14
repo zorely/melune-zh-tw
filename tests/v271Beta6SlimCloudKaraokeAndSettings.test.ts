@@ -118,7 +118,7 @@ describe('v2.7.1-beta.6 APK Slimming, Cloud Accompany/Effects, Settings Refactor
           url: 'https://cdn.example.com/magic_dual.mkv',
           kind: 'magic_mkv',
           audioTrackIndex: 1,
-          label: '钢琴版',
+          label: '鋼琴版',
         };
       }
       return null;

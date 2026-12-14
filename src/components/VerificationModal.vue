@@ -16,9 +16,9 @@ const accounts = useAccountsStore();
         <div class="w-12 h-12 rounded-full bg-[var(--bg-subtle)] flex items-center justify-center am-accent-text mx-auto mb-3">
           <Icon :icon="iconShieldCheck" class="w-6 h-6" />
         </div>
-        <h3 class="text-[18px] font-bold text-center text-[var(--text-primary)]">酷狗安全验证</h3>
+        <h3 class="text-[18px] font-bold text-center text-[var(--text-primary)]">酷狗安全驗證</h3>
         <p class="text-[13px] text-[var(--text-secondary)] text-center mt-1.5 leading-relaxed break-all">
-          酷狗风控返回验证事件（{{ accounts.pendingChallenge.eventId }}）。请在酷狗概念版完成一次安全校验后点击「已验证并重试」。
+          酷狗風控返回驗證事件（{{ accounts.pendingChallenge.eventId }}）。請在酷狗概念版完成一次安全校驗後點擊「已驗證並重試」。
         </p>
 
         <div class="grid grid-cols-2 gap-2.5 mt-5">
@@ -34,7 +34,7 @@ const accounts = useAccountsStore();
             class="h-11 rounded-[12px] am-accent-bg text-[var(--accent-fg)] text-[15px] font-semibold border-0 am-tap"
             @click="accounts.resolveVerification(true)"
           >
-            重试请求
+            重試請求
           </button>
         </div>
       </div>

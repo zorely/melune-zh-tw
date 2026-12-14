@@ -76,7 +76,7 @@ export const useAccountsStore = defineStore('accounts', () => {
   function markSessionExpired(reason?: string) {
     if (!activeAccount.value?.token) return;
     sessionExpired.value = true;
-    sessionExpiredReason.value = String(reason || '').trim() || '登录状态已过期，请重新登录';
+    sessionExpiredReason.value = String(reason || '').trim() || '登入狀態已過期，請重新登入';
   }
 
   function clearSessionExpired() {

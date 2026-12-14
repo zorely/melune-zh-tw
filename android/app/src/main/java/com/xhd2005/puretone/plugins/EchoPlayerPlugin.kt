@@ -564,7 +564,7 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
         }
         val wetMix = call.getDouble("wetMix") ?: 0.85
         if (id.isEmpty()) {
-            ensureServiceBound(onTimeout = { call.resolve(JSObject().put("ok", false).put("error", "播放服务未就绪")) }) { svc ->
+            ensureServiceBound(onTimeout = { call.resolve(JSObject().put("ok", false).put("error", "播放服務未就緒")) }) { svc ->
                 svc.clearSpatialEffect()
                 call.resolve(JSObject().put("ok", true))
             }
@@ -580,15 +580,15 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                     fallbackUrls = fallbackUrls,
                 )
                 if (bytes == null || bytes.isEmpty()) {
-                    call.resolve(JSObject().put("ok", false).put("error", "未找到音效文件"))
+                    call.resolve(JSObject().put("ok", false).put("error", "未找到音效檔案"))
                     return@execute
                 }
-                ensureServiceBound(onTimeout = { call.resolve(JSObject().put("ok", false).put("error", "播放服务未就绪")) }) { svc ->
+                ensureServiceBound(onTimeout = { call.resolve(JSObject().put("ok", false).put("error", "播放服務未就緒")) }) { svc ->
                     svc.applySpatialEffectBytes(id, bytes, wetMix)
                     call.resolve(JSObject().put("ok", true).put("id", SpatialEffectRepository.sanitizeId(id)))
                 }
             } catch (e: Exception) {
-                call.resolve(JSObject().put("ok", false).put("error", e.message ?: "音效加载失败"))
+                call.resolve(JSObject().put("ok", false).put("error", e.message ?: "音效載入失敗"))
             }
         }
     }
@@ -648,7 +648,7 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
             }
             startActivityForResult(call, intent, "onSpatialEffectPicked")
         } catch (e: Exception) {
-            call.resolve(JSObject().put("ok", false).put("error", e.message ?: "无法打开文件选择器"))
+            call.resolve(JSObject().put("ok", false).put("error", e.message ?: "無法開啟檔案選擇器"))
         }
     }
 
@@ -677,7 +677,7 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                         .put("addedAt", saved.addedAt),
                 )
             } catch (e: Exception) {
-                call.resolve(JSObject().put("ok", false).put("cancelled", false).put("error", e.message ?: "导入失败"))
+                call.resolve(JSObject().put("ok", false).put("cancelled", false).put("error", e.message ?: "匯入失敗"))
             }
         }
     }

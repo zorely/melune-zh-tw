@@ -138,12 +138,12 @@ pub fn detect_install_mode_from_path(exe_path: &Path) -> DesktopInstallModeInfo 
 }
 
 pub fn verify_file_sha256(path: &Path, expected_hex: &str) -> Result<(String, bool), String> {
-    let mut file = File::open(path).map_err(|e| format!("无法打开安装包进行校验: {e}"))?;
+    let mut file = File::open(path).map_err(|e| format!("無法開啟安裝包進行校驗: {e}"))?;
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
     loop {
         let n = std::io::Read::read(&mut file, &mut buf)
-            .map_err(|e| format!("读取安装包校验失败: {e}"))?;
+            .map_err(|e| format!("讀取安裝包校驗失敗: {e}"))?;
         if n == 0 {
             break;
         }
@@ -159,7 +159,7 @@ pub fn verify_file_sha256(path: &Path, expected_hex: &str) -> Result<(String, bo
 
 #[tauri::command]
 pub fn echo_sys_get_install_mode() -> DesktopInstallModeInfo {
-    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("MELUNE.exe"));
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("MIYIN.exe"));
     detect_install_mode_from_path(&exe)
 }
 
@@ -183,7 +183,7 @@ pub async fn echo_sys_download_desktop_update(
             sha256: None,
             verified: false,
             mirror_label: None,
-            error: Some("没有可用的更新下载节点".to_string()),
+            error: Some("沒有可用的更新下載節點".to_string()),
         });
     }
 
@@ -194,7 +194,7 @@ pub async fn echo_sys_download_desktop_update(
     let _ = fs::create_dir_all(&update_dir);
     let safe_name = sanitize_file_name(options.file_name.trim());
     let final_name = if safe_name.is_empty() {
-        format!("MELUNE-v{}-x64-setup.exe", sanitize_file_name(&options.version))
+        format!("MIYIN-v{}-x64-setup.exe", sanitize_file_name(&options.version))
     } else {
         safe_name
     };
@@ -224,11 +224,11 @@ pub async fn echo_sys_download_desktop_update(
                     total_bytes: fs::metadata(&final_path).map(|m| m.len()).unwrap_or(0),
                     percent: 100.0,
                     speed_bytes_per_sec: 0,
-                    active_mirror_label: "本地已校验缓存".to_string(),
+                    active_mirror_label: "本地已校驗快取".to_string(),
                     file_path: Some(path_str.clone()),
                     sha256: Some(actual.clone()),
                     verified: true,
-                    message: Some("已完成 SHA-256 完整性校验，可立即安装".to_string()),
+                    message: Some("已完成 SHA-256 完整性校驗，可立即安裝".to_string()),
                 },
             );
             return Ok(DesktopUpdateDownloadResult {
@@ -236,14 +236,14 @@ pub async fn echo_sys_download_desktop_update(
                 file_path: Some(path_str),
                 sha256: Some(actual),
                 verified: true,
-                mirror_label: Some("本地已校验缓存".to_string()),
+                mirror_label: Some("本地已校驗快取".to_string()),
                 error: None,
             });
         }
     }
 
     let client = http.client_for_downloads();
-    let mut last_error = String::from("所有更新节点下载失败");
+    let mut last_error = String::from("所有更新節點下載失敗");
 
     for cand in &options.candidates {
         if token.is_cancelled() {
@@ -262,7 +262,7 @@ pub async fn echo_sys_download_desktop_update(
                     file_path: None,
                     sha256: None,
                     verified: false,
-                    message: Some("已取消下载".to_string()),
+                    message: Some("已取消下載".to_string()),
                 },
             );
             return Ok(DesktopUpdateDownloadResult {
@@ -271,7 +271,7 @@ pub async fn echo_sys_download_desktop_update(
                 sha256: None,
                 verified: false,
                 mirror_label: None,
-                error: Some("已取消下载".to_string()),
+                error: Some("已取消下載".to_string()),
             });
         }
 
@@ -293,7 +293,7 @@ pub async fn echo_sys_download_desktop_update(
                 file_path: None,
                 sha256: None,
                 verified: false,
-                message: Some(format!("正在连接 {}...", cand.label)),
+                message: Some(format!("正在連線 {}...", cand.label)),
             },
         );
 
@@ -312,7 +312,7 @@ pub async fn echo_sys_download_desktop_update(
                     sha256: None,
                     verified: false,
                     mirror_label: None,
-                    error: Some("已取消下载".to_string()),
+                    error: Some("已取消下載".to_string()),
                 });
             }
             r = send_fut => match r {
@@ -322,7 +322,7 @@ pub async fn echo_sys_download_desktop_update(
                     continue;
                 }
                 Err(e) => {
-                    last_error = format!("{} 连接失败: {e}", cand.label);
+                    last_error = format!("{} 連線失敗: {e}", cand.label);
                     continue;
                 }
             }
@@ -333,7 +333,7 @@ pub async fn echo_sys_download_desktop_update(
         let mut out_file = match File::create(&part_path) {
             Ok(f) => f,
             Err(e) => {
-                last_error = format!("无法创建临时更新文件: {e}");
+                last_error = format!("無法建立臨時更新檔案: {e}");
                 break;
             }
         };
@@ -364,7 +364,7 @@ pub async fn echo_sys_download_desktop_update(
                             file_path: None,
                             sha256: None,
                             verified: false,
-                            message: Some("已取消下载".to_string()),
+                            message: Some("已取消下載".to_string()),
                         },
                     );
                     return Ok(DesktopUpdateDownloadResult {
@@ -373,7 +373,7 @@ pub async fn echo_sys_download_desktop_update(
                         sha256: None,
                         verified: false,
                         mirror_label: None,
-                        error: Some("已取消下载".to_string()),
+                        error: Some("已取消下載".to_string()),
                     });
                 }
                 next = stream.next() => next,
@@ -382,7 +382,7 @@ pub async fn echo_sys_download_desktop_update(
             match chunk_opt {
                 Some(Ok(bytes)) => {
                     if let Err(e) = out_file.write_all(&bytes) {
-                        last_error = format!("写入更新包失败: {e}");
+                        last_error = format!("寫入更新包失敗: {e}");
                         failed_stream = true;
                         break;
                     }
@@ -418,7 +418,7 @@ pub async fn echo_sys_download_desktop_update(
                     }
                 }
                 Some(Err(e)) => {
-                    last_error = format!("{} 下载中断: {e}", cand.label);
+                    last_error = format!("{} 下載中斷: {e}", cand.label);
                     failed_stream = true;
                     break;
                 }
@@ -432,7 +432,7 @@ pub async fn echo_sys_download_desktop_update(
         if failed_stream || downloaded < 512 * 1024 {
             let _ = fs::remove_file(&part_path);
             if !failed_stream {
-                last_error = format!("{} 返回的安装包体积极异常 ({downloaded} bytes)", cand.label);
+                last_error = format!("{} 返回的安裝包體積極異常 ({downloaded} bytes)", cand.label);
             }
             continue;
         }
@@ -451,7 +451,7 @@ pub async fn echo_sys_download_desktop_update(
                 file_path: None,
                 sha256: None,
                 verified: false,
-                message: Some("正在校验 SHA-256 完整性...".to_string()),
+                message: Some("正在校驗 SHA-256 完整性...".to_string()),
             },
         );
 
@@ -460,7 +460,7 @@ pub async fn echo_sys_download_desktop_update(
             if actual_sha != expected_sha {
                 let _ = fs::remove_file(&part_path);
                 last_error = format!(
-                    "{} SHA-256 校验未通过（已拦截损坏或被劫持的安装包），正在切换节点...",
+                    "{} SHA-256 校驗未通過（已攔截損壞或被劫持的安裝包），正在切換節點...",
                     cand.label
                 );
                 continue;
@@ -495,9 +495,9 @@ pub async fn echo_sys_download_desktop_update(
                 sha256: Some(actual_sha.clone()),
                 verified,
                 message: Some(if verified {
-                    "SHA-256 校验通过，点击「立即安装并重启」完成升级".to_string()
+                    "SHA-256 校驗通過，點擊「立即安裝並重啟」完成升級".to_string()
                 } else {
-                    "更新包已下载完毕，可立即安装".to_string()
+                    "更新包已下載完畢，可立即安裝".to_string()
                 }),
             },
         );
@@ -550,10 +550,10 @@ pub fn echo_sys_install_desktop_update(
     let target = file_path
         .map(|s| PathBuf::from(s.trim()))
         .or_else(|| updater.last_downloaded_path.lock().ok().and_then(|g| g.clone()))
-        .ok_or_else(|| "尚未下载更新安装包".to_string())?;
+        .ok_or_else(|| "尚未下載更新安裝包".to_string())?;
 
     if !target.exists() {
-        return Err("安装包文件不存在或已被清理，请重新下载".to_string());
+        return Err("安裝包檔案不存在或已被清理，請重新下載".to_string());
     }
 
     let ext = target
@@ -573,9 +573,9 @@ pub fn echo_sys_install_desktop_update(
                 cmd.arg("/S");
             }
             cmd.spawn()
-                .map_err(|e| format!("拉起 Windows 安装程序失败: {e}"))?;
+                .map_err(|e| format!("拉起 Windows 安裝程式失敗: {e}"))?;
 
-            // Gracefully exit MELUNE shortly after installer launches so files can be replaced cleanly
+            // Gracefully exit MIYIN shortly after installer launches so files can be replaced cleanly
             let app_exit = app.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_millis(450));
@@ -585,7 +585,7 @@ pub fn echo_sys_install_desktop_update(
             return Ok(DesktopUpdateInstallResult {
                 launched: true,
                 mode: mode_info.mode,
-                message: "已启动更新安装程序，弥音正在优雅退出以完成升级...".to_string(),
+                message: "已啟動更新安裝程式，迷音正在優雅退出以完成升級...".to_string(),
             });
         }
 
@@ -596,7 +596,7 @@ pub fn echo_sys_install_desktop_update(
         return Ok(DesktopUpdateInstallResult {
             launched: true,
             mode: "portable".to_string(),
-            message: "已定位便携版更新压缩包，请解压覆盖当前目录后重启弥音".to_string(),
+            message: "已定位便攜版更新壓縮包，請解壓覆蓋當前目錄後重啟迷音".to_string(),
         });
     }
 
@@ -606,7 +606,7 @@ pub fn echo_sys_install_desktop_update(
         Ok(DesktopUpdateInstallResult {
             launched: false,
             mode: mode_info.mode,
-            message: format!("更新包已就绪: {}", target.to_string_lossy()),
+            message: format!("更新包已就緒: {}", target.to_string_lossy()),
         })
     }
 }
@@ -637,12 +637,12 @@ mod tests {
     #[test]
     fn detect_install_mode_distinguishes_installed_vs_portable() {
         let installed = detect_install_mode_from_path(Path::new(
-            r"C:\Users\demo\AppData\Local\Programs\MELUNE\MELUNE.exe",
+            r"C:\Users\demo\AppData\Local\Programs\MIYIN\MIYIN.exe",
         ));
         assert_eq!(installed.mode, "installed");
 
         let portable = detect_install_mode_from_path(Path::new(
-            r"D:\PortableApps\MELUNE-Portable\MELUNE.exe",
+            r"D:\PortableApps\MIYIN-Portable\MIYIN.exe",
         ));
         assert_eq!(portable.mode, "portable");
     }

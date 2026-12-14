@@ -34,7 +34,7 @@ const loadError = ref(false);
 const now = new Date();
 const todayDay = String(now.getDate()).padStart(2, '0');
 const todayMonthLabel = `${now.getMonth() + 1}月`;
-const weekdayLabels = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const weekdayLabels = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
 const todayWeekday = weekdayLabels[now.getDay()] || '';
 
 const heroCovers = computed(() =>
@@ -195,14 +195,14 @@ function shufflePlay() {
       </div>
 
       <div v-else-if="loadError && !songs.length" class="px-5 py-14 text-center space-y-3">
-        <p class="text-[13.5px] text-[var(--text-secondary)] m-0">网络连接较慢，未能获取今日推荐</p>
+        <p class="text-[13.5px] text-[var(--text-secondary)] m-0">網路連線較慢，未能獲取今日推薦</p>
         <button
           type="button"
           class="px-4 h-9 rounded-full am-accent-bg text-[var(--accent-fg)] text-[13px] font-semibold border-0 inline-flex items-center gap-1.5 am-tap"
           @click="loadDaily(true)"
         >
           <Icon :icon="iconRefresh" class="w-4 h-4" />
-          <span>重新加载</span>
+          <span>重新載入</span>
         </button>
       </div>
 

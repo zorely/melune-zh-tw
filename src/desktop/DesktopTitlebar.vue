@@ -48,7 +48,7 @@ const activeVipSummary = computed(() => {
   if (acc.vipTiers?.svip?.active) return `SVIP · ${acc.vipTiers.svip.endTime?.slice(0, 10) || ''}`.trim();
   if (acc.vipTiers?.luxuryVip?.active) return `VIP · ${acc.vipTiers.luxuryVip.endTime?.slice(0, 10) || ''}`.trim();
   if (acc.vipTiers?.conceptVip?.active) return `概念 VIP · ${acc.vipTiers.conceptVip.endTime?.slice(0, 10) || ''}`.trim();
-  if (acc.vipTiers?.listenVip?.active) return `畅听 VIP · ${acc.vipTiers.listenVip.endTime?.slice(0, 10) || ''}`.trim();
+  if (acc.vipTiers?.listenVip?.active) return `暢聽 VIP · ${acc.vipTiers.listenVip.endTime?.slice(0, 10) || ''}`.trim();
   if (acc.vipEndTime) return `VIP · ${acc.vipEndTime.slice(0, 10)}`;
   return `UID ${acc.userid}`;
 });

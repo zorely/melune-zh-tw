@@ -109,7 +109,7 @@ describe('v2.8.3-beta.6 — Issue #22 Honest Quality Ceiling, Media3 audioSpec &
     mockResolveFallbackAudio.mockResolvedValue(null);
   });
 
-  it('1. Never mislabels a .flac Hi-Res URL from /v6/priv_url as 标准 128k when body.extName is stale mp3', () => {
+  it('1. Never mislabels a .flac Hi-Res URL from /v6/priv_url as 標準 128k when body.extName is stale mp3', () => {
     const res = formatVerifiedQualityTag(
       { extName: 'mp3', bitRate: 128, fileSize: 4_900_000, timeLength: 311 },
       'high',
@@ -195,7 +195,7 @@ describe('v2.8.3-beta.6 — Issue #22 Honest Quality Ceiling, Media3 audioSpec &
       requiredCookieGroups: [['sessionid']],
     });
     expect(blocked.ok).toBe(false);
-    expect(blocked.error).toContain('白名单');
+    expect(blocked.error).toContain('白名單');
 
     const ktPlugin = readApp('android/app/src/main/java/com/xhd2005/puretone/plugins/EchoWebAuthPlugin.kt');
     const mainAct = readApp('android/app/src/main/java/com/xhd2005/puretone/MainActivity.kt');

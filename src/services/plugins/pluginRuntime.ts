@@ -153,8 +153,8 @@ const DEFAULT_HOST_BRIDGE: PluginHostBridge = {
       enableUnblock: enablePluginFallback,
       bypassCache: true,
     });
-    if (!resolved?.url || resolved.sourceTag === '试听片段') {
-      throw new Error('仅返回试听片段或暂无完整音源，已跳过下载');
+    if (!resolved?.url || resolved.sourceTag === '试听片段' || resolved.sourceTag === '試聽片段') {
+      throw new Error('僅返回試聽片段或暫無完整音源，已跳過下載');
     }
     return {
       url: resolved.url,
@@ -351,7 +351,7 @@ class MelunePluginRuntime {
 
   private assertPermission(pluginId: string, granted: Set<MelunePermission>, perm: MelunePermission) {
     if (!granted.has(perm)) {
-      const msg = `插件「${pluginId}」未获得权限：${perm}`;
+      const msg = `外掛「${pluginId}」未獲得權限：${perm}`;
       this.appendLog(pluginId, 'error', msg);
       throw new Error(msg);
     }
@@ -360,14 +360,14 @@ class MelunePluginRuntime {
   private assertSafeHttpUrl(url: string) {
     const trimmed = String(url || '').trim();
     if (!/^https?:\/\//i.test(trimmed)) {
-      throw new Error('插件网络请求仅允许 http:// 或 https:// 协议');
+      throw new Error('外掛網路請求僅允許 http:// 或 https:// 協議');
     }
   }
 
   private assertSafeStorageKey(key: string): string {
     const clean = String(key || '').trim();
     if (!clean || clean.length > 120 || clean.includes('..')) {
-      throw new Error('插件存储键名不合法');
+      throw new Error('外掛儲存鍵名不合法');
     }
     return clean;
   }
@@ -383,7 +383,7 @@ class MelunePluginRuntime {
     // Re-verify code integrity on every load so tampered storage never executes
     const actualSha = computeUtf8Sha256Hex(installed.code);
     if (actualSha !== installed.manifest.sha256.toLowerCase()) {
-      this.recordLoadError(installed, '本地插件代码完整性校验失败，已拒绝加载');
+      this.recordLoadError(installed, '本地外掛程式碼完整性校驗失敗，已拒絕載入');
       return false;
     }
 
@@ -519,7 +519,7 @@ class MelunePluginRuntime {
               cancelled: false,
               cookie: '',
               cookies: {},
-              error: '目标登录地址不在官方音源白名单域名内，已拦截',
+              error: '目標登入地址不在官方音源白名單域名內，已攔截',
             };
           }
           return openNativeWebAuthLogin(options);
@@ -530,14 +530,14 @@ class MelunePluginRuntime {
           this.assertPermission(id, granted, 'kugou.api');
           const normRoute = route.startsWith('/') ? route : `/${route}`;
           if (!ALLOWED_KUGOU_PLUGIN_ROUTES.has(normRoute)) {
-            throw new Error(`插件「${id}」无权调用路由：${normRoute}`);
+            throw new Error(`外掛「${id}」無權呼叫路由：${normRoute}`);
           }
           let authOverride: { token: string; userid: string; t1?: string } | null | undefined;
           if (options?.userid) {
             this.assertPermission(id, granted, 'kugou.auth');
             authOverride = this.host.getAuthForUser(options.userid);
             if (!authOverride) {
-              throw new Error(`未找到已登录账号 ${options.userid}`);
+              throw new Error(`未找到已登入賬號 ${options.userid}`);
             }
           }
           // Strip any accidental token injection from params so host controls auth strictly
@@ -558,7 +558,7 @@ class MelunePluginRuntime {
               const statusNum = Number(err?.status ?? err?.response?.status ?? 502) || 502;
               return { status: statusNum, body: structuredBody };
             }
-            this.appendLog(id, 'warn', `路由 ${normRoute} 异常: ${err?.message || String(err || '未知错误')}`);
+            this.appendLog(id, 'warn', `路由 ${normRoute} 異常: ${err?.message || String(err || '未知錯誤')}`);
             throw err;
           }
         },
@@ -601,7 +601,7 @@ class MelunePluginRuntime {
         createPlaylist: async (name: string, isPrivate = false) => {
           this.assertPermission(id, granted, 'kugou.playlist');
           const cleanName = String(name || '').trim();
-          if (!cleanName) throw new Error('歌单名称不能为空');
+          if (!cleanName) throw new Error('播放清單名稱不能為空');
           return this.host.createUserPlaylist ? this.host.createUserPlaylist(cleanName, Boolean(isPrivate)) : null;
         },
         addTracksToPlaylist: async (listId: string, tracks: Song[]) => {
@@ -750,7 +750,7 @@ class MelunePluginRuntime {
           this.assertPermission(id, granted, 'device.connect');
           return this.host.syncLanStatsNow
             ? this.host.syncLanStatsNow()
-            : { ok: false, message: '当前环境不支持局域网同步' };
+            : { ok: false, message: '當前環境不支援區域網同步' };
         },
         syncWebDavFullNow: async () => {
           this.assertPermission(id, granted, 'device.connect');
@@ -1091,19 +1091,19 @@ class MelunePluginRuntime {
       }
 
       if (!def) {
-        throw new Error('插件入口未导出有效的 setup(ctx) 函数');
+        throw new Error('外掛入口未匯出有效的 setup(ctx) 函式');
       }
 
       entry.definition = def;
       await def.setup(ctx);
       entry.loadDurationMs = Math.max(0, Date.now() - loadStart);
       this.loaded.set(id, entry);
-      this.appendLog(id, 'info', `已加载 v${installed.manifest.version}（耗时 ${entry.loadDurationMs}ms）`);
+      this.appendLog(id, 'info', `已載入 v${installed.manifest.version}（耗時 ${entry.loadDurationMs}ms）`);
       this.emitStatusChange();
       this.emitPanelUpdate(id);
       return true;
     } catch (err: any) {
-      this.recordLoadError(installed, err?.message || '插件初始化失败');
+      this.recordLoadError(installed, err?.message || '外掛初始化失敗');
       return false;
     }
   }
@@ -1160,7 +1160,7 @@ class MelunePluginRuntime {
     } catch {
       // non-fatal teardown error
     }
-    this.appendLog(pluginId, 'info', '扩展已卸载/停用');
+    this.appendLog(pluginId, 'info', '擴充套件已解除安裝/停用');
     this.emitStatusChange();
   }
 
@@ -1169,7 +1169,7 @@ class MelunePluginRuntime {
     if (!cleanId) return 0;
     const prefix = `ext.data.${cleanId}:`;
     const removed = await echoSystem.kvDeleteByPrefix(prefix);
-    this.appendLog(cleanId, 'info', `已清理隔离存储数据（共 ${removed} 项）`);
+    this.appendLog(cleanId, 'info', `已清理隔離儲存資料（共 ${removed} 項）`);
     const existing = this.loaded.get(cleanId);
     if (existing && !this.safeMode && existing.installed.enabled) {
       await this.loadPlugin(existing.installed);
@@ -1316,7 +1316,7 @@ class MelunePluginRuntime {
           }));
           return { songs, total: Number(res?.total ?? songs.length) || songs.length };
         } catch (err: any) {
-          this.appendLog(entry.id, 'warn', `扩展搜索异常: ${err?.message || String(err || '未知错误')}`);
+          this.appendLog(entry.id, 'warn', `擴充套件搜尋異常: ${err?.message || String(err || '未知錯誤')}`);
           return { songs: [], total: 0 };
         }
       }
@@ -1689,7 +1689,7 @@ class MelunePluginRuntime {
     try {
       return await entry.panelProvider.render();
     } catch (err: any) {
-      entry.lastError = err?.message || '面板渲染异常';
+      entry.lastError = err?.message || '面板渲染異常';
       this.emitStatusChange();
       return null;
     }
@@ -1704,12 +1704,12 @@ class MelunePluginRuntime {
     const entry = this.loaded.get(pluginId);
     if (!entry || entry.lastError || !entry.panelProvider) return;
     try {
-      this.appendLog(pluginId, 'info', `执行面板操作: ${action}`);
+      this.appendLog(pluginId, 'info', `執行面板操作: ${action}`);
       await entry.panelProvider.onAction(action, payload);
       this.emitPanelUpdate(pluginId);
     } catch (err: any) {
-      const msg = err?.message || '插件执行失败';
-      this.appendLog(pluginId, 'error', `操作 ${action} 失败: ${msg}`);
+      const msg = err?.message || '外掛執行失敗';
+      this.appendLog(pluginId, 'error', `操作 ${action} 失敗: ${msg}`);
       this.host.showToast(msg);
     }
   }

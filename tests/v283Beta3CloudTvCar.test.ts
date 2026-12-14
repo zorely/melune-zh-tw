@@ -49,7 +49,7 @@ describe('MELUNE v2.8.3-beta.3 — Flagship Cloud Disk + Android TV 10-Foot Shel
           duration: 215,
           coverUrl: '',
           isCloudTrack: true,
-          sourceTag: '音乐云盘',
+          sourceTag: '音樂雲端硬碟',
         },
         'flac',
         { bypassCache: true },
@@ -58,7 +58,7 @@ describe('MELUNE v2.8.3-beta.3 — Flagship Cloud Disk + Android TV 10-Foot Shel
       expect(cloudSpy).toHaveBeenCalledTimes(1);
       expect(privSpy).not.toHaveBeenCalled();
       expect(stream.url).toBe('https://mcloud-cdn.kugou.com/private/track2.flac');
-      expect(stream.sourceTag).toBe('音乐云盘');
+      expect(stream.sourceTag).toBe('音樂雲端硬碟');
       expect(stream.quality).toBe('flac');
     } finally {
       cloudSpy.mockRestore();

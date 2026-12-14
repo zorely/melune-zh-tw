@@ -129,13 +129,13 @@ const genderLabel = computed(() => {
 const regionLabel = computed(() => {
   const p = activeAcc.value?.province?.trim() || '';
   const c = activeAcc.value?.city?.trim() || '';
-  if (p && c && p !== c) return `${p.replace(/[省市自治区]+$/, '')} · ${c.replace(/市$/, '')}`;
-  return (p || c || '--').replace(/[省市自治区]+$/, '');
+  if (p && c && p !== c) return `${p.replace(/[省市自治區]+$/, '')} · ${c.replace(/市$/, '')}`;
+  return (p || c || '--').replace(/[省市自治區]+$/, '');
 });
 
 const shortRegionTag = computed(() => {
   const p = activeAcc.value?.province?.trim() || '';
-  return p.replace(/[省市自治区特别行政区]+$/g, '');
+  return p.replace(/[省市自治區特別行政區]+$/g, '');
 });
 
 const musicAgeLabel = computed(() => {
@@ -166,8 +166,8 @@ const kugouListenDurationLabel = computed(() => {
   const hours = Math.floor((mins % 1440) / 60);
   const remMin = Math.floor(mins % 60);
   // Concise format (e.g. "73天12时") guarantees zero ellipsis truncation on compact mobile cards!
-  if (days > 0) return hours > 0 ? `${days}天${hours}时` : `${days}天`;
-  if (hours > 0) return remMin > 0 ? `${hours}时${remMin}分` : `${hours}小时`;
+  if (days > 0) return hours > 0 ? `${days}天${hours}時` : `${days}天`;
+  if (hours > 0) return remMin > 0 ? `${hours}時${remMin}分` : `${hours}小時`;
   return t('profile.durM', { m: remMin });
 });
 
@@ -319,8 +319,8 @@ const compactMetaLine = computed(() => {
                       <button
                         type="button"
                         class="w-8 h-8 rounded-full profile-hero-sec-btn flex items-center justify-center am-tap"
-                        aria-label="登录设备管理"
-                        title="登录设备管理"
+                        aria-label="登入裝置管理"
+                        title="登入裝置管理"
                         data-profile-devices-btn
                         @click="echoSystem.haptic('light'); devicesSheetOpen = true"
                       >

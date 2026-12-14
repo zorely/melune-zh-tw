@@ -100,7 +100,7 @@ describe('MELUNE v2.4.0 brand, hot search, comments, artist, climax & i18n check
     expect(cmt.specialId).toBe('sp_99');
 
     expect(formatCompactCount(470, 'zh-CN')).toBe('470');
-    expect(formatCompactCount(17400, 'zh-CN')).toBe('1.7万');
+    expect(formatCompactCount(17400, 'zh-CN')).toBe('1.7萬');
     expect(formatCompactCount(17400, 'zh-TW')).toBe('1.7萬');
     expect(formatCompactCount(17400, 'en')).toBe('17.4K');
 

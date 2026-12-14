@@ -38,7 +38,7 @@ import java.util.LinkedHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Native in-app WebView login bridge (`ctx.auth.openWebLogin`) for MELUNE official music-source plugins.
+ * Native in-app WebView login bridge (`ctx.auth.openWebLogin`) for MIYIN official music-source plugins.
  *
  * Security & Compliance:
  * - Strictly allows HTTPS URLs on official music-source domains ONLY (Qishui/Douyin, NetEase 163, QQ/WeChat).
@@ -101,12 +101,12 @@ class EchoWebAuthPlugin : Plugin() {
                     .put("cancelled", false)
                     .put("cookie", "")
                     .put("cookies", JSObject())
-                    .put("error", "目标登录地址不在官方音源白名单域名内，已拦截"),
+                    .put("error", "目標登入地址不在官方音源白名單域名內，已攔截"),
             )
             return
         }
 
-        val title = call.getString("title", "官方网页授权登录")?.trim().orEmpty().ifEmpty { "官方网页授权登录" }
+        val title = call.getString("title", "官方網頁授權登入")?.trim().orEmpty().ifEmpty { "官方網頁授權登入" }
         val userAgent = call.getString("userAgent", "")?.trim().orEmpty()
         val clearExisting = call.getBoolean("clearExistingCookies", true) ?: true
         val timeoutMs = (call.getInt("timeoutMs") ?: DEFAULT_TIMEOUT_MS.toInt()).toLong().coerceIn(30_000L, 600_000L)
@@ -145,7 +145,7 @@ class EchoWebAuthPlugin : Plugin() {
                     .put("cancelled", false)
                     .put("cookie", "")
                     .put("cookies", JSObject())
-                    .put("error", "未指定登录检测凭证字段"),
+                    .put("error", "未指定登入檢測憑證欄位"),
             )
             return
         }
@@ -158,7 +158,7 @@ class EchoWebAuthPlugin : Plugin() {
                     .put("cancelled", false)
                     .put("cookie", "")
                     .put("cookies", JSObject())
-                    .put("error", "当前页面不可用，无法打开登录窗口"),
+                    .put("error", "當前頁面不可用，無法開啟登入視窗"),
             )
             return
         }
@@ -246,7 +246,7 @@ class EchoWebAuthPlugin : Plugin() {
         }
 
         val closeBtn = TextView(act).apply {
-            text = "关闭"
+            text = "關閉"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(textSecondary)
             setPadding(dp(10), dp(6), dp(10), dp(6))
@@ -273,7 +273,7 @@ class EchoWebAuthPlugin : Plugin() {
             gravity = Gravity.CENTER
         }
         val hostSubView = TextView(act).apply {
-            text = "安全直连 · ${Uri.parse(targetUrl).host ?: ""}"
+            text = "安全直連 · ${Uri.parse(targetUrl).host ?: ""}"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTextColor(textSecondary)
             maxLines = 1
@@ -284,7 +284,7 @@ class EchoWebAuthPlugin : Plugin() {
         titleCol.addView(hostSubView)
 
         val checkBtn = TextView(act).apply {
-            text = "检测登录"
+            text = "檢測登入"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -416,7 +416,7 @@ class EchoWebAuthPlugin : Plugin() {
                     )
                 }
             } else if (manualTrigger) {
-                Toast.makeText(act, "暂未检测到有效登录态，请先在页面内完成登录", Toast.LENGTH_SHORT).show()
+                Toast.makeText(act, "暫未檢測到有效登入態，請先在頁面內完成登入", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -460,7 +460,7 @@ class EchoWebAuthPlugin : Plugin() {
                 if (u.startsWith("https://", ignoreCase = true) || u.startsWith("http://", ignoreCase = true)) {
                     val host = request?.url?.host.orEmpty()
                     if (host.isNotEmpty()) {
-                        hostSubView.text = "安全直连 · $host"
+                        hostSubView.text = "安全直連 · $host"
                     }
                     return false
                 }
@@ -476,7 +476,7 @@ class EchoWebAuthPlugin : Plugin() {
                     ""
                 }
                 if (host.isNotEmpty()) {
-                    hostSubView.text = "安全直连 · $host"
+                    hostSubView.text = "安全直連 · $host"
                 }
                 checkCookiesAndMaybeFinish(manualTrigger = false)
             }
@@ -557,7 +557,7 @@ class EchoWebAuthPlugin : Plugin() {
                         .put("cancelled", false)
                         .put("cookie", "")
                         .put("cookies", JSObject())
-                        .put("error", "网页授权登录超时，请重新打开尝试"),
+                        .put("error", "網頁授權登入超時，請重新開啟嘗試"),
                 )
             }
         }

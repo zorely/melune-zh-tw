@@ -118,7 +118,7 @@ async function copyDiagnostics() {
                     {{ t('about.miChar') }}
                   </span>
                   <span class="text-[12.5px] font-bold text-[var(--text-primary)]">
-                    {{ t('about.miChar') }} · 弥散余韵
+                    {{ t('about.miChar') }} · 彌散餘韻
                   </span>
                 </div>
                 <p class="m-0 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
@@ -132,7 +132,7 @@ async function copyDiagnostics() {
                     {{ t('about.yinChar') }}
                   </span>
                   <span class="text-[12.5px] font-bold text-[var(--text-primary)]">
-                    {{ t('about.yinChar') }} · 纯粹本音
+                    {{ t('about.yinChar') }} · 純粹本音
                   </span>
                 </div>
                 <p class="m-0 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
@@ -261,12 +261,12 @@ async function copyDiagnostics() {
             <span class="text-[14px] leading-none">★</span>
           </span>
           <div>
-            <div class="text-[13.5px] font-semibold text-[var(--text-primary)]">喜欢迷音？去 GitHub 点颗 Star 支持开源</div>
-            <div class="text-[11.5px] text-[var(--text-secondary)]">完全免费无广告 · HaydenXue/puretone</div>
+            <div class="text-[13.5px] font-semibold text-[var(--text-primary)]">喜歡迷音？去 GitHub 點顆 Star 支援開源</div>
+            <div class="text-[11.5px] text-[var(--text-secondary)]">完全免費無廣告 · HaydenXue/puretone</div>
           </div>
         </div>
         <span class="px-3 h-7 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] text-[11.5px] font-semibold inline-flex items-center gap-1 shrink-0">
-          <span>点亮 Star</span>
+          <span>點亮 Star</span>
           <Icon :icon="iconExternalLink" class="w-3 h-3" />
         </span>
       </button>

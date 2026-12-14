@@ -55,7 +55,7 @@ async function pushSongNextToRemote() {
   echoSystem.haptic('medium');
   close();
   const ok = await connect.pushSongNextToRemoteHost(s);
-  ui.showToast(ok ? `已推送《${s.title}》到「${targetName}」下一首播放` : connect.lastActionError || '推送失败');
+  ui.showToast(ok ? `已推送《${s.title}》到「${targetName}」下一首播放` : connect.lastActionError || '推送失敗');
 }
 
 const song = computed(() => ui.actionSheetSong);
@@ -80,7 +80,7 @@ const lyricOffsetBadge = computed(() => {
   const ms = currentLyricOffsetMs.value;
   if (ms === 0) return '0.0s';
   const sec = (ms / 1000).toFixed(1);
-  return ms > 0 ? `提前 +${sec}s` : `延后 ${sec}s`;
+  return ms > 0 ? `提前 +${sec}s` : `延後 ${sec}s`;
 });
 
 function nudgeLyricOffset(deltaMs: number) {
@@ -567,7 +567,7 @@ async function copyTitle() {
                   "
                   @click="resetLyricOffset"
                 >
-                  归零
+                  歸零
                 </button>
                 <button
                   type="button"

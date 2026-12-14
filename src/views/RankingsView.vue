@@ -22,7 +22,7 @@ const loading = ref(true);
 const loadError = ref(false);
 const activeZone = ref('全部');
 
-const ZONE_ORDER = ['热门榜', '地区榜', '特色榜', '全球榜', '曲风榜', '其他'];
+const ZONE_ORDER = ['熱門榜', '地區榜', '特色榜', '全球榜', '曲風榜', '其他'];
 
 const zones = computed(() => {
   const present = new Set<string>();
@@ -106,7 +106,7 @@ watch(
           class="text-[16px] font-semibold truncate flex-1 text-center text-[var(--text-primary)] pointer-events-none"
           :style="{ opacity: compactTitleOpacity }"
         >
-          音乐排行榜
+          音樂排行榜
         </span>
         <span class="w-12 shrink-0" />
       </div>
@@ -116,10 +116,10 @@ watch(
       <div class="px-5 pt-[calc(var(--safe-top)+48px)] pb-3" :style="{ opacity: largeTitleOpacity }">
         <div class="text-[11px] font-bold uppercase tracking-[0.14em] am-accent-text mb-1">CHARTS</div>
         <h1 class="text-[31px] font-extrabold tracking-tight text-[var(--text-primary)] m-0 leading-none">
-          音乐排行榜
+          音樂排行榜
         </h1>
         <p class="text-[13px] text-[var(--text-secondary)] mt-1.5 m-0">
-          精选 {{ charts.length || 55 }} 个官方实时音乐榜单
+          精選 {{ charts.length || 55 }} 個官方即時音樂榜單
         </p>
       </div>
 
@@ -149,14 +149,14 @@ watch(
       </div>
 
       <div v-else-if="!visibleCharts.length" class="px-5 py-16 text-center space-y-3">
-        <p class="text-[14px] text-[var(--text-secondary)] m-0">暂无榜单数据，请检查网络后重试</p>
+        <p class="text-[14px] text-[var(--text-secondary)] m-0">暫無榜單資料，請檢查網路後重試</p>
         <button
           type="button"
           class="px-4 h-9 rounded-full am-accent-bg text-[var(--accent-fg)] text-[13px] font-semibold border-0 inline-flex items-center gap-1.5 am-tap"
           @click="loadRankings"
         >
           <Icon :icon="iconRefresh" class="w-4 h-4" />
-          <span>重新加载</span>
+          <span>重新載入</span>
         </button>
       </div>
 
@@ -164,8 +164,8 @@ watch(
         <!-- Apple Music 2-Column Editorial Featured Chart Posters -->
         <section v-if="featuredCharts.length" class="space-y-2.5" data-rankings-featured>
           <div class="flex items-center justify-between">
-            <h2 class="text-[17px] font-bold tracking-tight text-[var(--text-primary)] m-0">官方精选榜</h2>
-            <span class="text-[11.5px] font-semibold text-[var(--text-tertiary)]">实时热度</span>
+            <h2 class="text-[17px] font-bold tracking-tight text-[var(--text-primary)] m-0">官方精選榜</h2>
+            <span class="text-[11.5px] font-semibold text-[var(--text-tertiary)]">即時熱度</span>
           </div>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
             <button
@@ -211,9 +211,9 @@ watch(
         <!-- Categorized Full Chart Cards -->
         <section v-if="listCharts.length" class="space-y-2.5">
           <div v-if="featuredCharts.length" class="flex items-center justify-between">
-            <h2 class="text-[17px] font-bold tracking-tight text-[var(--text-primary)] m-0">更多榜单</h2>
+            <h2 class="text-[17px] font-bold tracking-tight text-[var(--text-primary)] m-0">更多榜單</h2>
             <span class="text-[11.5px] font-semibold text-[var(--text-tertiary)] tabular-nums">
-              {{ listCharts.length }} 个榜单
+              {{ listCharts.length }} 個榜單
             </span>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 md:gap-3">

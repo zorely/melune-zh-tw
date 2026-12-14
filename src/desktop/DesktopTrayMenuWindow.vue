@@ -210,7 +210,7 @@ onUnmounted(() => {
               {{ state.title || '迷音 · MIYIN' }}
             </div>
             <div class="tray-song-artist">
-              {{ state.artist || '准备好沉浸于纯净无损之声' }}
+              {{ state.artist || '準備好沉浸於純淨無損之聲' }}
             </div>
           </div>
 
@@ -219,7 +219,7 @@ onUnmounted(() => {
             type="button"
             class="tray-heart-btn"
             :class="{ 'is-fav': state.isFavorite }"
-            title="喜欢 / 取消喜欢"
+            title="喜歡 / 取消喜歡"
             @click="sendAction('toggle_favorite')"
           >
             <Icon :icon="state.isFavorite ? iconHeartFilled : iconHeart" class="w-4 h-4" />
@@ -247,7 +247,7 @@ onUnmounted(() => {
           <button
             type="button"
             class="tray-play-btn"
-            :title="state.isPlaying ? '暂停' : '播放'"
+            :title="state.isPlaying ? '暫停' : '播放'"
             @click="sendAction('toggle_play')"
           >
             <Icon
@@ -272,7 +272,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="tray-vol-mute"
-          :title="state.muted ? '取消静音' : '静音'"
+          :title="state.muted ? '取消靜音' : '靜音'"
           @click="sendAction('toggle_mute')"
         >
           <Icon :icon="volumeIcon" class="w-4 h-4" />
@@ -308,15 +308,15 @@ onUnmounted(() => {
           <span class="tray-row-icon">
             <Icon :icon="iconAppWindow" class="w-4 h-4" />
           </span>
-          <span class="tray-row-label">显示迷音主窗口</span>
+          <span class="tray-row-label">顯示迷音主視窗</span>
         </button>
 
         <button type="button" class="tray-menu-row" @click="sendAction('toggle_mini')">
           <span class="tray-row-icon">
             <Icon :icon="iconPictureInPicture" class="w-4 h-4" />
           </span>
-          <span class="tray-row-label">切换迷你悬浮小窗</span>
-          <span v-if="state.miniMode" class="tray-status-pill is-on">已开启</span>
+          <span class="tray-row-label">切換迷你懸浮小窗</span>
+          <span v-if="state.miniMode" class="tray-status-pill is-on">已開啟</span>
         </button>
       </div>
 
@@ -327,9 +327,9 @@ onUnmounted(() => {
           <span class="tray-row-icon">
             <Icon :icon="iconBadgeCc" class="w-4 h-4" />
           </span>
-          <span class="tray-row-label">桌面悬浮歌词</span>
+          <span class="tray-row-label">桌面懸浮歌詞</span>
           <span class="tray-status-pill" :class="{ 'is-on': state.lyricsVisible }">
-            {{ state.lyricsVisible ? '已显示' : '已隐藏' }}
+            {{ state.lyricsVisible ? '已顯示' : '已隱藏' }}
           </span>
         </button>
 
@@ -338,7 +338,7 @@ onUnmounted(() => {
             <Icon :icon="state.lyricsLocked ? iconLockOpen : iconLock" class="w-4 h-4" />
           </span>
           <span class="tray-row-label">
-            {{ state.lyricsLocked ? '解锁桌面歌词（可拖动）' : '锁定桌面歌词（防误触）' }}
+            {{ state.lyricsLocked ? '解鎖桌面歌詞（可拖動）' : '鎖定桌面歌詞（防誤觸）' }}
           </span>
         </button>
 
@@ -346,7 +346,7 @@ onUnmounted(() => {
           <span class="tray-row-icon">
             <Icon :icon="iconSettings" class="w-4 h-4" />
           </span>
-          <span class="tray-row-label">偏好设置</span>
+          <span class="tray-row-label">偏好設定</span>
         </button>
       </div>
 

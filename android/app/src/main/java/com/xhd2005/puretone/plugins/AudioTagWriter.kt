@@ -222,7 +222,7 @@ object AudioTagWriter {
     }
 
     private fun buildFlacVorbisCommentBody(meta: AudioTagMetadata): ByteArray {
-        val vendorBytes = "MELUNE Song Download v1.0".toByteArray(StandardCharsets.UTF_8)
+        val vendorBytes = "MIYIN Song Download v1.0".toByteArray(StandardCharsets.UTF_8)
         val comments = mutableListOf<ByteArray>()
         fun pushComment(key: String, value: String) {
             val clean = value.trim()

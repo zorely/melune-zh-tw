@@ -12,7 +12,7 @@ const ui = useUiStore();
   <button
     type="button"
     class="avatar-btn am-tap"
-    aria-label="个人中心与扩展"
+    aria-label="個人中心與擴充套件"
     @click="ui.openAccountSheet('profile')"
   >
     <img

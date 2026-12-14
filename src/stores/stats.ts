@@ -90,7 +90,7 @@ export interface Today24HourSeries {
 }
 
 const WEEKDAY_LABELS: Record<'zh-CN' | 'zh-TW' | 'en', string[]> = {
-  'zh-CN': ['周日', '周一', '周二', '周三', '周四', '周五', '周六'],
+  'zh-CN': ['週日', '週一', '週二', '週三', '週四', '週五', '週六'],
   'zh-TW': ['週日', '週一', '週二', '週三', '週四', '週五', '週六'],
   en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
 };
@@ -567,13 +567,13 @@ export const useStatsStore = defineStore('stats', () => {
 
   const totalDurationLabel = computed(() => {
     const mins = Math.floor(totalSeconds.value / 60);
-    if (mins < 60) return `${mins} 分钟`;
+    if (mins < 60) return `${mins} 分鐘`;
     const hours = Math.floor(mins / 60);
     const remMin = mins % 60;
-    if (hours < 24) return remMin > 0 ? `${hours} 小时 ${remMin} 分` : `${hours} 小时`;
+    if (hours < 24) return remMin > 0 ? `${hours} 小時 ${remMin} 分` : `${hours} 小時`;
     const days = Math.floor(hours / 24);
     const remHr = hours % 24;
-    return `${days} 天 ${remHr} 小时`;
+    return `${days} 天 ${remHr} 小時`;
   });
 
   const topSongs = computed<SongPlayStat[]>(() =>

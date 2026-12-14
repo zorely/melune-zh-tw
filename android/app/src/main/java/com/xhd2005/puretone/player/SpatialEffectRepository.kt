@@ -77,16 +77,16 @@ internal class SpatialEffectRepository(context: Context) {
             try {
                 val req = Request.Builder().url(cleanUrl).build()
                 val rawBytes = httpClient.newCall(req).execute().use { res ->
-                    if (!res.isSuccessful) throw IllegalStateException("HTTP ${res.code} 下载音效失败")
-                    val body = res.body ?: throw IllegalStateException("音效文件响应为空")
+                    if (!res.isSuccessful) throw IllegalStateException("HTTP ${res.code} 下載音效失敗")
+                    val body = res.body ?: throw IllegalStateException("音效檔案響應為空")
                     val bytes = body.bytes()
                     if (bytes.size > MAX_EFFECT_BYTES) {
-                        throw IllegalStateException("音效文件超过 8 MB 限制")
+                        throw IllegalStateException("音效檔案超過 8 MB 限制")
                     }
                     bytes
                 }
                 if (ConvolverDsp.parseWavImpulse(rawBytes) == null) {
-                    throw IllegalStateException("无效的 .irs / .wav 脉冲音效格式")
+                    throw IllegalStateException("無效的 .irs / .wav 脈衝音效格式")
                 }
                 saveValidatedEffect(id = id, name = name, source = source, bytes = rawBytes)
                 return rawBytes
@@ -102,20 +102,20 @@ internal class SpatialEffectRepository(context: Context) {
         val rawBytes = resolver.openInputStream(uri)?.use { input ->
             val buf = input.readBytes()
             if (buf.size > MAX_EFFECT_BYTES) {
-                throw IllegalStateException("本地音效文件不能超过 8 MB")
+                throw IllegalStateException("本地音效檔案不能超過 8 MB")
             }
             buf
-        } ?: throw IllegalStateException("无法读取所选文件")
+        } ?: throw IllegalStateException("無法讀取所選檔案")
 
         if (ConvolverDsp.parseWavImpulse(rawBytes) == null) {
-            throw IllegalStateException("仅支持标准 RIFF WAVE 格式的 .irs 或 .wav 音效文件")
+            throw IllegalStateException("僅支援標準 RIFF WAVE 格式的 .irs 或 .wav 音效檔案")
         }
 
-        val cleanName = (displayName ?: uri.lastPathSegment ?: "自定义音效")
+        val cleanName = (displayName ?: uri.lastPathSegment ?: "自定義音效")
             .substringAfterLast('/')
             .replace(Regex("\\.(irs|wav)$", RegexOption.IGNORE_CASE), "")
             .trim()
-            .ifEmpty { "自定义音效" }
+            .ifEmpty { "自定義音效" }
         val id = "local_${System.currentTimeMillis()}"
         return saveValidatedEffect(id = id, name = cleanName, source = "local", bytes = rawBytes)
     }

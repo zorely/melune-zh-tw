@@ -68,7 +68,7 @@ describe('v2.7.2-beta.1 Cloud Magic Track Fix, Footer Plugin Actions, 10-Band EQ
     const voc = await kugouApi.resolveSongEffectUrl({ hash: 'ABCDEF1234567890ABCDEF1234567890' }, 'vocal');
     expect(voc?.kind).toBe('magic_mkv');
     expect(voc?.audioTrackIndex).toBe(1);
-    expect(voc?.label).toBe('人声');
+    expect(voc?.label).toBe('人聲');
 
     expect(typeof callKugouRoute).toBe('function');
     privSpy.mockRestore();
@@ -224,13 +224,13 @@ describe('v2.7.2-beta.1 Cloud Magic Track Fix, Footer Plugin Actions, 10-Band EQ
     if (firstBlock?.type === 'tile-grid') {
       expect(firstBlock.columns).toBe(3);
       expect(firstBlock.items.map((i) => i.label)).toEqual([
-        '原声',
-        '钢琴',
-        '人声',
+        '原聲',
+        '鋼琴',
+        '人聲',
         '伴奏',
         '骨笛',
-        '尤克里里',
-        '唢呐',
+        '尤克里裡',
+        '嗩吶',
         'DJ',
       ]);
     }

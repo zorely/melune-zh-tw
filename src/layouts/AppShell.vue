@@ -91,7 +91,7 @@ const tabletShortcuts = computed(() => [
   { id: 'fm', path: '/fm', label: t('home.fmTitle'), icon: iconRadio },
   { id: 'rankings', path: '/rankings', label: t('home.rankingsTitle'), icon: iconTrophy },
   { id: 'recent', path: '/recent', label: t('recent.title'), icon: iconClock },
-  { id: 'cloud', path: '/cloud', label: '音乐云盘', icon: iconCloud },
+  { id: 'cloud', path: '/cloud', label: '音樂雲端硬碟', icon: iconCloud },
 ]);
 
 const tabletSidebarPlaylists = computed(() => playlistsStore.playlists.slice(0, 8));
@@ -202,13 +202,13 @@ function openAccountSection(section: 'plugins' | 'settings') {
             @click="openTabletLocalMusic"
           >
             <Icon :icon="iconFolder" class="w-4.5 h-4.5 shrink-0" />
-            <span class="truncate">本地音乐</span>
+            <span class="truncate">本地音樂</span>
           </button>
 
           <!-- Tablet iPadOS Direct Playlists Rail -->
           <template v-if="accounts.isLoggedIn && tabletSidebarPlaylists.length">
             <div class="pt-4 pb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
-              我的歌单
+              我的播放清單
             </div>
             <button
               v-for="pl in tabletSidebarPlaylists"

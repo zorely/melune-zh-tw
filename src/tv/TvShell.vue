@@ -69,19 +69,19 @@ function setTvScreensaverMins(mins: number) {
   } catch {
     // ignore storage errors
   }
-  ui.showToast(mins > 0 ? `画报屏保已设为空闲 ${mins} 分钟自动进入` : '已关闭自动画报屏保');
+  ui.showToast(mins > 0 ? `畫報屏保已設為空閒 ${mins} 分鐘自動進入` : '已關閉自動畫報屏保');
 }
 
 const tvScreensaverChoices = [
-  { id: 0, label: '手动开启' },
-  { id: 1, label: '空闲 1 分钟' },
-  { id: 3, label: '空闲 3 分钟' },
+  { id: 0, label: '手動開啟' },
+  { id: 1, label: '空閒 1 分鐘' },
+  { id: 3, label: '空閒 3 分鐘' },
 ];
 
 const tvSearchSourceId = ref('kugou');
 const tvSearching = ref(false);
 const tvSearchSources = computed(() => [
-  { id: 'kugou', label: '酷狗曲库' },
+  { id: 'kugou', label: '酷狗曲庫' },
   ...plugins.searchProviders.map((sp) => ({
     id: sp.id,
     label: sp.label,
@@ -117,7 +117,7 @@ const cloudTotal = ref(0);
 const cloudLoadedCount = ref(0);
 const cloudLoading = ref(false);
 const cloudSyncing = ref(false);
-const hotKeywords = ref<string[]>(['周杰伦', '王菲', '陈奕迅', '林俊杰', '邓紫棋', '粤语经典', '流行热歌', '纯音乐']);
+const hotKeywords = ref<string[]>(['周杰倫', '王菲', '陳奕迅', '林俊傑', '鄧紫棋', '粵語經典', '流行熱歌', '純音樂']);
 
 let chartAbortSignal = { aborted: false };
 let playlistAbortSignal = { aborted: false };
@@ -156,13 +156,13 @@ const activePlaylistStatusText = computed(() => {
     activePlaylist.value?.trackCount || 0,
   );
   if (activePlaylistLoading.value && !activePlaylistSongs.value.length) {
-    return '正在全量同步歌单曲目…';
+    return '正在全量同步播放清單曲目…';
   }
   if (activePlaylistSyncing.value && total > 0) {
     const loaded = Math.min(activePlaylistLoadedCount.value || activePlaylistSongs.value.length, total);
-    return `后台全量同步中 ${loaded} / ${total} 首 · 点播放全部即刻收听`;
+    return `後臺全量同步中 ${loaded} / ${total} 首 · 點播放全部即刻收聽`;
   }
-  return `共 ${total} 首歌曲 · 方向键自由挑选`;
+  return `共 ${total} 首歌曲 · 方向鍵自由挑選`;
 });
 
 const cloudStatusText = computed(() => {
@@ -196,78 +196,78 @@ let dockTickTimer: ReturnType<typeof setInterval> | null = null;
 
 // QR Login modal state
 const loginQrDataUrl = ref('');
-const loginQrStatus = ref('打开酷狗音乐 App 扫一扫，3 秒同步歌单与云盘');
+const loginQrStatus = ref('開啟酷狗音樂 App 掃一掃，3 秒同步播放清單與雲端硬碟');
 let loginQrKey = '';
 let loginPollTimer: ReturnType<typeof setInterval> | null = null;
 
-// Built-in Phone-to-TV MELUNE Connect Remote modal state
+// Built-in Phone-to-TV MIYIN Connect Remote modal state
 const remoteQrDataUrl = ref('');
 const remoteHostUrl = ref('');
 const remotePin = ref('');
 
 const topNavTabs: Array<{ id: TvSectionId; label: string }> = [
-  { id: 'home', label: '发现' },
+  { id: 'home', label: '發現' },
   { id: 'fm', label: '私人 FM' },
-  { id: 'library', label: '资料库' },
-  { id: 'cloud', label: '音乐云盘' },
-  { id: 'search', label: '搜索' },
+  { id: 'library', label: '資料庫' },
+  { id: 'cloud', label: '音樂雲端硬碟' },
+  { id: 'search', label: '搜尋' },
 ];
 
 const fmModes: Array<{ id: PersonalFmMode; label: string; sub: string }> = [
-  { id: 'normal', label: '客厅漫游 FM', sub: '根据你的听歌习惯智能连播' },
-  { id: 'small', label: '小众发现 FM', sub: '避开大众榜单，邂逅宝藏好歌' },
-  { id: 'peak', label: '高燃派对 FM', sub: '客厅聚会与动感节奏精选' },
-  { id: 'radio', label: '轻缓氛围 FM', sub: '下午茶与夜晚放松轻音乐' },
+  { id: 'normal', label: '客廳漫遊 FM', sub: '根據你的聽歌習慣智慧連播' },
+  { id: 'small', label: '小眾發現 FM', sub: '避開大眾榜單，邂逅寶藏好歌' },
+  { id: 'peak', label: '高燃派對 FM', sub: '客廳聚會與動感節奏精選' },
+  { id: 'radio', label: '輕緩氛圍 FM', sub: '下午茶與夜晚放鬆輕音樂' },
 ];
 
 const formFactorChoices: Array<{ id: UiFormFactorOverride; label: string }> = [
-  { id: 'auto', label: '自动识别' },
-  { id: 'tv', label: '电视大屏' },
-  { id: 'car', label: '车机驾驶舱' },
-  { id: 'mobile', label: '手机平板' },
+  { id: 'auto', label: '自動識別' },
+  { id: 'tv', label: '電視大屏' },
+  { id: 'car', label: '車機駕駛艙' },
+  { id: 'mobile', label: '手機平板' },
 ];
 
 const tvEqChoices: Array<{ id: Exclude<EqPresetId, 'custom'>; label: string }> = [
-  { id: 'flat', label: '原声直出' },
-  { id: 'live', label: '客厅影院环绕' },
-  { id: 'bass', label: '重低音增强' },
-  { id: 'vocal', label: '清晰人声' },
-  { id: 'night', label: '深夜轻柔' },
+  { id: 'flat', label: '原聲直出' },
+  { id: 'live', label: '客廳影院環繞' },
+  { id: 'bass', label: '重低音增強' },
+  { id: 'vocal', label: '清晰人聲' },
+  { id: 'night', label: '深夜輕柔' },
 ];
 
 const tvSettingsTabs: Array<{ id: TvSettingsTabId; label: string }> = [
-  { id: 'audio', label: '音频与音效' },
-  { id: 'lyrics', label: '歌词与大屏' },
-  { id: 'timer', label: '睡眠与形态' },
-  { id: 'about', label: '更新与关于' },
+  { id: 'audio', label: '音訊與音效' },
+  { id: 'lyrics', label: '歌詞與大屏' },
+  { id: 'timer', label: '睡眠與形態' },
+  { id: 'about', label: '更新與關於' },
 ];
 
 const tvTransitionChoices: Array<{ id: TransitionModeId; label: string }> = [
-  { id: 'gapless', label: '无缝衔接' },
+  { id: 'gapless', label: '無縫銜接' },
   { id: 'fade', label: '柔和淡入淡出' },
-  { id: 'rhythm', label: '智能节奏衔接' },
-  { id: 'off', label: '关闭过渡' },
+  { id: 'rhythm', label: '智慧節奏銜接' },
+  { id: 'off', label: '關閉過渡' },
 ];
 
 const tvLyricSizeChoices: Array<{ id: LyricFontSize; label: string }> = [
-  { id: 'standard', label: '标准字号' },
-  { id: 'large', label: '客厅大字' },
+  { id: 'standard', label: '標準字號' },
+  { id: 'large', label: '客廳大字' },
   { id: 'xlarge', label: '超大 KTV' },
 ];
 
 const tvSleepChoices: Array<{ id: SleepTimerMode; label: string }> = [
-  { id: 'off', label: '关闭定时' },
+  { id: 'off', label: '關閉定時' },
   { id: 'track', label: '播完本曲停止' },
-  { id: '15', label: '15 分钟' },
-  { id: '30', label: '30 分钟' },
-  { id: '60', label: '60 分钟' },
+  { id: '15', label: '15 分鐘' },
+  { id: '30', label: '30 分鐘' },
+  { id: '60', label: '60 分鐘' },
 ];
 
 function selectTvFormFactor(mode: UiFormFactorOverride) {
   ui.clearFormFactorRevertTimer();
   settings.uiFormFactorMode = mode;
   if (mode === 'mobile' || mode === 'auto') {
-    ui.showToast('已切换界面形态');
+    ui.showToast('已切換介面形態');
   }
 }
 
@@ -280,10 +280,10 @@ const featuredHeroCover = computed(
 );
 
 const featuredHeroTitle = computed(() => {
-  if (dailySongs.value.length > 0) return '今日每日精选';
+  if (dailySongs.value.length > 0) return '今日每日精選';
   if (player.currentSong) return player.currentSong.title;
   if (rankCharts.value[0]) return rankCharts.value[0].name;
-  return '客厅 Hi-Res 沉浸音乐';
+  return '客廳 Hi-Res 沉浸音樂';
 });
 
 const featuredHeroSubtitle = computed(() => {
@@ -292,10 +292,10 @@ const featuredHeroSubtitle = computed(() => {
       .slice(0, 3)
       .map((s) => `${s.title} - ${s.artist}`)
       .join(' · ');
-    return `${dailySongs.value.length} 首专属推荐 · ${names}`;
+    return `${dailySongs.value.length} 首專屬推薦 · ${names}`;
   }
   if (player.currentSong) {
-    return `${player.currentSong.artist} · 按确定键进入 3 米全景逐字 KTV 歌词大屏`;
+    return `${player.currentSong.artist} · 按確定鍵進入 3 米全景逐字 KTV 歌詞大屏`;
   }
   const topPreview = rankCharts.value[0]?.previewSongs || [];
   if (topPreview.length > 0) {
@@ -303,9 +303,9 @@ const featuredHeroSubtitle = computed(() => {
       .slice(0, 3)
       .map((s) => (s.artist ? `${s.title} (${s.artist})` : s.title))
       .join(' · ');
-    return `实时热播：${names}`;
+    return `即時熱播：${names}`;
   }
-  return '方向键随心挑选热榜与歌单 · 支持手机扫码无线点歌';
+  return '方向鍵隨心挑選熱榜與播放清單 · 支援手機掃碼無線點歌';
 });
 
 const dockDurationMs = computed(() => Math.max(1, player.durationMs || (player.currentSong?.duration || 0) * 1000));
@@ -327,8 +327,8 @@ const currentLyricSnippet = computed(() => {
   const lines = player.lyrics.lines;
   if (!lines.length) {
     return player.currentSong
-      ? `${player.currentSong.artist} · ${player.sourceTag || 'FLAC 无损'}`
-      : '方向键自由选歌 · 手机扫码远程点歌';
+      ? `${player.currentSong.artist} · ${player.sourceTag || 'FLAC 無損'}`
+      : '方向鍵自由選歌 · 手機掃碼遠端點歌';
   }
   const pos = player.getInterpolatedTimeMs();
   let ans = lines[0];
@@ -389,12 +389,12 @@ async function openLoginModal() {
 
 async function generateTvLoginQr() {
   stopLoginPoll();
-  loginQrStatus.value = '正在生成电视专属扫码登录凭证…';
+  loginQrStatus.value = '正在生成電視專屬掃碼登入憑證…';
   try {
     const res = await kugouApi.createLoginQr();
     loginQrKey = res.key;
     loginQrDataUrl.value = res.qrImg || (await QRCode.toDataURL(res.url, { width: 220, margin: 1 }));
-    loginQrStatus.value = '打开酷狗音乐 App 扫一扫，3 秒同步歌单与私人云盘';
+    loginQrStatus.value = '開啟酷狗音樂 App 掃一掃，3 秒同步播放清單與私人云盤';
     loginPollTimer = setInterval(async () => {
       if (!loginQrKey || accounts.isLoggedIn || activeModal.value !== 'login') {
         stopLoginPoll();
@@ -405,22 +405,22 @@ async function generateTvLoginQr() {
         const d = chk?.body?.data || {};
         const st = Number(d.status ?? -1);
         if (st === 2) {
-          loginQrStatus.value = '已扫描，请在手机上点击确认登录…';
+          loginQrStatus.value = '已掃描，請在手機上點擊確認登入…';
         } else if (st === 4 && d.token && d.userid) {
           stopLoginPoll();
           await accounts.addOrUpdateAccount({
             userid: String(d.userid),
             token: String(d.token),
-            nickname: String(d.nickname || '酷狗音乐人'),
+            nickname: String(d.nickname || '酷狗音樂人'),
             avatar: String(d.pic || ''),
             addedAt: Date.now(),
             lastUsedAt: Date.now(),
           });
           activeModal.value = '';
-          ui.showToast('电视端扫码登录成功');
+          ui.showToast('電視端掃碼登入成功');
           void loadHomeData();
         } else if (st === 0) {
-          loginQrStatus.value = '二维码已过期，按确定刷新重新获取';
+          loginQrStatus.value = '二維碼已過期，按確定重新整理重新獲取';
           stopLoginPoll();
         }
       } catch {
@@ -428,7 +428,7 @@ async function generateTvLoginQr() {
       }
     }, 2500);
   } catch {
-    loginQrStatus.value = '二维码暂不可用，请检查网络连接后重试';
+    loginQrStatus.value = '二維碼暫不可用，請檢查網路連線後重試';
   }
 }
 
@@ -436,7 +436,7 @@ async function openRemoteModal() {
   activeModal.value = 'remote';
   void nextTick(() => focusFirstInScope('[data-tv-modal-close]'));
   try {
-    await echoSystem.setLanHostDeviceName('MELUNE 客厅电视');
+    await echoSystem.setLanHostDeviceName('MIYIN 客廳電視');
     const info = await echoSystem.startLanHost();
     const hostIp = String(info?.hostIp || connect.hostInfo?.hostIp || '192.168.1.100');
     const port = Number(info?.port || connect.hostInfo?.port || 28640);
@@ -446,8 +446,8 @@ async function openRemoteModal() {
     remotePin.value = pin;
     remoteQrDataUrl.value = await QRCode.toDataURL(pairingUrl, { width: 220, margin: 1 });
   } catch {
-    remoteHostUrl.value = '请确保手机与电视连接同一 Wi-Fi';
-    remotePin.value = '局域网自动发现';
+    remoteHostUrl.value = '請確保手機與電視連線同一 Wi-Fi';
+    remotePin.value = '區域網自動發現';
     remoteQrDataUrl.value = await QRCode.toDataURL('melune://connect/tv-remote', { width: 220, margin: 1 }).catch(() => '');
   }
 }
@@ -701,7 +701,7 @@ function switchSection(id: TvSectionId) {
 
 function startFm(mode: PersonalFmMode) {
   void player.playPersonalFm({ mode });
-  ui.showToast('已开启客厅私人漫游 FM');
+  ui.showToast('已開啟客廳私人漫遊 FM');
 }
 
 function openKtvStage() {
@@ -758,11 +758,11 @@ onUnmounted(() => {
         <PureToneMark :size="32" class="tv-brand-logo shrink-0" />
         <div class="flex flex-col leading-none">
           <span class="tv-brand-name">迷音</span>
-          <span class="tv-brand-en">MELUNE TV</span>
+          <span class="tv-brand-en">MIYIN TV</span>
         </div>
       </div>
 
-      <nav class="tv-pill-nav" aria-label="电视顶栏导航">
+      <nav class="tv-pill-nav" aria-label="電視頂欄導航">
         <button
           v-for="tab in topNavTabs"
           :key="tab.id"
@@ -789,7 +789,7 @@ onUnmounted(() => {
         >
           <span v-if="tvRemoteConnected" class="tv-connected-dot" aria-hidden="true" />
           <Icon :icon="iconDevices" class="w-4 h-4 shrink-0" />
-          <span>{{ tvRemoteConnected ? '已连手机' : '手机点歌' }}</span>
+          <span>{{ tvRemoteConnected ? '已連手機' : '手機點歌' }}</span>
         </button>
 
         <button
@@ -800,14 +800,14 @@ onUnmounted(() => {
           @click="accounts.isLoggedIn ? switchSection('library') : openLoginModal()"
         >
           <Icon :icon="iconUser" class="w-4 h-4 shrink-0" />
-          <span>{{ accounts.isLoggedIn ? accounts.activeAccount?.nickname : '扫码登录' }}</span>
+          <span>{{ accounts.isLoggedIn ? accounts.activeAccount?.nickname : '掃碼登入' }}</span>
         </button>
 
         <button
           type="button"
           class="tv-util-pill tv-focusable !px-2.5"
           :class="{ '!bg-white/22': activeSection === 'settings' }"
-          aria-label="设置"
+          aria-label="設定"
           data-tv-focusable
           data-tv-settings-btn
           @click="switchSection('settings')"
@@ -832,13 +832,13 @@ onUnmounted(() => {
                 class="tv-chart-drill-cover"
               />
               <div class="min-w-0">
-                <div class="tv-hero-eyebrow">{{ activeChart.zone || '实时音乐榜单' }} · {{ activeChart.updateFrequency || '实时更新' }}</div>
+                <div class="tv-hero-eyebrow">{{ activeChart.zone || '即時音樂榜單' }} · {{ activeChart.updateFrequency || '即時更新' }}</div>
                 <h1 class="text-[30px] font-extrabold text-white m-0 truncate">{{ activeChart.name }}</h1>
                 <p class="text-[14px] text-white/68 mt-1 mb-0 truncate">
                   {{
                     activeChartLoading && !activeChartSongs.length
-                      ? '正在加载榜单曲目…'
-                      : `共 ${Math.max(activeChartTotal, activeChartSongs.length)} 首热门曲目 · 方向键自由挑选`
+                      ? '正在載入榜單曲目…'
+                      : `共 ${Math.max(activeChartTotal, activeChartSongs.length)} 首熱門曲目 · 方向鍵自由挑選`
                   }}
                 </p>
               </div>
@@ -863,7 +863,7 @@ onUnmounted(() => {
                 @click="shufflePlayTvTracks(activeChartSongs)"
               >
                 <Icon :icon="iconArrowsShuffle" class="w-4.5 h-4.5" />
-                <span>随机播放</span>
+                <span>隨機播放</span>
               </button>
               <button
                 type="button"
@@ -872,7 +872,7 @@ onUnmounted(() => {
                 @click="closeChartDrill"
               >
                 <Icon :icon="iconArrowLeft" class="w-4.5 h-4.5" />
-                <span>返回榜单</span>
+                <span>返回榜單</span>
               </button>
             </div>
           </div>
@@ -881,7 +881,7 @@ onUnmounted(() => {
             正在拉取「{{ activeChart.name }}」曲目列表…
           </div>
           <div v-else-if="!activeChartSongs.length" class="py-12 text-center text-[17px] text-white/60">
-            暂无可展示榜单歌曲，请稍后重试
+            暫無可展示榜單歌曲，請稍後重試
           </div>
           <template v-else>
             <div class="tv-track-grid" data-tv-chart-tracks>
@@ -914,7 +914,7 @@ onUnmounted(() => {
                 data-tv-load-more
                 @click="chartSlice.expandMore()"
               >
-                展开更多（已显示 {{ chartSlice.visibleCount.value }} / {{ activeChartSongs.length }} 首）
+                展開更多（已顯示 {{ chartSlice.visibleCount.value }} / {{ activeChartSongs.length }} 首）
               </button>
             </div>
           </template>
@@ -931,7 +931,7 @@ onUnmounted(() => {
 
             <div class="tv-hero-content">
               <div class="tv-hero-copy">
-                <div class="tv-hero-eyebrow">MELUNE TV · FEATURED FOR LIVING ROOM</div>
+                <div class="tv-hero-eyebrow">MIYIN TV · FEATURED FOR LIVING ROOM</div>
                 <h1 class="tv-hero-headline">{{ featuredHeroTitle }}</h1>
                 <p class="tv-hero-sub">{{ featuredHeroSubtitle }}</p>
 
@@ -956,7 +956,7 @@ onUnmounted(() => {
                     @click="openKtvStage"
                   >
                     <Icon :icon="iconMicrophone" class="w-4.5 h-4.5" />
-                    <span>KTV 歌词大屏</span>
+                    <span>KTV 歌詞大屏</span>
                   </button>
 
                   <button
@@ -982,7 +982,7 @@ onUnmounted(() => {
 
           <!-- Borderless Apple TV Poster Shelf Row 1: Hot Charts -->
           <section v-if="rankCharts.length">
-            <h2 class="tv-shelf-header">热门音乐榜单</h2>
+            <h2 class="tv-shelf-header">熱門音樂榜單</h2>
             <div class="tv-poster-shelf">
               <button
                 v-for="chart in rankCharts.slice(0, 6)"
@@ -999,14 +999,14 @@ onUnmounted(() => {
                   </div>
                 </div>
                 <div class="tv-poster-title">{{ chart.name }}</div>
-                <div class="tv-poster-sub">{{ chart.updateFrequency || '实时更新' }}</div>
+                <div class="tv-poster-sub">{{ chart.updateFrequency || '即時更新' }}</div>
               </button>
             </div>
           </section>
 
           <!-- Borderless Apple TV Poster Shelf Row 2: Curated Genre & Region Charts -->
           <section v-if="rankCharts.length > 6">
-            <h2 class="tv-shelf-header">精选分类榜单</h2>
+            <h2 class="tv-shelf-header">精選分類榜單</h2>
             <div class="tv-poster-shelf">
               <button
                 v-for="chart in rankCharts.slice(6, 12)"
@@ -1023,14 +1023,14 @@ onUnmounted(() => {
                   </div>
                 </div>
                 <div class="tv-poster-title">{{ chart.name }}</div>
-                <div class="tv-poster-sub">{{ chart.updateFrequency || '精选更新' }}</div>
+                <div class="tv-poster-sub">{{ chart.updateFrequency || '精選更新' }}</div>
               </button>
             </div>
           </section>
 
           <!-- New Song Express Shelf (Living-Room Fresh Releases!) -->
           <section v-if="newSongs.length" data-tv-new-songs>
-            <h2 class="tv-shelf-header">新歌速递</h2>
+            <h2 class="tv-shelf-header">新歌速遞</h2>
             <div class="tv-poster-shelf">
               <button
                 v-for="(s, idx) in newSongs.slice(0, 6)"
@@ -1079,7 +1079,7 @@ onUnmounted(() => {
 
           <!-- Clean Borderless Track Picks / Active Queue -->
           <section v-if="homeTrackPreview.length">
-            <h2 class="tv-shelf-header">{{ dailySongs.length ? '为你精选' : '当前播放队列' }}</h2>
+            <h2 class="tv-shelf-header">{{ dailySongs.length ? '為你精選' : '當前播放佇列' }}</h2>
             <div class="tv-track-grid">
               <button
                 v-for="(s, idx) in homeTrackPreview"
@@ -1106,7 +1106,7 @@ onUnmounted(() => {
 
       <!-- PERSONAL FM -->
       <div v-else-if="activeSection === 'fm'" key="fm">
-        <h2 class="tv-shelf-header">客厅私人漫游电台</h2>
+        <h2 class="tv-shelf-header">客廳私人漫遊電台</h2>
         <div class="grid grid-cols-2 gap-4">
           <button
             v-for="m in fmModes"
@@ -1132,11 +1132,11 @@ onUnmounted(() => {
         :key="activePlaylist ? `pl-${activePlaylist.globalCollectionId || activePlaylist.listId || activePlaylist.id}` : 'library'"
       >
         <div v-if="!accounts.isLoggedIn" class="py-12 text-center space-y-4">
-          <h2 class="tv-shelf-header">我的资料库</h2>
-          <div class="text-[18px] text-white/75">使用酷狗音乐 App 扫码登录，即刻同步你的全部收藏与歌单</div>
+          <h2 class="tv-shelf-header">我的資料庫</h2>
+          <div class="text-[18px] text-white/75">使用酷狗音樂 App 掃碼登入，即刻同步你的全部收藏與播放清單</div>
           <button type="button" class="tv-btn-white tv-focusable" data-tv-focusable @click="openLoginModal">
             <Icon :icon="iconQrcode" class="w-5 h-5" />
-            <span>打开扫码登录</span>
+            <span>開啟掃碼登入</span>
           </button>
         </div>
 
@@ -1154,7 +1154,7 @@ onUnmounted(() => {
               </div>
               <div class="min-w-0">
                 <div class="tv-hero-eyebrow flex items-center gap-2">
-                  <span>{{ activePlaylist.isFavorite ? '我的红心收藏' : '个人歌单' }}</span>
+                  <span>{{ activePlaylist.isFavorite ? '我的收藏收藏' : '個人播放清單' }}</span>
                   <span v-if="activePlaylistSyncing" class="tv-sync-pill" data-tv-playlist-sync-badge>
                     <span class="tv-sync-dot" aria-hidden="true" />
                     <span>同步中 {{ activePlaylistLoadedCount }} / {{ Math.max(activePlaylistTotal, activePlaylistLoadedCount) }}</span>
@@ -1187,12 +1187,12 @@ onUnmounted(() => {
                 @click="shufflePlayTvTracks(activePlaylistSongs)"
               >
                 <Icon :icon="iconArrowsShuffle" class="w-4.5 h-4.5" />
-                <span>随机播放</span>
+                <span>隨機播放</span>
               </button>
               <button
                 type="button"
                 class="tv-btn-glass tv-focusable !px-3.5"
-                aria-label="刷新歌单"
+                aria-label="重新整理播放清單"
                 data-tv-focusable
                 :disabled="activePlaylistSyncing"
                 @click="activePlaylist && openUserPlaylist(activePlaylist, true)"
@@ -1207,7 +1207,7 @@ onUnmounted(() => {
                 @click="closePlaylistDrill"
               >
                 <Icon :icon="iconArrowLeft" class="w-4.5 h-4.5" />
-                <span>返回歌单</span>
+                <span>返回播放清單</span>
               </button>
             </div>
           </div>
@@ -1216,7 +1216,7 @@ onUnmounted(() => {
             正在全量同步「{{ activePlaylistName }}」曲目列表…
           </div>
           <div v-else-if="!activePlaylistSongs.length" class="py-12 text-center text-[17px] text-white/60">
-            该歌单暂时没有歌曲
+            該播放清單暫時沒有歌曲
           </div>
           <template v-else>
             <div class="tv-track-grid" data-tv-playlist-tracks>
@@ -1249,7 +1249,7 @@ onUnmounted(() => {
                 data-tv-load-more
                 @click="playlistSlice.expandMore()"
               >
-                展开更多（已显示 {{ playlistSlice.visibleCount.value }} / {{ activePlaylistSongs.length }} 首）
+                展開更多（已顯示 {{ playlistSlice.visibleCount.value }} / {{ activePlaylistSongs.length }} 首）
               </button>
             </div>
           </template>
@@ -1257,7 +1257,7 @@ onUnmounted(() => {
 
         <template v-else>
           <div class="flex items-center justify-between mb-4">
-            <h2 class="tv-shelf-header !mb-0">我的资料库</h2>
+            <h2 class="tv-shelf-header !mb-0">我的資料庫</h2>
             <button
               type="button"
               class="tv-btn-glass tv-focusable"
@@ -1265,7 +1265,7 @@ onUnmounted(() => {
               @click="playlistsStore.fetchPlaylists(true)"
             >
               <Icon :icon="iconRefresh" class="w-4 h-4" />
-              <span>刷新歌单</span>
+              <span>重新整理播放清單</span>
             </button>
           </div>
           <div class="tv-poster-shelf">
@@ -1295,7 +1295,7 @@ onUnmounted(() => {
       <div v-else-if="activeSection === 'cloud'" key="cloud">
         <div class="flex items-center justify-between gap-4 mb-4">
           <div class="flex items-center gap-3 min-w-0">
-            <h2 class="tv-shelf-header !mb-0">私人音乐云盘</h2>
+            <h2 class="tv-shelf-header !mb-0">私人音樂雲端硬碟</h2>
             <span v-if="cloudStatusText" class="tv-sync-pill" data-tv-cloud-badge>
               <span v-if="cloudSyncing" class="tv-sync-dot" aria-hidden="true" />
               <span>{{ cloudStatusText }}</span>
@@ -1321,7 +1321,7 @@ onUnmounted(() => {
               @click="shufflePlayTvTracks(cloudSongs)"
             >
               <Icon :icon="iconArrowsShuffle" class="w-4.5 h-4.5" />
-              <span>随机播放</span>
+              <span>隨機播放</span>
             </button>
             <button
               type="button"
@@ -1331,21 +1331,21 @@ onUnmounted(() => {
               @click="loadCloudList(true)"
             >
               <Icon :icon="iconRefresh" class="w-4 h-4" :class="{ 'animate-spin': cloudSyncing }" />
-              <span>刷新</span>
+              <span>重新整理</span>
             </button>
           </div>
         </div>
         <div v-if="!accounts.isLoggedIn" class="py-12 text-center space-y-4">
-          <div class="text-[17px] text-white/70">登录后自动同步你的酷狗私人音乐云盘</div>
+          <div class="text-[17px] text-white/70">登入後自動同步你的酷狗私人音樂雲端硬碟</div>
           <button type="button" class="tv-btn-white tv-focusable" data-tv-focusable @click="openLoginModal">
-            扫码登录
+            掃碼登入
           </button>
         </div>
         <div v-else-if="cloudLoading && !cloudSongs.length" class="py-12 text-center text-[17px] text-white/60">
-          正在全量同步私人音乐云盘…
+          正在全量同步私人音樂雲端硬碟…
         </div>
         <div v-else-if="!cloudSongs.length" class="py-12 text-center text-[17px] text-white/70">
-          云盘暂时为空，可在手机或 PC 端上传音频后在此畅听
+          雲端硬碟暫時為空，可在手機或 PC 端上傳音訊後在此暢聽
         </div>
         <template v-else>
           <div class="tv-track-grid" data-tv-cloud-tracks>
@@ -1365,7 +1365,7 @@ onUnmounted(() => {
               </span>
               <span class="flex-1 min-w-0">
                 <span class="block text-[15px] font-bold text-white truncate">{{ s.title }}</span>
-                <span class="block text-[12.5px] text-white/60 truncate mt-0.5">{{ s.artist }} · 音乐云盘</span>
+                <span class="block text-[12.5px] text-white/60 truncate mt-0.5">{{ s.artist }} · 音樂雲端硬碟</span>
               </span>
             </button>
           </div>
@@ -1377,7 +1377,7 @@ onUnmounted(() => {
               data-tv-load-more
               @click="cloudSlice.expandMore()"
             >
-              展开更多（已显示 {{ cloudSlice.visibleCount.value }} / {{ cloudSongs.length }} 首）
+              展開更多（已顯示 {{ cloudSlice.visibleCount.value }} / {{ cloudSongs.length }} 首）
             </button>
           </div>
         </template>
@@ -1385,18 +1385,18 @@ onUnmounted(() => {
 
       <!-- SEARCH -->
       <div v-else-if="activeSection === 'search'" key="search">
-        <h2 class="tv-shelf-header">遥控热词与搜索点歌</h2>
+        <h2 class="tv-shelf-header">遙控熱詞與搜尋點歌</h2>
         <form class="flex items-center gap-3 mb-3.5" @submit.prevent="runTvSearch()">
           <input
             v-model="searchQuery"
             type="text"
-            placeholder="输入歌名/歌手，或点选下方热词…"
+            placeholder="輸入歌名/歌手，或點擊下方熱詞…"
             class="flex-1 h-11 px-4 rounded-full bg-white/10 border border-white/16 text-[15px] text-white placeholder:text-white/45 tv-focusable"
             data-tv-focusable
           />
           <button type="submit" class="tv-btn-white tv-focusable !h-11" data-tv-focusable :disabled="tvSearching">
             <Icon :icon="iconSearch" class="w-4.5 h-4.5" />
-            <span>{{ tvSearching ? '搜索中…' : '搜索' }}</span>
+            <span>{{ tvSearching ? '搜尋中…' : '搜尋' }}</span>
           </button>
         </form>
 
@@ -1429,7 +1429,7 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <div v-if="tvSearching" class="py-10 text-center text-[16px] text-white/60">正在检索曲库…</div>
+        <div v-if="tvSearching" class="py-10 text-center text-[16px] text-white/60">正在檢索曲庫…</div>
         <div v-else-if="searchResults.length" class="tv-track-grid">
           <button
             v-for="(s, idx) in searchResults"
@@ -1453,7 +1453,7 @@ onUnmounted(() => {
 
       <!-- SETTINGS: Complete Dual-Pane Apple TV Settings + Official Brand & Author Card -->
       <div v-else-if="activeSection === 'settings'" key="settings" data-tv-settings-page>
-        <h2 class="tv-shelf-header">电视偏好设置</h2>
+        <h2 class="tv-shelf-header">電視偏好設定</h2>
         <div class="tv-settings-layout">
           <aside class="tv-settings-rail">
             <button
@@ -1474,7 +1474,7 @@ onUnmounted(() => {
             <!-- Tab 1: Audio & EQ -->
             <div v-if="activeSettingsTab === 'audio'" class="tv-settings-stack">
               <div class="tv-settings-card">
-                <div class="tv-settings-label">默认串流音质</div>
+                <div class="tv-settings-label">預設串流音質</div>
                 <div class="flex flex-wrap gap-2.5">
                   <button
                     v-for="q in (['high', 'flac', '320', '128'] as const)"
@@ -1483,15 +1483,15 @@ onUnmounted(() => {
                     class="tv-btn-glass tv-focusable"
                     :class="{ '!bg-white !text-[#090a0f]': settings.quality === q }"
                     data-tv-focusable
-                    @click="settings.quality = q; ui.showToast('已切换默认串流音质')"
+                    @click="settings.quality = q; ui.showToast('已切換預設串流音質')"
                   >
-                    {{ q === 'high' ? 'Hi-Res 母带' : q === 'flac' ? '无损 FLAC' : q === '320' ? '高品 320K' : '标准 128K' }}
+                    {{ q === 'high' ? 'Hi-Res 母帶' : q === 'flac' ? '無損 FLAC' : q === '320' ? '高品 320K' : '標準 128K' }}
                   </button>
                 </div>
               </div>
 
               <div class="tv-settings-card">
-                <div class="tv-settings-label">客厅 10 段音效预设</div>
+                <div class="tv-settings-label">客廳 10 段音效預設</div>
                 <div class="flex flex-wrap gap-2.5">
                   <button
                     v-for="eq in tvEqChoices"
@@ -1500,7 +1500,7 @@ onUnmounted(() => {
                     class="tv-btn-glass tv-focusable"
                     :class="{ '!bg-white !text-[#090a0f]': settings.eqPreset === eq.id }"
                     data-tv-focusable
-                    @click="settings.applyEqPreset(eq.id); ui.showToast(`已切换 ${eq.label}`)"
+                    @click="settings.applyEqPreset(eq.id); ui.showToast(`已切換 ${eq.label}`)"
                   >
                     {{ eq.label }}
                   </button>
@@ -1508,7 +1508,7 @@ onUnmounted(() => {
               </div>
 
               <div class="tv-settings-card">
-                <div class="tv-settings-label">歌曲衔接过渡</div>
+                <div class="tv-settings-label">歌曲銜接過渡</div>
                 <div class="flex flex-wrap gap-2.5">
                   <button
                     v-for="tr in tvTransitionChoices"
@@ -1528,7 +1528,7 @@ onUnmounted(() => {
             <!-- Tab 2: Lyrics & Big Screen -->
             <div v-else-if="activeSettingsTab === 'lyrics'" class="tv-settings-stack">
               <div class="tv-settings-card">
-                <div class="tv-settings-label">大屏 KTV 歌词字号</div>
+                <div class="tv-settings-label">大屏 KTV 歌詞字號</div>
                 <div class="flex flex-wrap gap-2.5">
                   <button
                     v-for="sz in tvLyricSizeChoices"
@@ -1545,7 +1545,7 @@ onUnmounted(() => {
               </div>
 
               <div class="tv-settings-card">
-                <div class="tv-settings-label">多语种辅助显示</div>
+                <div class="tv-settings-label">多語種輔助顯示</div>
                 <div class="flex flex-wrap gap-2.5">
                   <button
                     type="button"
@@ -1554,7 +1554,7 @@ onUnmounted(() => {
                     data-tv-focusable
                     @click="settings.showTranslation = !settings.showTranslation"
                   >
-                    {{ settings.showTranslation ? '双语译文：已开启' : '双语译文：已关闭' }}
+                    {{ settings.showTranslation ? '雙語譯文：已開啟' : '雙語譯文：已關閉' }}
                   </button>
                   <button
                     type="button"
@@ -1563,13 +1563,13 @@ onUnmounted(() => {
                     data-tv-focusable
                     @click="settings.showRomanization = !settings.showRomanization"
                   >
-                    {{ settings.showRomanization ? '日韩罗马音：已开启' : '日韩罗马音：已关闭' }}
+                    {{ settings.showRomanization ? '日韓羅馬音：已開啟' : '日韓羅馬音：已關閉' }}
                   </button>
                 </div>
               </div>
 
               <div class="tv-settings-card">
-                <div class="tv-settings-label">客厅沉浸画报屏保（OLED 防烧屏）</div>
+                <div class="tv-settings-label">客廳沉浸畫報屏保（OLED 防燒屏）</div>
                 <div class="flex flex-wrap gap-2.5">
                   <button
                     v-for="opt in tvScreensaverChoices"
@@ -1590,7 +1590,7 @@ onUnmounted(() => {
             <div v-else-if="activeSettingsTab === 'timer'" class="tv-settings-stack">
               <div class="tv-settings-card">
                 <div class="tv-settings-label">
-                  客厅睡眠定时
+                  客廳睡眠定時
                   <span v-if="player.sleepTimerBadge" class="ml-2 text-[12.5px] font-semibold text-indigo-300">
                     （{{ player.sleepTimerBadge }}）
                   </span>
@@ -1603,7 +1603,7 @@ onUnmounted(() => {
                     class="tv-btn-glass tv-focusable"
                     :class="{ '!bg-white !text-[#090a0f]': player.sleepTimerMode === st.id }"
                     data-tv-focusable
-                    @click="player.setSleepTimer(st.id); ui.showToast(`睡眠定时：${st.label}`)"
+                    @click="player.setSleepTimer(st.id); ui.showToast(`睡眠定時：${st.label}`)"
                   >
                     {{ st.label }}
                   </button>
@@ -1611,7 +1611,7 @@ onUnmounted(() => {
               </div>
 
               <div class="tv-settings-card">
-                <div class="tv-settings-label">界面形态切换</div>
+                <div class="tv-settings-label">介面形態切換</div>
                 <div class="flex flex-wrap gap-2.5">
                   <button
                     v-for="opt in formFactorChoices"
@@ -1631,7 +1631,7 @@ onUnmounted(() => {
             <!-- Tab 4: Updates & Official Brand / Author -->
             <div v-else class="tv-settings-stack">
               <div class="tv-settings-card">
-                <div class="tv-settings-label">应用更新通道</div>
+                <div class="tv-settings-label">應用更新通道</div>
                 <div class="flex flex-wrap gap-2.5">
                   <button
                     type="button"
@@ -1640,7 +1640,7 @@ onUnmounted(() => {
                     data-tv-focusable
                     @click="settings.updateChannel = 'stable'"
                   >
-                    稳定版通道
+                    穩定版通道
                   </button>
                   <button
                     type="button"
@@ -1649,7 +1649,7 @@ onUnmounted(() => {
                     data-tv-focusable
                     @click="settings.updateChannel = 'beta'"
                   >
-                    抢先测试版通道
+                    搶先測試版通道
                   </button>
                 </div>
               </div>
@@ -1708,7 +1708,7 @@ onUnmounted(() => {
           type="button"
           class="tv-dock-btn is-primary tv-focusable"
           data-tv-focusable
-          aria-label="播放暂停"
+          aria-label="播放暫停"
           @click="handleDockPlayToggle"
         >
           <Icon :icon="player.isPlaying ? iconPlayerPauseFilled : iconPlayerPlayFilled" class="w-5 h-5" />
@@ -1730,7 +1730,7 @@ onUnmounted(() => {
           @click="openKtvStage"
         >
           <Icon :icon="iconMicrophone" class="w-4 h-4" />
-          <span>KTV 歌词</span>
+          <span>KTV 歌詞</span>
         </button>
       </div>
     </footer>
@@ -1743,7 +1743,7 @@ onUnmounted(() => {
           <img
             v-if="activeModal === 'login' ? loginQrDataUrl : remoteQrDataUrl"
             :src="activeModal === 'login' ? loginQrDataUrl : remoteQrDataUrl"
-            alt="二维码"
+            alt="二維碼"
             class="w-full h-full object-contain"
           />
           <Icon v-else :icon="iconQrcode" class="w-16 h-16 text-neutral-400" />
@@ -1751,13 +1751,13 @@ onUnmounted(() => {
 
         <div class="flex-1 min-w-0 space-y-3">
           <div class="text-[22px] font-extrabold text-white">
-            {{ activeModal === 'login' ? '手机扫码登录迷音 TV' : '手机无线遥控客厅点歌' }}
+            {{ activeModal === 'login' ? '手機掃碼登入迷音 TV' : '手機無線遙控客廳點歌' }}
           </div>
           <p class="text-[14px] text-white/72 m-0 leading-relaxed">
             {{
               activeModal === 'login'
                 ? loginQrStatus
-                : '在手机端打开 迷音 → 迷音接力 → 扫一扫，即可把客厅电视当无线点歌台，远程选歌、推队列、切 KTV 伴奏。'
+                : '在手機端開啟 迷音 → 迷音接力 → 掃一掃，即可把客廳電視當無線點歌臺，遠端選歌、推佇列、切 KTV 伴奏。'
             }}
           </p>
           <div v-if="activeModal === 'remote'" class="flex flex-wrap gap-2 text-[13px] font-mono">
@@ -1773,7 +1773,7 @@ onUnmounted(() => {
               @click="generateTvLoginQr"
             >
               <Icon :icon="iconRefresh" class="w-4 h-4" />
-              <span>刷新二维码</span>
+              <span>重新整理二維碼</span>
             </button>
             <button
               type="button"
@@ -1783,7 +1783,7 @@ onUnmounted(() => {
               @click="activeModal = ''; stopLoginPoll()"
             >
               <Icon :icon="iconX" class="w-4 h-4" />
-              <span>关闭</span>
+              <span>關閉</span>
             </button>
           </div>
         </div>

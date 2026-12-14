@@ -57,7 +57,7 @@
         android:fillColor="#FFFFFFFF"
         android:pathData="M107,71.5l-27,5.2c-1.8,0.35 -3,1.9 -3,3.7v27.4c-1.5,-0.6 -3.3,-0.8 -5.1,-0.4c-4.3,0.9 -7.3,4.4 -6.6,7.9c0.7,3.4 4.8,5.5 9.1,4.6c3.8,-0.8 6.6,-3.6 6.7,-6.7l0,-22.2l22,-4.3l0,17.2c-1.5,-0.6 -3.3,-0.8 -5.1,-0.4c-4.3,0.9 -7.3,4.4 -6.6,7.9c0.7,3.4 4.8,5.5 9.1,4.6c3.9,-0.8 6.8,-3.8 6.8,-7l0,-34.4c0,-1.8 -1.6,-3.4 -3.3,-3.1z" />
 
-    <!-- Minimalist vector wordmark bars representing MELUNE TV -->
+    <!-- Minimalist vector wordmark bars representing MIYIN TV -->
     <path
         android:fillColor="#FFFFFFFF"
         android:pathData="M150,74h8l9,17l9,-17h8v34h-7v-21l-7.5,14h-5l-7.5,-14v21h-7z" />

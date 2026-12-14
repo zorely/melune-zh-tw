@@ -24,9 +24,9 @@ const resultMsg = ref('');
 const resultOk = ref(false);
 
 const sourceOptions = [
-  { id: 1, label: '网易云音乐' },
-  { id: 2, label: 'QQ 音乐' },
-  { id: 3, label: '酷狗 / 通用外链' },
+  { id: 1, label: '網易雲音樂' },
+  { id: 2, label: 'QQ 音樂' },
+  { id: 3, label: '酷狗 / 通用外鏈' },
 ];
 
 async function submitImport() {

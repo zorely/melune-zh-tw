@@ -69,7 +69,7 @@ function formatDeviceSubtitle(dev: KugouLoginDeviceItem, includeMidTail = false)
   if (includeMidTail && dev.mid) {
     parts.push(`#${dev.mid.slice(-4)}`);
   }
-  return parts.join(' · ') || '在线会话';
+  return parts.join(' · ') || '線上會話';
 }
 
 function toggleGroupExpand(key: string) {
@@ -87,12 +87,12 @@ async function loadDevices() {
     const res = await kugouApi.getLoginDevices();
     if (!res.ok) {
       devices.value = [];
-      errorMsg.value = res.errorMessage || '获取登录设备失败，登录状态可能已失效';
+      errorMsg.value = res.errorMessage || '獲取登入裝置失敗，登入狀態可能已失效';
     } else {
       devices.value = res.devices;
     }
   } catch (err: any) {
-    errorMsg.value = err?.message || '获取登录设备列表失败，请稍后重试';
+    errorMsg.value = err?.message || '獲取登入裝置列表失敗，請稍後重試';
   } finally {
     loading.value = false;
   }
@@ -112,9 +112,9 @@ async function kickDevice(dev: KugouLoginDeviceItem) {
     if (res.ok) {
       devices.value = devices.value.filter((d) => d.id !== dev.id);
       echoSystem.haptic('success');
-      ui.showToast(`已将「${dev.deviceName}」踢下线`);
+      ui.showToast(`已將「${dev.deviceName}」踢下線`);
     } else {
-      ui.showToast(res.message || '下线失败，请稍后重试');
+      ui.showToast(res.message || '下線失敗，請稍後重試');
     }
   } finally {
     kickingKey.value = '';
@@ -144,9 +144,9 @@ async function kickGroup(group: KugouLoginDeviceGroup) {
     if (succeededIds.size > 0) {
       devices.value = devices.value.filter((d) => !succeededIds.has(d.id));
       echoSystem.haptic('success');
-      ui.showToast(`已清理「${group.primary.deviceName}」下 ${succeededIds.size} 个历史会话`);
+      ui.showToast(`已清理「${group.primary.deviceName}」下 ${succeededIds.size} 個歷史會話`);
     } else {
-      ui.showToast('批量下线失败，请稍后重试');
+      ui.showToast('批次下線失敗，請稍後重試');
     }
   } finally {
     kickingKey.value = '';
@@ -157,7 +157,7 @@ function isDesktopDevice(dev: KugouLoginDeviceItem): boolean {
   return (
     dev.appId === '1001' ||
     dev.appId === '1014' ||
-    /pc|win|mac|desktop|web|电脑|网页/i.test(`${dev.deviceName} ${dev.platform}`)
+    /pc|win|mac|desktop|web|電腦|網頁/i.test(`${dev.deviceName} ${dev.platform}`)
   );
 }
 
@@ -200,7 +200,7 @@ watch(
               <div class="min-w-0">
                 <div class="flex items-center gap-2">
                   <h3 class="text-[16.5px] font-bold text-[var(--text-primary)] leading-tight m-0">
-                    登录设备管理
+                    登入裝置管理
                   </h3>
                   <span
                     v-if="headerBadgeText"
@@ -210,7 +210,7 @@ watch(
                   </span>
                 </div>
                 <p class="text-[12px] text-[var(--text-secondary)] m-0 mt-0.5 truncate">
-                  同类会话已折叠 · 支持单踢或整组下线
+                  同類會話已摺疊 · 支援單踢或整組下線
                 </p>
               </div>
             </div>
@@ -219,7 +219,7 @@ watch(
                 type="button"
                 class="w-8 h-8 rounded-full bg-[var(--bg-subtle)] border-0 text-[var(--text-secondary)] flex items-center justify-center am-tap cursor-pointer"
                 :disabled="loading"
-                aria-label="刷新设备列表"
+                aria-label="重新整理裝置列表"
                 @click="loadDevices"
               >
                 <Icon :icon="iconRefresh" class="w-4 h-4" :class="{ 'animate-spin': loading }" />
@@ -227,7 +227,7 @@ watch(
               <button
                 type="button"
                 class="w-8 h-8 rounded-full bg-[var(--bg-subtle)] border-0 text-[var(--text-secondary)] flex items-center justify-center am-tap cursor-pointer"
-                aria-label="关闭"
+                aria-label="關閉"
                 @click="emit('close')"
               >
                 <Icon :icon="iconX" class="w-4 h-4" />
@@ -258,7 +258,7 @@ watch(
                 class="h-8.5 px-5 rounded-full am-accent-bg text-[var(--accent-fg)] text-[13px] font-semibold border-0 am-tap cursor-pointer"
                 @click="loadDevices"
               >
-                重新获取
+                重新獲取
               </button>
             </div>
 
@@ -266,9 +266,9 @@ watch(
               v-else-if="!deviceGroups.length"
               class="rounded-2xl bg-[var(--bg-card)] border border-[var(--hairline)] py-10 px-5 text-center space-y-2"
             >
-              <div class="text-[14px] font-semibold text-[var(--text-primary)]">暂无可显示的登录设备</div>
+              <div class="text-[14px] font-semibold text-[var(--text-primary)]">暫無可顯示的登入裝置</div>
               <div class="text-[12px] text-[var(--text-secondary)]">
-                若账号刚刚登录或切换设备，可点击右上角刷新重试
+                若帳號剛剛登入或切換裝置，可點擊右上角重新整理重試
               </div>
             </div>
 
@@ -305,14 +305,14 @@ watch(
                         v-if="group.isCurrent"
                         class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#34c759]/14 text-[#34c759] shrink-0"
                       >
-                        本机
+                        本機
                       </span>
                       <span
                         v-else-if="group.sessions.length > 1"
                         class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--accent)]/12 am-accent-text inline-flex items-center gap-0.5 shrink-0"
                         data-login-device-group-badge
                       >
-                        <span>{{ group.sessions.length }} 个会话</span>
+                        <span>{{ group.sessions.length }} 個會話</span>
                         <Icon
                           :icon="iconChevronDown"
                           class="w-3 h-3 transition-transform duration-200"
@@ -342,10 +342,10 @@ watch(
                     <span>
                       {{
                         kickingKey === group.key || kickingKey === group.primary.id
-                          ? '下线中'
+                          ? '下線中'
                           : group.sessions.length > 1
-                            ? '全部下线'
-                            : '踢下线'
+                            ? '全部下線'
+                            : '踢下線'
                       }}
                     </span>
                   </button>
@@ -382,7 +382,7 @@ watch(
                         :disabled="Boolean(kickingKey)"
                         @click="kickDevice(sub)"
                       >
-                        {{ kickingKey === sub.id ? '下线中' : '踢下线' }}
+                        {{ kickingKey === sub.id ? '下線中' : '踢下線' }}
                       </button>
                     </div>
                   </div>

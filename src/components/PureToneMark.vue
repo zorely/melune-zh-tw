@@ -10,7 +10,7 @@ const boxSize = computed(() => props.size || 32);
 
 <template>
   <!--
-    MELUNE Pure-Vector Crescent-Moon Musical Note on Moonlit Indigo Liquid Glass.
+    MIYIN Pure-Vector Crescent-Moon Musical Note on Moonlit Indigo Liquid Glass.
     Uses pure CSS gradients + a single self-contained closed SVG path (zero url(#id) refs)
     so multiple instances coexist cleanly in Chromium/Android WebView.
   -->

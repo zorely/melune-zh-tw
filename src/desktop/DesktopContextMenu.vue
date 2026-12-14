@@ -61,14 +61,14 @@ async function pushSongNextToRemote() {
   const targetName = connect.activeRemoteHost.deviceName;
   close();
   const ok = await connect.pushSongNextToRemoteHost(s);
-  ui.showToast(ok ? `已推送《${s.title}》到「${targetName}」下一首播放` : connect.lastActionError || '推送失败');
+  ui.showToast(ok ? `已推送《${s.title}》到「${targetName}」下一首播放` : connect.lastActionError || '推送失敗');
 }
 
 async function wirelessSendLocalToRemote() {
   if (!song.value?.localFilePath || !connect.activeRemoteHost) return;
   const s = song.value;
   close();
-  ui.showToast(`正在无线传歌「${s.title}」…`);
+  ui.showToast(`正在無線傳歌「${s.title}」…`);
   const res = await connect.sendLocalTrackToActiveHost({
     filePath: s.localFilePath!,
     fileName: s.localFileName || `${s.title}.flac`,
@@ -278,7 +278,7 @@ onUnmounted(() => {
         @click="pushSongNextToRemote"
       >
         <Icon :icon="iconDevices" class="w-4 h-4 am-accent-text shrink-0" />
-        <span class="truncate">推给「{{ connect.activeRemoteHost?.deviceName }}」下一首</span>
+        <span class="truncate">推給「{{ connect.activeRemoteHost?.deviceName }}」下一首</span>
       </button>
 
       <button
@@ -289,7 +289,7 @@ onUnmounted(() => {
         @click="wirelessSendLocalToRemote"
       >
         <Icon :icon="iconSend" class="w-4 h-4 am-accent-text shrink-0" />
-        <span class="truncate">无线传歌至「{{ connect.activeRemoteHost?.deviceName }}」</span>
+        <span class="truncate">無線傳歌至「{{ connect.activeRemoteHost?.deviceName }}」</span>
       </button>
 
       <button
@@ -360,7 +360,7 @@ onUnmounted(() => {
         @click="openTrackDiagnostics"
       >
         <Icon :icon="iconWaveSine" class="w-4 h-4 text-[var(--text-secondary)]" />
-        <span>音轨规格与 DSP 诊断</span>
+        <span>音軌規格與 DSP 診斷</span>
       </button>
 
       <button

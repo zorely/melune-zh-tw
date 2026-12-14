@@ -139,7 +139,7 @@ async function loadCloudSongs(reset = true) {
     coverAbort = sig;
     void hydrateCloudSongCovers(res.songs, patchCloudCover, sig);
   } catch (err: any) {
-    ui.showToast(err?.message || '拉取音乐云盘失败，请稍后重试');
+    ui.showToast(err?.message || '拉取音樂雲端硬碟失敗，請稍後重試');
   } finally {
     loading.value = false;
     loadingMore.value = false;
@@ -211,12 +211,12 @@ async function removeCloudSong(item: CloudSongItem) {
     if (ok) {
       songs.value = songs.value.filter((s) => (s.kvId || s.fileId) !== fid);
       totalCount.value = Math.max(0, totalCount.value - 1);
-      ui.showToast('已从音乐云盘删除');
+      ui.showToast('已從音樂雲端硬碟刪除');
     } else {
-      ui.showToast('删除云盘曲目失败');
+      ui.showToast('刪除雲端硬碟曲目失敗');
     }
   } catch {
-    ui.showToast('删除云盘曲目失败，请检查网络');
+    ui.showToast('刪除雲端硬碟曲目失敗，請檢查網路');
   } finally {
     deletingId.value = '';
   }
@@ -234,13 +234,13 @@ async function batchDeleteSelected() {
       const removed = new Set(fileIds.map(String));
       songs.value = songs.value.filter((s) => !removed.has(String(s.kvId || s.fileId)));
       totalCount.value = Math.max(0, totalCount.value - fileIds.length);
-      ui.showToast(`已从云盘删除 ${fileIds.length} 首歌曲`);
+      ui.showToast(`已從雲端硬碟刪除 ${fileIds.length} 首歌曲`);
       toggleBatchMode(false);
     } else {
-      ui.showToast('批量删除云盘曲目失败');
+      ui.showToast('批次刪除雲端硬碟曲目失敗');
     }
   } catch {
-    ui.showToast('批量删除云盘曲目失败');
+    ui.showToast('批次刪除雲端硬碟曲目失敗');
   } finally {
     batchDeleting.value = false;
   }
@@ -281,14 +281,14 @@ onUnmounted(() => {
           class="text-[16px] font-semibold truncate flex-1 text-center text-[var(--text-primary)] pointer-events-none"
           :style="{ opacity: batchMode ? 1 : compactTitleOpacity }"
         >
-          {{ batchMode ? `已选 ${selectedSongs.length} 首` : '音乐云盘' }}
+          {{ batchMode ? `已選 ${selectedSongs.length} 首` : '音樂雲端硬碟' }}
         </span>
         <div class="flex items-center gap-1 shrink-0">
           <button
             v-if="accounts.isLoggedIn && !batchMode"
             type="button"
             class="relative w-9 h-9 rounded-full flex items-center justify-center am-accent-text bg-transparent border-0 am-tap"
-            aria-label="上传到云盘"
+            aria-label="上傳到雲端硬碟"
             data-mobile-cloud-upload-trigger
             @click="openUpload('choose')"
           >
@@ -306,13 +306,13 @@ onUnmounted(() => {
             class="px-2.5 h-8 rounded-full text-[13.5px] font-semibold am-accent-text bg-transparent border-0 am-tap"
             @click="toggleSelectAll"
           >
-            {{ selectedKeys.size === filteredSongs.length ? '全不选' : '全选' }}
+            {{ selectedKeys.size === filteredSongs.length ? '全不選' : '全選' }}
           </button>
           <button
             v-else
             type="button"
             class="w-9 h-9 rounded-full flex items-center justify-center am-accent-text bg-transparent border-0 am-tap"
-            aria-label="刷新云盘"
+            aria-label="重新整理雲端硬碟"
             :disabled="loading"
             @click="loadCloudSongs(true)"
           >
@@ -328,13 +328,13 @@ onUnmounted(() => {
           class="text-[32px] font-bold tracking-[-0.025em] leading-none text-[var(--text-primary)]"
           :style="{ opacity: largeTitleOpacity }"
         >
-          音乐云盘
+          音樂雲端硬碟
         </h1>
         <p class="text-[13px] text-[var(--text-secondary)] mt-1.5 tabular-nums">
           {{
             accounts.isLoggedIn
-              ? `${totalCount || songs.length} 首云盘曲目${maxBytes > 0 ? ` · 已用 ${formatBytes(usedBytes)} / ${formatBytes(maxBytes)}` : ''}`
-              : '登录酷狗账号后同步你的私人云盘曲库'
+              ? `${totalCount || songs.length} 首雲端硬碟曲目${maxBytes > 0 ? ` · 已用 ${formatBytes(usedBytes)} / ${formatBytes(maxBytes)}` : ''}`
+              : '登入酷狗帳號後同步你的私人云盤曲庫'
           }}
         </p>
 
@@ -355,16 +355,16 @@ onUnmounted(() => {
           <div class="w-12 h-12 rounded-2xl bg-[var(--accent)]/12 am-accent-text mx-auto flex items-center justify-center">
             <Icon :icon="iconCloud" class="w-6 h-6" />
           </div>
-          <div class="text-[16px] font-semibold text-[var(--text-primary)]">登录查看你的音乐云盘</div>
+          <div class="text-[16px] font-semibold text-[var(--text-primary)]">登入查看你的音樂雲端硬碟</div>
           <p class="text-[13px] text-[var(--text-secondary)] leading-relaxed m-0">
-            同步酷狗账号内的私有上传音频，支持本机上传与云端秒传，随时在手机、电脑、车机与电视跨端播放。
+            同步酷狗帳號內的私有上傳音訊，支援本機上傳與雲端秒傳，隨時在手機、電腦、車機與電視跨端播放。
           </p>
           <button
             type="button"
             class="mt-1 h-10 px-6 rounded-full am-accent-bg text-[14px] font-semibold border-0 am-tap"
             @click="ui.loginModalOpen = true"
           >
-            立即登录
+            立即登入
           </button>
         </div>
       </div>
@@ -388,14 +388,14 @@ onUnmounted(() => {
               @click="openUpload('choose')"
             >
               <Icon :icon="iconCloudUpload" class="w-4.5 h-4.5 text-emerald-500" />
-              <span>上传</span>
+              <span>上傳</span>
             </button>
             <button
               v-if="songs.length > 0"
               type="button"
               class="w-11 h-11 rounded-[14px] bg-[var(--bg-card)] border border-[var(--hairline)] text-[var(--text-primary)] flex items-center justify-center am-tap shrink-0"
               :class="{ 'am-accent-text': batchMode }"
-              aria-label="多选管理"
+              aria-label="多選管理"
               @click="toggleBatchMode()"
             >
               <Icon :icon="iconChecklist" class="w-5 h-5" />
@@ -411,9 +411,9 @@ onUnmounted(() => {
           >
             <div class="flex items-center justify-between gap-2 text-[12.5px]">
               <span class="font-semibold text-[var(--text-primary)] truncate">
-                {{ cloudUpload.activeCount > 0 ? `正在上传 (${cloudUpload.activeCount}) · ${latestActiveTask.title}` : `上传队列 · ${latestActiveTask.title}` }}
+                {{ cloudUpload.activeCount > 0 ? `正在上傳 (${cloudUpload.activeCount}) · ${latestActiveTask.title}` : `上傳佇列 · ${latestActiveTask.title}` }}
               </span>
-              <span class="text-[11.5px] text-emerald-500 font-semibold shrink-0">查看队列</span>
+              <span class="text-[11.5px] text-emerald-500 font-semibold shrink-0">查看佇列</span>
             </div>
             <div class="h-1.5 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
               <div
@@ -432,7 +432,7 @@ onUnmounted(() => {
             <input
               v-model="searchQuery"
               type="search"
-              placeholder="在云盘中搜索歌名或歌手…"
+              placeholder="在雲端硬碟中搜索歌名或歌手…"
               class="flex-1 bg-transparent border-0 outline-none text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] min-w-0"
             />
             <button
@@ -462,10 +462,10 @@ onUnmounted(() => {
           <div class="rounded-[22px] bg-[var(--bg-card)] border border-[var(--hairline)] p-6 space-y-2.5">
             <Icon :icon="iconCloud" class="w-9 h-9 text-[var(--text-tertiary)] mx-auto" />
             <div class="text-[15px] font-semibold text-[var(--text-primary)]">
-              {{ searchQuery ? '未找到匹配的云盘歌曲' : '音乐云盘暂时为空' }}
+              {{ searchQuery ? '未找到匹配的雲端硬碟歌曲' : '音樂雲端硬碟暫時為空' }}
             </div>
             <p class="text-[12.5px] text-[var(--text-secondary)] m-0">
-              {{ searchQuery ? '试试换个关键词检索' : '点击下方按钮直接上传本机音频或整个音乐文件夹到私人云盘' }}
+              {{ searchQuery ? '試試換個關鍵詞檢索' : '點擊下方按鈕直接上傳本機音訊或整個音樂資料夾到私人云盤' }}
             </p>
             <button
               v-if="!searchQuery"
@@ -474,7 +474,7 @@ onUnmounted(() => {
               @click="openUpload('choose')"
             >
               <Icon :icon="iconCloudUpload" class="w-4 h-4" />
-              <span>上传音乐到云盘</span>
+              <span>上傳音樂到雲端硬碟</span>
             </button>
           </div>
         </div>
@@ -511,7 +511,7 @@ onUnmounted(() => {
               type="button"
               class="w-9 h-9 mr-2 rounded-full bg-transparent border-0 text-[var(--text-tertiary)] hover:text-[#ff3b30] flex items-center justify-center shrink-0 am-tap"
               :disabled="deletingId === String(item.kvId || item.fileId)"
-              aria-label="从云盘删除"
+              aria-label="從雲端硬碟刪除"
               @click.stop="removeCloudSong(item)"
             >
               <Icon :icon="iconTrash" class="w-4 h-4" />
@@ -526,7 +526,7 @@ onUnmounted(() => {
               :disabled="loadingMore"
               @click="loadCloudSongs(false)"
             >
-              {{ loadingMore ? '正在加载更多…' : `加载更多（已载入 ${songs.length} / ${totalCount}）` }}
+              {{ loadingMore ? '正在載入更多…' : `載入更多（已載入 ${songs.length} / ${totalCount}）` }}
             </button>
           </div>
         </div>
@@ -539,7 +539,7 @@ onUnmounted(() => {
       class="fixed left-4 right-4 bottom-[calc(var(--safe-bottom)+14px)] z-50 rounded-[20px] bg-[var(--bg-card)] border border-[var(--hairline)] shadow-xl px-4 py-3 flex items-center justify-between gap-3"
     >
       <span class="text-[13.5px] font-semibold text-[var(--text-primary)] tabular-nums">
-        已选 {{ selectedSongs.length }} 首
+        已選 {{ selectedSongs.length }} 首
       </span>
       <div class="flex items-center gap-2">
         <button
@@ -549,7 +549,7 @@ onUnmounted(() => {
           @click="batchAddToPlaylist"
         >
           <Icon :icon="iconPlaylistAdd" class="w-4 h-4" />
-          <span>入歌单</span>
+          <span>入播放清單</span>
         </button>
         <button
           type="button"
@@ -558,7 +558,7 @@ onUnmounted(() => {
           @click="batchDeleteSelected"
         >
           <Icon :icon="iconTrash" class="w-4 h-4" />
-          <span>{{ batchDeleting ? '删除中…' : '删除' }}</span>
+          <span>{{ batchDeleting ? '刪除中…' : '刪除' }}</span>
         </button>
       </div>
     </div>

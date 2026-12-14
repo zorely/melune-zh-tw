@@ -135,7 +135,7 @@ function confirmPendingFormFactorSwitch() {
   settings.uiFormFactorMode = target;
   ui.startFormFactorRevertCountdown(previousMode, (restoreMode) => {
     settings.uiFormFactorMode = restoreMode;
-    ui.showToast('已自动恢复为手机/平板模式', 2800);
+    ui.showToast('已自動恢復為手機/平板模式', 2800);
   }, 12);
 }
 
@@ -143,7 +143,7 @@ function exitManualFormFactorPreview() {
   echoSystem.haptic('selection');
   ui.clearFormFactorRevertTimer();
   settings.uiFormFactorMode = 'auto';
-  ui.showToast('已退出预览，恢复手机/平板模式');
+  ui.showToast('已退出預覽，恢復手機/平板模式');
 }
 
 // On desktop, redirect legacy mobile account-sheet triggers directly to promoted top-level workbench routes
@@ -319,7 +319,7 @@ async function activateMobileHostRuntime() {
       if (payload.queue.length > 0) {
         await player.applyHandoffState(payload);
         emitMobileHostSnapshotNow();
-        ui.showToast(`已从「${fromName}」精准接力播放`);
+        ui.showToast(`已從「${fromName}」精準接力播放`);
       }
     },
     onHandoffPulled(toName) {
@@ -327,47 +327,47 @@ async function activateMobileHostRuntime() {
         void player.togglePlay(false);
       }
       emitMobileHostSnapshotNow();
-      ui.showToast(`已无缝流转至「${toName}」继续播放`);
+      ui.showToast(`已無縫流轉至「${toName}」繼續播放`);
     },
     onQueueInsertNext(song, fromName) {
       player.addToQueueNext(song);
       emitMobileHostSnapshotNow();
-      ui.showToast(`已将「${fromName}」推送的《${song.title}》加入下一首播放`);
+      ui.showToast(`已將「${fromName}」推送的《${song.title}》加入下一首播放`);
     },
     onStatsMerge(payload, fromName) {
       void mergeIncomingLanStatsPayload(payload).then(() => {
         void refreshCachedMobileStatsEnvelope();
-        ui.showToast(`已与「${fromName}」完成听歌档案双向累加同步`);
+        ui.showToast(`已與「${fromName}」完成聽歌檔案雙向累加同步`);
       });
     },
     onTrackReceived(ev) {
-      ui.showToast(`已无线接收来自「${ev.fromDeviceName}」的《${ev.fileName}》`, 3200);
+      ui.showToast(`已無線接收來自「${ev.fromDeviceName}」的《${ev.fileName}》`, 3200);
       if (ev.autoPlay && ev.path) {
         const cleanTitle = ev.fileName.replace(/\.[^.]+$/, '') || ev.fileName;
         void player.playSong({
           id: `lan_recv_${Date.now()}`,
           hash: '',
           title: cleanTitle,
-          artist: ev.fromDeviceName || '局域网直传',
-          album: '迷音无线传歌',
+          artist: ev.fromDeviceName || '區域網直傳',
+          album: '迷音無線傳歌',
           duration: 0,
           coverUrl: '',
           resolvedUrl: ev.path,
-          sourceTag: '无线传歌 · 无损直放',
+          sourceTag: '無線傳歌 · 無損直放',
         });
       }
     },
     onPeerConnected(peer) {
-      ui.showToast(`「${peer.deviceName || '迷音设备'}」已连接本机`, 2600);
+      ui.showToast(`「${peer.deviceName || '迷音裝置'}」已連線本機`, 2600);
     },
     onPeerDisconnected(ev) {
-      const label = ev.deviceName || '远端设备';
+      const label = ev.deviceName || '遠端裝置';
       const msg =
         ev.reason === 'client_disconnect'
-          ? `「${label}」已主动断开迷音接力连接`
+          ? `「${label}」已主動斷開迷音接力連線`
           : ev.reason === 'host_revoked'
-            ? `已移除设备「${label}」的连接授权`
-            : `「${label}」已离线断开连接`;
+            ? `已移除裝置「${label}」的連線授權`
+            : `「${label}」已離線斷開連線`;
       ui.showToast(msg, 3000);
     },
   });
@@ -405,14 +405,14 @@ async function handleContinueFromRemoteOnMobile() {
         await connect.selectTargetHost(target);
       }
     }
-    const sourceName = prompt?.deviceName || connect.activeRemoteHost?.deviceName || '其他设备';
+    const sourceName = prompt?.deviceName || connect.activeRemoteHost?.deviceName || '其他裝置';
     const res = await connect.pullHandoffFromRemoteHost({ forceAutoPlay: true });
     if (res.ok && res.queue.length > 0) {
       connect.dismissContinuePlayingPrompt();
       await player.applyHandoffState(res);
-      ui.showToast(`已从「${sourceName}」无缝接力继续播放`);
+      ui.showToast(`已從「${sourceName}」無縫接力繼續播放`);
     } else {
-      ui.showToast(res.error || '未能拉取对方播放队列', 2600);
+      ui.showToast(res.error || '未能拉取對方播放佇列', 2600);
     }
   } finally {
     pullingContinueMobile.value = false;
@@ -931,11 +931,11 @@ onMounted(async () => {
       >
         <div class="space-y-1.5 text-center">
           <div class="text-[17px] font-bold text-[var(--text-primary)] tracking-tight">
-            切换为{{ ui.pendingFormFactorConfirm === 'car' ? '车机驾驶舱' : 'Android TV 大屏' }}模式？
+            切換為{{ ui.pendingFormFactorConfirm === 'car' ? '車機駕駛艙' : 'Android TV 大屏' }}模式？
           </div>
           <p class="m-0 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-            当前设备识别为{{ detectedFormFactor === 'tablet' ? '平板' : '手机' }}，大屏布局专用于横向车载/电视屏幕。切入后若
-            <strong class="text-[var(--text-primary)]">12 秒内未点击保留</strong>，将自动恢复手机模式；您也可随时点击右下角悬浮胶囊一键退回。
+            當前裝置識別為{{ detectedFormFactor === 'tablet' ? '平板' : '手機' }}，大屏佈局專用於橫向車載/電視螢幕。切入後若
+            <strong class="text-[var(--text-primary)]">12 秒內未點擊保留</strong>，將自動恢復手機模式；您也可隨時點擊右下角懸浮膠囊一鍵退回。
           </p>
         </div>
         <div class="grid grid-cols-2 gap-2.5">
@@ -953,7 +953,7 @@ onMounted(async () => {
             data-form-factor-confirm-ok
             @click="confirmPendingFormFactorSwitch"
           >
-            切换并预览
+            切換並預覽
           </button>
         </div>
       </div>
@@ -970,10 +970,10 @@ onMounted(async () => {
     >
       <div class="min-w-0 flex-1">
         <div class="text-[12.5px] font-bold leading-snug truncate">
-          {{ carMode ? '车机模式预览' : 'TV 大屏模式预览' }} · {{ ui.formFactorRevertSeconds }}s 后自动退回
+          {{ carMode ? '車機模式預覽' : 'TV 大屏模式預覽' }} · {{ ui.formFactorRevertSeconds }}s 後自動退回
         </div>
         <div class="text-[11px] text-white/70 truncate">
-          若当前屏幕排版不便操作，等待倒计时结束即可自动恢复
+          若當前螢幕排版不便操作，等待倒計時結束即可自動恢復
         </div>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
@@ -1007,7 +1007,7 @@ onMounted(async () => {
     @click="exitManualFormFactorPreview"
   >
     <Icon :icon="iconX" class="w-3.5 h-3.5 shrink-0" />
-    <span>返回手机模式</span>
+    <span>返回手機模式</span>
   </button>
 
   <!-- Smart Continue-Playing Dynamic-Island Floating Pill (Mobile / Tablet Top Anchor, Swipe-Up to Dismiss) -->
@@ -1053,7 +1053,7 @@ onMounted(async () => {
       <div class="min-w-0 flex-1 leading-tight">
         <div class="flex items-center gap-1.5 text-[10.5px] font-semibold text-[var(--text-secondary)] truncate">
           <span class="am-accent-text shrink-0">
-            {{ connect.continuePlayingPrompt.remoteState === 'playing' ? '正在播放' : '刚刚暂停' }}
+            {{ connect.continuePlayingPrompt.remoteState === 'playing' ? '正在播放' : '剛剛暫停' }}
           </span>
           <span class="truncate">
             · {{ formatDevicePlatformLabel(connect.continuePlayingPrompt.platform) }}「{{ connect.continuePlayingPrompt.deviceName }}」
@@ -1074,12 +1074,12 @@ onMounted(async () => {
         @click="handleContinueFromRemoteOnMobile"
       >
         <Icon :icon="iconPlayerPlayFilled" class="w-3 h-3" />
-        <span>{{ pullingContinueMobile ? '接力中' : '继续' }}</span>
+        <span>{{ pullingContinueMobile ? '接力中' : '繼續' }}</span>
       </button>
       <button
         type="button"
         class="w-6.5 h-6.5 rounded-full border-0 bg-[var(--bg-subtle)] text-[var(--text-secondary)] flex items-center justify-center shrink-0 am-tap"
-        aria-label="关闭续播提示"
+        aria-label="關閉續播提示"
         @click="connect.dismissContinuePlayingPrompt()"
       >
         <Icon :icon="iconX" class="w-3.5 h-3.5" />
@@ -1095,7 +1095,7 @@ onMounted(async () => {
       class="fixed top-[calc(var(--safe-top)+8px)] left-1/2 -translate-x-1/2 z-[114] px-3.5 py-1.5 rounded-full bg-[#1c1c1e]/92 text-white text-[11.5px] font-semibold flex items-center gap-2 whitespace-nowrap max-w-[90vw] shadow-md pointer-events-none"
     >
       <span class="w-2 h-2 rounded-full bg-[#ff9f0a] shrink-0" />
-      <span class="truncate">当前无网络连接，恢复后将自动重连</span>
+      <span class="truncate">當前無網路連線，恢復後將自動重連</span>
     </div>
   </Transition>
 

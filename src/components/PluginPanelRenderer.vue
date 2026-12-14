@@ -181,7 +181,7 @@ async function copyCode(code: string) {
   if (!code) return;
   echoSystem.haptic('success');
   await echoSystem.copyToClipboard(code);
-  ui.showToast('已复制到剪贴板');
+  ui.showToast('已複製到剪貼簿');
 }
 
 function toggleCollapsible(id: string) {
@@ -221,14 +221,14 @@ onUnmounted(() => {
       v-if="loading && !view"
       class="rounded-[22px] bg-[var(--bg-card)] p-6 text-center text-[13px] text-[var(--text-secondary)] shadow-xs"
     >
-      正在加载面板…
+      正在載入面板…
     </div>
 
     <div
       v-else-if="!view"
       class="rounded-[22px] bg-[var(--bg-card)] p-5 text-center text-[13px] text-[var(--text-secondary)] shadow-xs"
     >
-      该扩展在后台自动生效，无需额外配置。
+      該擴充套件在後臺自動生效，無需額外配置。
     </div>
 
     <template v-else>
@@ -567,7 +567,7 @@ onUnmounted(() => {
                 <input
                   v-model="inputDrafts[blk.id]"
                   type="text"
-                  :placeholder="blk.placeholder || '搜索…'"
+                  :placeholder="blk.placeholder || '搜尋…'"
                   class="flex-1 min-w-0 h-full bg-transparent border-0 outline-none text-[13px] text-[var(--text-primary)]"
                   @keydown.enter="submitTextInput(blk.id, blk.action)"
                 />
@@ -601,7 +601,7 @@ onUnmounted(() => {
                 v-if="!blk.items.length"
                 class="rounded-2xl bg-[var(--bg-subtle)]/45 px-3.5 py-5 text-center text-[12.5px] text-[var(--text-secondary)]"
               >
-                {{ blk.emptyText || '暂无分类项目' }}
+                {{ blk.emptyText || '暫無分類專案' }}
               </div>
               <div
                 v-else
@@ -777,7 +777,7 @@ onUnmounted(() => {
                 @click="copyCode(blk.code)"
               >
                 <Icon :icon="iconCopy" class="w-3.5 h-3.5" />
-                <span>复制</span>
+                <span>複製</span>
               </button>
             </div>
 
@@ -877,7 +877,7 @@ onUnmounted(() => {
                   :disabled="Boolean(actingKey)"
                   @click="submitTextInput(blk.id, blk.action)"
                 >
-                  {{ blk.submitLabel || '保存' }}
+                  {{ blk.submitLabel || '儲存' }}
                 </button>
               </div>
               <div v-if="blk.hint" class="text-[11.5px] text-[var(--text-tertiary)] leading-relaxed px-1">
@@ -924,7 +924,7 @@ onUnmounted(() => {
                         : 'text-[var(--text-secondary)]'
                   "
                 >
-                  {{ st.detail || (st.status === 'skipped' ? '已跳过' : '') }}
+                  {{ st.detail || (st.status === 'skipped' ? '已跳過' : '') }}
                 </span>
               </div>
             </div>
@@ -935,7 +935,7 @@ onUnmounted(() => {
                 <div class="text-[12.5px] font-semibold text-[var(--text-primary)]">{{ blk.title }}</div>
                 <div class="flex items-center gap-2.5 text-[10.5px] text-[var(--text-tertiary)] shrink-0">
                   <span class="inline-flex items-center gap-1">
-                    <span class="w-2 h-2 rounded-full am-accent-bg inline-block" />已签
+                    <span class="w-2 h-2 rounded-full am-accent-bg inline-block" />已籤
                   </span>
                   <span class="inline-flex items-center gap-1">
                     <span class="w-2 h-2 rounded-full ring-1 ring-[var(--accent)] inline-block" />今日
@@ -1047,7 +1047,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- Native Track List Block (MELUNE Liquid Glass Song Rows) -->
+            <!-- Native Track List Block (MIYIN Liquid Glass Song Rows) -->
             <div v-else-if="blk.type === 'track-list'" class="space-y-2" data-plugin-track-list>
               <div v-if="blk.title" class="text-[12px] font-medium text-[var(--text-secondary)]">
                 {{ blk.title }}
@@ -1056,7 +1056,7 @@ onUnmounted(() => {
                 v-if="!blk.items.length"
                 class="rounded-2xl bg-[var(--bg-subtle)]/45 px-3.5 py-5 text-center text-[12.5px] text-[var(--text-secondary)]"
               >
-                {{ blk.emptyText || '暂无曲目' }}
+                {{ blk.emptyText || '暫無曲目' }}
               </div>
               <div
                 v-else
@@ -1170,7 +1170,7 @@ onUnmounted(() => {
                   referrerpolicy="no-referrer"
                   class="w-full h-full object-contain"
                 />
-                <span v-else class="text-[11px] text-[#666]">生成二维码中…</span>
+                <span v-else class="text-[11px] text-[#666]">生成二維碼中…</span>
               </div>
               <div v-if="blk.statusText" class="text-[12.5px] font-semibold am-accent-text">
                 {{ blk.statusText }}
@@ -1261,7 +1261,7 @@ onUnmounted(() => {
                       :disabled="item.disabled || Boolean(actingKey)"
                       @click="runAction(item.action, item.payload, `act:${item.id || ai}`)"
                     >
-                      {{ item.actionLabel || (item.variant === 'danger' ? '删除' : '执行') }}
+                      {{ item.actionLabel || (item.variant === 'danger' ? '刪除' : '執行') }}
                     </button>
                   </div>
                 </div>
@@ -1311,7 +1311,7 @@ onUnmounted(() => {
                           referrerpolicy="no-referrer"
                           class="w-full h-full object-contain"
                         />
-                        <span v-else class="text-[11px] text-[#666]">生成二维码中…</span>
+                        <span v-else class="text-[11px] text-[#666]">生成二維碼中…</span>
                       </div>
                       <div v-if="sub.statusText" class="text-[12.5px] font-semibold am-accent-text">
                         {{ sub.statusText }}
@@ -1373,7 +1373,7 @@ onUnmounted(() => {
                         :disabled="Boolean(actingKey)"
                         @click="submitTextInput(sub.id, sub.action)"
                       >
-                        {{ sub.submitLabel || '保存' }}
+                        {{ sub.submitLabel || '儲存' }}
                       </button>
                     </div>
                     <div v-if="sub.hint" class="text-[11px] text-[var(--text-tertiary)] leading-snug px-1">

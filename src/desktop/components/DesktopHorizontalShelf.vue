@@ -91,7 +91,7 @@ onUnmounted(() => {
             type="button"
             class="w-6.5 h-6.5 rounded-full border border-[var(--hairline)] bg-[var(--bg-card)] hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30 flex items-center justify-center cursor-pointer transition-colors duration-120"
             :disabled="!canScrollLeft"
-            aria-label="向左滚动"
+            aria-label="向左滾動"
             @click="scrollByPage(-1)"
           >
             <Icon :icon="iconChevronLeft" class="w-3.5 h-3.5" />
@@ -100,7 +100,7 @@ onUnmounted(() => {
             type="button"
             class="w-6.5 h-6.5 rounded-full border border-[var(--hairline)] bg-[var(--bg-card)] hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30 flex items-center justify-center cursor-pointer transition-colors duration-120"
             :disabled="!canScrollRight"
-            aria-label="向右滚动"
+            aria-label="向右滾動"
             @click="scrollByPage(1)"
           >
             <Icon :icon="iconChevronRight" class="w-3.5 h-3.5" />
@@ -123,7 +123,7 @@ onUnmounted(() => {
         v-if="canScrollLeft"
         type="button"
         class="dt-popover absolute left-2 top-[40%] -translate-y-1/2 z-20 w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-primary)] opacity-0 group-hover/shelf:opacity-100 hover:scale-105 active:scale-95 transition-all duration-120 cursor-pointer"
-        aria-label="向左滚动"
+        aria-label="向左滾動"
         @click="scrollByPage(-1)"
       >
         <Icon :icon="iconChevronLeft" class="w-4.5 h-4.5" />
@@ -142,7 +142,7 @@ onUnmounted(() => {
         v-if="canScrollRight"
         type="button"
         class="dt-popover absolute right-2 top-[40%] -translate-y-1/2 z-20 w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-primary)] opacity-0 group-hover/shelf:opacity-100 hover:scale-105 active:scale-95 transition-all duration-120 cursor-pointer"
-        aria-label="向右滚动"
+        aria-label="向右滾動"
         @click="scrollByPage(1)"
       >
         <Icon :icon="iconChevronRight" class="w-4.5 h-4.5" />

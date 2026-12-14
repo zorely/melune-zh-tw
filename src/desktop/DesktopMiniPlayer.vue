@@ -260,7 +260,7 @@ function onWheelVolume(e: WheelEvent) {
                   ? 'bg-[var(--dt-selected-row)] am-accent-text'
                   : 'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--dt-hover-row)]'
               "
-              :title="alwaysOnTop ? '取消窗口置顶' : '窗口始终置顶'"
+              :title="alwaysOnTop ? '取消視窗置頂' : '視窗始終置頂'"
               data-mini-pin-btn
               @click.stop="toggleAlwaysOnTop"
             >
@@ -274,7 +274,7 @@ function onWheelVolume(e: WheelEvent) {
                   ? 'bg-[var(--dt-selected-row)] am-accent-text'
                   : 'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--dt-hover-row)]'
               "
-              :title="queueExpanded ? '收起待播队列' : '展开待播队列'"
+              :title="queueExpanded ? '收起待播佇列' : '展開待播佇列'"
               data-mini-queue-toggle
               @click.stop="toggleMiniQueue"
             >
@@ -368,11 +368,11 @@ function onWheelVolume(e: WheelEvent) {
       @wheel.stop
     >
       <div class="px-1.5 pb-0.5 flex items-center justify-between text-[10.5px] font-semibold text-[var(--text-tertiary)]">
-        <span>待播队列</span>
+        <span>待播佇列</span>
         <span class="tabular-nums">{{ player.queue.length }} 首</span>
       </div>
       <div v-if="!player.queue.length" class="py-6 text-center text-[11.5px] text-[var(--text-tertiary)]">
-        暂无待播歌曲
+        暫無待播歌曲
       </div>
       <button
         v-for="(item, idx) in player.queue.slice(0, 24)"

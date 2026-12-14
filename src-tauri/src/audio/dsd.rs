@@ -217,12 +217,12 @@ pub fn parse_dsd_header<R: Read + Seek>(reader: &mut R) -> Result<DsdStreamInfo,
     reader.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
 
     let mut magic = [0u8; 4];
-    reader.read_exact(&mut magic).map_err(|e| format!("读取 DSD 头部失败: {e}"))?;
+    reader.read_exact(&mut magic).map_err(|e| format!("讀取 DSD 頭部失敗: {e}"))?;
 
     if &magic == b"DSD " {
         // Sony DSF Container
         let mut dsd_rest = [0u8; 24];
-        reader.read_exact(&mut dsd_rest).map_err(|e| format!("DSF 头损坏: {e}"))?;
+        reader.read_exact(&mut dsd_rest).map_err(|e| format!("DSF 頭損壞: {e}"))?;
         let chunk_size = read_u64_le(&dsd_rest[0..8]);
         let metadata_offset = read_u64_le(&dsd_rest[16..24]);
         if chunk_size > 28 {
@@ -230,14 +230,14 @@ pub fn parse_dsd_header<R: Read + Seek>(reader: &mut R) -> Result<DsdStreamInfo,
         }
 
         let mut fmt = [0u8; 52];
-        reader.read_exact(&mut fmt).map_err(|e| format!("DSF fmt 块损坏: {e}"))?;
+        reader.read_exact(&mut fmt).map_err(|e| format!("DSF fmt 塊損壞: {e}"))?;
         if &fmt[0..4] != b"fmt " {
-            return Err("DSF 缺少 fmt 块".to_string());
+            return Err("DSF 缺少 fmt 塊".to_string());
         }
         let fmt_size = read_u64_le(&fmt[4..12]);
         let format_id = read_u32_le(&fmt[16..20]);
         if format_id != 0 {
-            return Err("不支持非标准压缩 DSF 格式".to_string());
+            return Err("不支援非標準壓縮 DSF 格式".to_string());
         }
         let channels = read_u32_le(&fmt[24..28]).max(1);
         let sample_rate_hz = read_u32_le(&fmt[28..32]);
@@ -252,9 +252,9 @@ pub fn parse_dsd_header<R: Read + Seek>(reader: &mut R) -> Result<DsdStreamInfo,
         }
 
         let mut data_hdr = [0u8; 12];
-        reader.read_exact(&mut data_hdr).map_err(|e| format!("DSF data 块损坏: {e}"))?;
+        reader.read_exact(&mut data_hdr).map_err(|e| format!("DSF data 塊損壞: {e}"))?;
         if &data_hdr[0..4] != b"data" {
-            return Err("DSF 缺少 data 块".to_string());
+            return Err("DSF 缺少 data 塊".to_string());
         }
         let data_chunk_size = read_u64_le(&data_hdr[4..12]);
         let data_offset = reader.stream_position().map_err(|e| e.to_string())?;
@@ -276,10 +276,10 @@ pub fn parse_dsd_header<R: Read + Seek>(reader: &mut R) -> Result<DsdStreamInfo,
     } else if &magic == b"FRM8" {
         // Philips DSDIFF (.dff) Container
         let mut frm_rest = [0u8; 12];
-        reader.read_exact(&mut frm_rest).map_err(|e| format!("DFF 头损坏: {e}"))?;
+        reader.read_exact(&mut frm_rest).map_err(|e| format!("DFF 頭損壞: {e}"))?;
         let form_end = (12 + read_u64_be(&frm_rest[0..8])).min(file_len);
         if &frm_rest[8..12] != b"DSD " {
-            return Err("无效的 DFF 表单标识".to_string());
+            return Err("無效的 DFF 表單標識".to_string());
         }
 
         let mut sample_rate_hz = DSD64_BASE_RATE;
@@ -345,10 +345,10 @@ pub fn parse_dsd_header<R: Read + Seek>(reader: &mut R) -> Result<DsdStreamInfo,
         }
 
         if is_dst {
-            return Err("暂不支持 DST 压缩封装的 DFF 文件，请使用未压缩 DSF/DFF".to_string());
+            return Err("暫不支援 DST 壓縮封裝的 DFF 檔案，請使用未壓縮 DSF/DFF".to_string());
         }
         if data_offset == 0 || data_byte_len == 0 {
-            return Err("DFF 文件中未找到有效 DSD 音轨数据".to_string());
+            return Err("DFF 檔案中未找到有效 DSD 音軌資料".to_string());
         }
 
         let sample_count_per_channel = (data_byte_len / channels as u64) * 8;
@@ -364,7 +364,7 @@ pub fn parse_dsd_header<R: Read + Seek>(reader: &mut R) -> Result<DsdStreamInfo,
             metadata_offset: 0,
         })
     } else {
-        Err("不支持的 DSD 文件头标识".to_string())
+        Err("不支援的 DSD 檔案頭標識".to_string())
     }
 }
 
@@ -435,7 +435,7 @@ pub fn decode_dsd_file_into_deck(
     let mut file = match File::open(file_path) {
         Ok(f) => f,
         Err(e) => {
-            let msg = format!("无法打开 DSD 文件: {e}");
+            let msg = format!("無法開啟 DSD 檔案: {e}");
             on_error(msg.clone());
             return Err(msg);
         }

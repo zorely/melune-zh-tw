@@ -61,8 +61,8 @@ function wakeControls(autoHide = true) {
 const focusedQualityBadge = computed(() => {
   if (!isFocusedCurrent.value || !player.sourceTag) return '';
   const tag = String(player.sourceTag).trim();
-  if (/flac|无损|sq|hires|hi-res|ape|wav/i.test(tag) && !tag.includes('无损')) {
-    return `${tag.toUpperCase()} 无损`;
+  if (/flac|無損|sq|hires|hi-res|ape|wav/i.test(tag) && !tag.includes('無損')) {
+    return `${tag.toUpperCase()} 無損`;
   }
   return tag;
 });

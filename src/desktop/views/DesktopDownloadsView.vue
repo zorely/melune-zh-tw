@@ -59,14 +59,14 @@ const pickerSelectedKeys = ref<Set<string>>(new Set());
 const tabOptions = computed(() => [
   { id: 'active', label: `${t('desktop.downloads.tabActive')} (${downloads.activeTabCount})` },
   { id: 'done', label: `${t('desktop.downloads.tabDone')} (${downloads.completedTasks.length})` },
-  { id: 'pick', label: isEn.value ? 'Pick Tracks' : '挑歌下载' },
-  { id: 'settings', label: isEn.value ? 'Policy' : '下载策略' },
+  { id: 'pick', label: isEn.value ? 'Pick Tracks' : '挑歌下載' },
+  { id: 'settings', label: isEn.value ? 'Policy' : '下載策略' },
 ]);
 
 const qualityOptions = computed(() => [
-  { id: 'flac', label: 'FLAC 无损' },
+  { id: 'flac', label: 'FLAC 無損' },
   { id: '320', label: '320k HQ' },
-  { id: '128', label: '128k 标准' },
+  { id: '128', label: '128k 標準' },
 ]);
 
 const nameFormatOptions = computed(() => [
@@ -76,10 +76,10 @@ const nameFormatOptions = computed(() => [
 ]);
 
 const concurrencyOptions = [
-  { id: '1', label: '1 线程' },
-  { id: '2', label: '2 线程' },
-  { id: '3', label: '3 线程' },
-  { id: '4', label: '4 线程' },
+  { id: '1', label: '1 執行緒' },
+  { id: '2', label: '2 執行緒' },
+  { id: '3', label: '3 執行緒' },
+  { id: '4', label: '4 執行緒' },
 ];
 
 const visibleTasks = computed<DesktopDownloadTask[]>(() => {
@@ -342,10 +342,10 @@ onMounted(() => {
             <h1 class="dt-apple-title">{{ t('desktop.downloads.title') }}</h1>
             <div class="flex flex-wrap items-center gap-2 mt-2" data-downloads-overview-strip>
               <span class="dt-glass-pill-control px-2.5 py-1 rounded-full text-[11.5px] font-medium text-[var(--text-secondary)] tabular-nums">
-                已下载 <strong class="am-accent-text font-bold">{{ downloads.completedTasks.length }}</strong> 首 · {{ formatFileSize(downloads.totalCompletedBytes) }}
+                已下載 <strong class="am-accent-text font-bold">{{ downloads.completedTasks.length }}</strong> 首 · {{ formatFileSize(downloads.totalCompletedBytes) }}
               </span>
               <span class="dt-glass-pill-control px-2.5 py-1 rounded-full text-[11.5px] font-medium text-[var(--text-secondary)] tabular-nums">
-                队列 <strong class="text-[var(--text-primary)] font-bold">{{ downloads.activeCount }}</strong>
+                佇列 <strong class="text-[var(--text-primary)] font-bold">{{ downloads.activeCount }}</strong>
                 <template v-if="downloads.currentTotalSpeedBytesPerSec > 0">
                   · {{ formatFileSize(downloads.currentTotalSpeedBytesPerSec) }}/s
                 </template>
@@ -355,7 +355,7 @@ onMounted(() => {
                 class="dt-glass-pill-control px-2.5 py-1 rounded-full text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
                 @click="activeTab = 'settings'"
               >
-                {{ downloads.preferredQuality.toUpperCase() }} · {{ downloads.maxConcurrency }}× · {{ downloads.writeLrc ? '.LRC' : '纯音频' }}
+                {{ downloads.preferredQuality.toUpperCase() }} · {{ downloads.maxConcurrency }}× · {{ downloads.writeLrc ? '.LRC' : '純音訊' }}
               </button>
               <button
                 type="button"
@@ -376,7 +376,7 @@ onMounted(() => {
               @click="activeTab = 'pick'"
             >
               <Icon :icon="iconPlus" class="w-4 h-4" />
-              <span>挑歌下载</span>
+              <span>挑歌下載</span>
             </button>
             <button type="button" class="dt-ghost-btn !rounded-full" @click="downloads.openDownloadDir()">
               <Icon :icon="iconFolderOpen" class="w-4 h-4" />
@@ -517,10 +517,10 @@ onMounted(() => {
             <Icon :icon="iconDownload" class="w-6 h-6" />
           </span>
           <div class="text-[15px] font-bold text-[var(--text-primary)]">
-            {{ activeTab === 'done' ? '还没有已下载的曲目' : '当前没有进行中的下载任务' }}
+            {{ activeTab === 'done' ? '還沒有已下載的曲目' : '當前沒有進行中的下載任務' }}
           </div>
           <p class="text-[12.5px] text-[var(--text-secondary)] m-0 max-w-[380px]">
-            从你的歌单或当前播放队列批量挑歌，支持 FLAC 无损、内嵌封面标签与双语 .LRC 同步写入。
+            從你的播放清單或當前播放佇列批次挑歌，支援 FLAC 無損、內嵌封面標籤與雙語 .LRC 同步寫入。
           </p>
           <button
             type="button"
@@ -528,7 +528,7 @@ onMounted(() => {
             @click="activeTab = 'pick'"
           >
             <Icon :icon="iconPlus" class="w-4 h-4" />
-            <span>前往挑歌下载</span>
+            <span>前往挑歌下載</span>
           </button>
         </section>
 
@@ -699,12 +699,12 @@ onMounted(() => {
             @click="selectPickerQueue"
           >
             <Icon :icon="iconMusic" class="w-4 h-4 shrink-0" />
-            <span class="flex-1 text-[13px] truncate">当前播放队列</span>
+            <span class="flex-1 text-[13px] truncate">當前播放佇列</span>
             <span class="text-[11px] tabular-nums opacity-70">{{ player.queue.length }}</span>
           </button>
 
           <div class="px-3 pt-3 pb-1.5 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[var(--text-tertiary)]">
-            我的歌单 ({{ playlistsStore.playlists.length }})
+            我的播放清單 ({{ playlistsStore.playlists.length }})
           </div>
 
           <div class="flex-1 min-h-0 overflow-y-auto dt-scroll space-y-0.5 pr-0.5">
@@ -735,7 +735,7 @@ onMounted(() => {
             </button>
             <div v-if="!playlistsStore.playlists.length" class="py-8 px-3 text-center text-[11.5px] text-[var(--text-tertiary)]">
               <Icon :icon="iconPlaylist" class="w-5 h-5 mx-auto mb-1.5 opacity-50" />
-              登录后可从云端歌单批量挑歌
+              登入後可從雲端播放清單批次挑歌
             </div>
           </div>
         </aside>
@@ -749,14 +749,14 @@ onMounted(() => {
               <input
                 v-model="pickerSearchQuery"
                 type="text"
-                placeholder="在当前列表中筛选歌曲、歌手…"
+                placeholder="在當前列表中篩選歌曲、歌手…"
                 class="flex-1 min-w-0 bg-transparent border-0 outline-none text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
               />
             </div>
 
             <div class="flex items-center gap-3 shrink-0">
               <label class="flex items-center gap-2 text-[12px] text-[var(--text-secondary)] cursor-pointer">
-                <span>跳过已下载</span>
+                <span>跳過已下載</span>
                 <button
                   type="button"
                   role="switch"
@@ -776,8 +776,8 @@ onMounted(() => {
               >
                 {{
                   filteredPickerSongs.length > 0 && filteredPickerSongs.every((i) => pickerSelectedKeys.has(i.key))
-                    ? '取消全选'
-                    : `全选 (${filteredPickerSongs.length})`
+                    ? '取消全選'
+                    : `全選 (${filteredPickerSongs.length})`
                 }}
               </button>
             </div>
@@ -794,7 +794,7 @@ onMounted(() => {
               class="py-16 text-center text-[13px] text-[var(--text-tertiary)] space-y-1.5"
             >
               <Icon :icon="iconDisc" class="w-8 h-8 mx-auto opacity-45" />
-              <div>当前来源暂无可挑选曲目</div>
+              <div>當前來源暫無可挑選曲目</div>
             </div>
 
             <button
@@ -843,7 +843,7 @@ onMounted(() => {
                 v-if="downloads.isSongAlreadyDownloaded(item.song)"
                 class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-500/14 text-emerald-500 shrink-0"
               >
-                已下载
+                已下載
               </span>
             </button>
           </div>
@@ -851,9 +851,9 @@ onMounted(() => {
           <!-- Inline Sticky Bottom Action Footer -->
           <div class="px-4 py-3 border-t border-[var(--dt-hairline)] bg-[var(--dt-glass-pill-bg)] flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div class="text-[12px] text-[var(--text-secondary)] tabular-nums">
-              已选 <strong class="text-[var(--text-primary)]">{{ pickerSelectedSummary.total }}</strong> 首
+              已選 <strong class="text-[var(--text-primary)]">{{ pickerSelectedSummary.total }}</strong> 首
               <span v-if="pickerSelectedSummary.skippedDone > 0">
-                （跳过已下载 {{ pickerSelectedSummary.skippedDone }} 首 · 实际 {{ pickerSelectedSummary.actual }} 首）
+                （跳過已下載 {{ pickerSelectedSummary.skippedDone }} 首 · 實際 {{ pickerSelectedSummary.actual }} 首）
               </span>
             </div>
 
@@ -865,7 +865,7 @@ onMounted(() => {
                 @click="submitPickerEnqueue(true)"
               >
                 <Icon :icon="iconPlayerPause" class="w-3.5 h-3.5" />
-                <span>加入暂不开始</span>
+                <span>加入暫不開始</span>
               </button>
               <button
                 type="button"
@@ -874,7 +874,7 @@ onMounted(() => {
                 @click="submitPickerEnqueue(false)"
               >
                 <Icon :icon="iconDownload" class="w-4 h-4" />
-                <span>开始下载 ({{ pickerSelectedSummary.actual }})</span>
+                <span>開始下載 ({{ pickerSelectedSummary.actual }})</span>
               </button>
             </div>
           </div>
@@ -893,7 +893,7 @@ onMounted(() => {
         <section class="dt-glass-card rounded-[18px] divide-y divide-[var(--dt-hairline)]">
           <div class="px-5 py-3.5">
             <div class="text-[13.5px] font-bold text-[var(--text-primary)]">{{ t('desktop.downloads.groupEngine') }}</div>
-            <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">无损优先下载与多任务并发调度策略</div>
+            <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">無損優先下載與多工併發排程策略</div>
           </div>
 
           <div class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -933,7 +933,7 @@ onMounted(() => {
         <section class="dt-glass-card rounded-[18px] divide-y divide-[var(--dt-hairline)]">
           <div class="px-5 py-3.5">
             <div class="text-[13.5px] font-bold text-[var(--text-primary)]">{{ t('desktop.downloads.groupMetadata') }}</div>
-            <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">自动写入 ID3 / Vorbis 封面与双语歌词文件</div>
+            <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">自動寫入 ID3 / Vorbis 封面與雙語歌詞檔案</div>
           </div>
 
           <div class="px-5 py-3 flex items-center justify-between gap-3">
@@ -1004,7 +1004,7 @@ onMounted(() => {
           </div>
 
           <div class="px-5 py-3 flex items-center justify-between gap-3">
-            <span class="text-[13px] font-medium text-[var(--text-primary)]">按歌单名称自动创建子目录</span>
+            <span class="text-[13px] font-medium text-[var(--text-primary)]">按播放清單名稱自動建立子目錄</span>
             <button
               type="button"
               role="switch"

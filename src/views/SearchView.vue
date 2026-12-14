@@ -21,6 +21,9 @@ import { useCollapsingTitle } from '@/composables/useCollapsingTitle';
 import AvatarButton from '@/components/AvatarButton.vue';
 import SongRow from '@/components/SongRow.vue';
 import PlaylistCover from '@/components/PlaylistCover.vue';
+import AlbumStackView from '@/components/AlbumStackView.vue';
+import AlbumDisplayToggle from '@/components/AlbumDisplayToggle.vue';
+import { useSettingsStore } from '@/stores/settings';
 
 type SearchTab = 'song' | 'artist' | 'album' | 'playlist';
 
@@ -29,6 +32,7 @@ const network = useNetworkStore();
 const player = usePlayerStore();
 const plugins = usePluginsStore();
 const { t, effectiveLocale } = useI18n();
+const settings = useSettingsStore();
 const { scrollContainerRef, largeTitleOpacity, compactTitleOpacity, headerGlassActive, onScroll } = useCollapsingTitle();
 
 const HISTORY_KEY = 'search.history.v1';
@@ -386,7 +390,14 @@ function openAlbum(al: AlbumSummary) {
           <!-- Tab 3: Albums -->
           <div v-else-if="activeTab === 'album'" key="search-album" class="px-5">
             <div v-if="!albums.length" class="py-12 text-center text-[var(--text-secondary)] text-[14px]">{{ t('search.noResults') }}</div>
-            <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            <template v-else>
+              <div class="flex justify-end pb-3"><AlbumDisplayToggle /></div>
+              <AlbumStackView
+                v-if="settings.albumDisplayMode === 'stack'"
+                :items="albums"
+                @select="(item) => openAlbum(item as AlbumSummary)"
+              />
+              <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-4">
               <div
                 v-for="al in albums"
                 :key="al.id"
@@ -402,7 +413,8 @@ function openAlbum(al: AlbumSummary) {
                   {{ al.artist }}<template v-if="al.publishDate"> · {{ al.publishDate.slice(0, 4) }}</template>
                 </div>
               </div>
-            </div>
+              </div>
+            </template>
           </div>
 
           <!-- Tab 4: Playlists -->

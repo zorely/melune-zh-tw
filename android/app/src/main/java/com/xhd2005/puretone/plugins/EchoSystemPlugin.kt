@@ -940,7 +940,7 @@ class EchoSystemPlugin : Plugin() {
                     .put("granted", false)
                     .put("permissionGranted", false)
                     .put("started", false)
-                    .put("error", "未获得麦克风录音权限"),
+                    .put("error", "未獲得麥克風錄音權限"),
             )
             return
         }
@@ -1195,7 +1195,7 @@ class EchoSystemPlugin : Plugin() {
                 if (isFileScheme) {
                     val file = File(if (parsedUri.scheme == "file") (parsedUri.path ?: rawUri) else rawUri)
                     if (!file.isFile) {
-                        call.reject("文件不存在或无法访问")
+                        call.reject("檔案不存在或無法訪問")
                         return@execute
                     }
                     fileName = file.name
@@ -1257,7 +1257,7 @@ class EchoSystemPlugin : Plugin() {
                     } else {
                         context.contentResolver.openInputStream(parsedUri)
                     } ?: run {
-                        call.reject("无法读取所选音频文件流")
+                        call.reject("無法讀取所選音訊檔案流")
                         return@execute
                     }
                     input.use { stream ->
@@ -1297,7 +1297,7 @@ class EchoSystemPlugin : Plugin() {
                         .put("supported", supported),
                 )
             } catch (e: Exception) {
-                call.reject("读取文件元信息失败: ${e.message}", e)
+                call.reject("讀取檔案元資訊失敗: ${e.message}", e)
             }
         }
     }
@@ -1369,7 +1369,7 @@ class EchoSystemPlugin : Plugin() {
                     if (!readViaPfd) {
                         val stream = context.contentResolver.openInputStream(parsedUri)
                             ?: run {
-                                call.reject("无法打开音频文件流")
+                                call.reject("無法開啟音訊檔案流")
                                 return@execute
                             }
                         stream.use { s ->
@@ -1410,7 +1410,7 @@ class EchoSystemPlugin : Plugin() {
                         .put("eof", eof),
                 )
             } catch (e: Exception) {
-                call.reject("读取音频分片失败: ${e.message}", e)
+                call.reject("讀取音訊分片失敗: ${e.message}", e)
             }
         }
     }
@@ -1770,7 +1770,7 @@ class EchoSystemPlugin : Plugin() {
                         .put("skippedUnsupported", skippedUnsupported),
                 )
             } catch (e: Exception) {
-                call.reject("扫描文件夹音频失败: ${e.message}", e)
+                call.reject("掃描資料夾音訊失敗: ${e.message}", e)
             }
         }
     }
@@ -1894,7 +1894,7 @@ class EchoSystemPlugin : Plugin() {
                             } else if (fallbackDataPath.isNotBlank()) {
                                 extractRelativeAudioFolderPath(fallbackDataPath, isRelativeColumn = false)
                             } else {
-                                "根目录"
+                                "根目錄"
                             }
                             val folder = normalizeLocalAudioFolder(relPath)
                             val rawArtistPreview = if (artistIdx >= 0) cursor.getString(artistIdx)?.trim().orEmpty() else ""
@@ -2116,7 +2116,7 @@ class EchoSystemPlugin : Plugin() {
 
                             if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
                                 if (depth < safMaxDepth && !displayName.startsWith(".")) {
-                                    val subRel = if (curRelPath == "根目录") displayName else "$curRelPath/$displayName"
+                                    val subRel = if (curRelPath == "根目錄") displayName else "$curRelPath/$displayName"
                                     val subDisplay = normalizeLocalAudioFolder(subRel)
                                     val subIsRecording = isRecordingOrSystemAudioPath(subRel, null)
                                     if (!isFolderSelectedByFilter(
@@ -2538,7 +2538,7 @@ class EchoSystemPlugin : Plugin() {
             for (i in 0 until rawCandidates.length()) {
                 val obj = rawCandidates.optJSONObject(i) ?: continue
                 val u = obj.optString("url", "").trim()
-                val lbl = obj.optString("label", "").trim().ifEmpty { "线路 ${i + 1}" }
+                val lbl = obj.optString("label", "").trim().ifEmpty { "線路 ${i + 1}" }
                 if (isUpdateCandidateAllowed(u, expectedSha256)) {
                     candidateList.add(u to lbl)
                 }
@@ -2552,7 +2552,7 @@ class EchoSystemPlugin : Plugin() {
             call.resolve(
                 JSObject()
                     .put("started", false)
-                    .put("message", "更新地址须为 HTTPS，且非 GitHub 镜像须具备有效 SHA-256 完整性校验"),
+                    .put("message", "更新地址須為 HTTPS，且非 GitHub 鏡像須具備有效 SHA-256 完整性校驗"),
             )
             return
         }
@@ -2560,7 +2560,7 @@ class EchoSystemPlugin : Plugin() {
         val safeName = if (rawName.endsWith(".apk", ignoreCase = true)) {
             rawName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         } else {
-            "MELUNE-update.apk"
+            "MIYIN-update.apk"
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
@@ -2577,7 +2577,7 @@ class EchoSystemPlugin : Plugin() {
                 JSObject()
                     .put("started", false)
                     .put("needsInstallPermission", true)
-                    .put("message", "请先开启「允许安装未知应用」，返回后再点击立即安装"),
+                    .put("message", "請先開啟「允許安裝未知應用」，返回後再點擊立即安裝"),
             )
             return
         }
@@ -2586,7 +2586,7 @@ class EchoSystemPlugin : Plugin() {
             call.resolve(
                 JSObject()
                     .put("started", false)
-                    .put("message", "更新包正在下载中，请稍候"),
+                    .put("message", "更新包正在下載中，請稍候"),
             )
             return
         }
@@ -2598,7 +2598,7 @@ class EchoSystemPlugin : Plugin() {
             val updatesDir = File(context.cacheDir, "updates")
             if (!updatesDir.exists()) updatesDir.mkdirs()
             val apkFile = File(updatesDir, safeName)
-            var lastError = "所有更新线路均暂不可达，请稍后重试或点击浏览器加速下载"
+            var lastError = "所有更新線路均暫不可達，請稍後重試或點擊瀏覽器加速下載"
 
             try {
                 for ((idx, pair) in candidateList.withIndex()) {
@@ -2617,11 +2617,11 @@ class EchoSystemPlugin : Plugin() {
                         activeUpdateCall.set(httpCall)
                         val downloadedOk = httpCall.execute().use { res ->
                             if (!res.isSuccessful) {
-                                lastError = "$nodeLabel 失败（HTTP ${res.code}）"
+                                lastError = "$nodeLabel 失敗（HTTP ${res.code}）"
                                 return@use false
                             }
                             val body = res.body ?: run {
-                                lastError = "$nodeLabel 响应为空"
+                                lastError = "$nodeLabel 響應為空"
                                 return@use false
                             }
                             val contentLen = body.contentLength().coerceAtLeast(0L)
@@ -2648,7 +2648,7 @@ class EchoSystemPlugin : Plugin() {
                                             System.arraycopy(buf, 0, headerBytes, headerRead, copyLen)
                                             headerRead += copyLen
                                             if (headerRead == 4 && !isValidApkHeader(headerBytes)) {
-                                                lastError = "$nodeLabel 返回非 APK 内容，正在切换线路"
+                                                lastError = "$nodeLabel 返回非 APK 內容，正在切換線路"
                                                 return@use false
                                             }
                                         }
@@ -2676,13 +2676,13 @@ class EchoSystemPlugin : Plugin() {
                                 return@use false
                             }
                             if (headerRead < 4 || !isValidApkHeader(headerBytes) || downloaded < 1024L * 100L) {
-                                lastError = "$nodeLabel 安装包不完整，正在切换线路"
+                                lastError = "$nodeLabel 安裝包不完整，正在切換線路"
                                 return@use false
                             }
                             if (isValidSha256Hex(expectedSha256)) {
                                 val actualSha = shaDigest.digest().joinToString("") { "%02x".format(it) }
                                 if (!actualSha.equals(expectedSha256, ignoreCase = true)) {
-                                    lastError = "$nodeLabel 完整性校验失败，正在切换安全线路"
+                                    lastError = "$nodeLabel 完整性校驗失敗，正在切換安全線路"
                                     return@use false
                                 }
                             }
@@ -2714,7 +2714,7 @@ class EchoSystemPlugin : Plugin() {
                             notifyUpdateProgress(0L, expectedSizeBytes, 0, false, nodeLabel, null, 0L, true)
                             return@execute
                         }
-                        lastError = "$nodeLabel 连接失败：${e.message ?: "超时"}"
+                        lastError = "$nodeLabel 連線失敗：${e.message ?: "逾時"}"
                     } finally {
                         activeUpdateCall.set(null)
                         if (!apkFile.exists() || apkFile.length() < 1024L * 100L || updateDownloadCancelled.get()) {
@@ -2791,7 +2791,7 @@ class EchoSystemPlugin : Plugin() {
     fun copyToClipboard(call: PluginCall) {
         val text = call.getString("text") ?: ""
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("MELUNE", text))
+        cm.setPrimaryClip(ClipData.newPlainText("MIYIN", text))
         call.resolve()
     }
 
@@ -2828,12 +2828,12 @@ class EchoSystemPlugin : Plugin() {
                         .put("launched", false)
                         .put("savedToGallery", saved)
                         .put("appName", "")
-                        .put("message", if (saved) "二维码已存至相册首张，未检测到酷狗客户端" else "未检测到酷狗客户端"),
+                        .put("message", if (saved) "二維碼已存至相簿首張，未檢測到酷狗客戶端" else "未檢測到酷狗客戶端"),
                 )
                 return@execute
             }
 
-            val appLabel = if (targetPkg == KUGOU_LITE_PKG) "酷狗概念版" else "酷狗音乐"
+            val appLabel = if (targetPkg == KUGOU_LITE_PKG) "酷狗概念版" else "酷狗音樂"
             val launched = try {
                 val launchIntent = context.packageManager.getLaunchIntentForPackage(targetPkg)
                 if (launchIntent != null) {
@@ -2852,7 +2852,7 @@ class EchoSystemPlugin : Plugin() {
                     .put("launched", launched)
                     .put("savedToGallery", saved)
                     .put("appName", appLabel)
-                    .put("message", if (launched) "已存相册首张并打开$appLabel，点扫一扫选取相册即可登录" else "无法唤起$appLabel"),
+                    .put("message", if (launched) "已存相簿首張並開啟$appLabel，點掃一掃選取相簿即可登入" else "無法喚起$appLabel"),
             )
         }
     }
@@ -2880,7 +2880,7 @@ class EchoSystemPlugin : Plugin() {
                     JSObject()
                         .put("launched", false)
                         .put("savedToGallery", saved)
-                        .put("message", "未检测到微信客户端"),
+                        .put("message", "未檢測到微信客戶端"),
                 )
                 return@execute
             }
@@ -2913,7 +2913,7 @@ class EchoSystemPlugin : Plugin() {
                 JSObject()
                     .put("launched", launched)
                     .put("savedToGallery", saved)
-                    .put("message", if (launched) "已保存至相册首张并打开微信" else "无法唤起微信"),
+                    .put("message", if (launched) "已儲存至相簿首張並開啟微信" else "無法喚起微信"),
             )
         }
     }
@@ -2949,7 +2949,7 @@ class EchoSystemPlugin : Plugin() {
             call.reject("Missing base64Image")
             return
         }
-        val title = call.getString("title")?.trim().takeIf { !it.isNullOrBlank() } ?: "分享歌词海报"
+        val title = call.getString("title")?.trim().takeIf { !it.isNullOrBlank() } ?: "分享歌詞海報"
         ioExecutor.execute {
             val cleanB64 = rawB64.substringAfter("base64,", rawB64)
             val bytes = try {
@@ -2974,7 +2974,7 @@ class EchoSystemPlugin : Plugin() {
                 context.startActivity(chooser)
                 call.resolve(JSObject().put("launched", true))
             } catch (e: Exception) {
-                call.resolve(JSObject().put("launched", false).put("message", e.message ?: "无法调起系统分享"))
+                call.resolve(JSObject().put("launched", false).put("message", e.message ?: "無法調起系統分享"))
             }
         }
     }
@@ -3013,20 +3013,20 @@ class EchoSystemPlugin : Plugin() {
                             component = ComponentName(WECHAT_PKG, "com.tencent.mm.ui.tools.ShareImgUI")
                         }
                         context.startActivity(wxDirect)
-                        call.resolve(JSObject().put("launched", true).put("message", "已唤起微信分享，请发给文件传输助手并长按识别"))
+                        call.resolve(JSObject().put("launched", true).put("message", "已喚起微信分享，請發給檔案傳輸助手並長按識別"))
                         return@execute
                     } catch (_: Exception) {
                         // Fallback to generic chooser
                     }
                 }
 
-                val chooser = Intent.createChooser(shareIntent, "发送到微信完成授权").apply {
+                val chooser = Intent.createChooser(shareIntent, "傳送到微信完成授權").apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(chooser)
-                call.resolve(JSObject().put("launched", true).put("message", "请选择微信发送并长按识别登录"))
+                call.resolve(JSObject().put("launched", true).put("message", "請選擇微信傳送並長按識別登入"))
             } catch (e: Exception) {
-                call.resolve(JSObject().put("launched", false).put("message", "唤起微信分享失败：${e.message}"))
+                call.resolve(JSObject().put("launched", false).put("message", "喚起微信分享失敗：${e.message}"))
             }
         }
     }
@@ -3051,7 +3051,7 @@ class EchoSystemPlugin : Plugin() {
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                     put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/MELUNE")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/MIYIN")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
                 val resolver = context.contentResolver
@@ -3063,7 +3063,7 @@ class EchoSystemPlugin : Plugin() {
                 true
             } else {
                 @Suppress("DEPRECATION")
-                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "MELUNE")
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "MIYIN")
                 if (!dir.exists()) dir.mkdirs()
                 val file = File(dir, fileName)
                 file.writeBytes(bytes)
@@ -3155,9 +3155,9 @@ class EchoSystemPlugin : Plugin() {
                 var totalBytes = -1L
                 httpCall.execute().use { res ->
                     if (!res.isSuccessful) {
-                        throw IllegalStateException("HTTP ${res.code} 下载失败")
+                        throw IllegalStateException("HTTP ${res.code} 下載失敗")
                     }
-                    val body = res.body ?: throw IllegalStateException("音频响应体为空")
+                    val body = res.body ?: throw IllegalStateException("音訊響應體為空")
                     totalBytes = body.contentLength()
                     val buf = ByteArray(32 * 1024)
                     var lastEmitMs = 0L
@@ -3168,7 +3168,7 @@ class EchoSystemPlugin : Plugin() {
                         BufferedOutputStream(FileOutputStream(tempFile), 64 * 1024).use { output ->
                             while (true) {
                                 if (cancelledDownloadIds.contains(taskId)) {
-                                    throw IllegalStateException("下载已取消")
+                                    throw IllegalStateException("下載已取消")
                                 }
                                 val read = input.read(buf)
                                 if (read <= 0) break
@@ -3193,7 +3193,7 @@ class EchoSystemPlugin : Plugin() {
                 }
                 activeDownloadCalls.remove(taskId)
                 if (cancelledDownloadIds.contains(taskId)) {
-                    throw IllegalStateException("下载已取消")
+                    throw IllegalStateException("下載已取消")
                 }
 
                 emitDownloadProgress(taskId, receivedBytes, totalBytes, 0L, "tagging")
@@ -3204,7 +3204,7 @@ class EchoSystemPlugin : Plugin() {
                     coverBytes = fetchCoverBytesCapped(coverUrl, 4 * 1024 * 1024)
                 }
 
-                // 4. Stream-write (with metadata embedding when enabled) to SAF or public MediaStore Music/MELUNE
+                // 4. Stream-write (with metadata embedding when enabled) to SAF or public MediaStore Music/MIYIN
                 val mimeType = resolveAudioMime(ext)
                 val meta = AudioTagMetadata(title = title, artist = artist, album = album, lyrics = lyricsText)
                 val shouldEmbed = embedTags && (ext == "mp3" || ext == "flac")
@@ -3232,9 +3232,9 @@ class EchoSystemPlugin : Plugin() {
                 )
             } catch (e: Exception) {
                 if (cancelledDownloadIds.contains(taskId)) {
-                    call.reject("下载已取消")
+                    call.reject("下載已取消")
                 } else {
-                    call.reject(e.message ?: "音频下载失败", e)
+                    call.reject(e.message ?: "音訊下載失敗", e)
                 }
             } finally {
                 activeDownloadCalls.remove(taskId)
@@ -3366,7 +3366,7 @@ class EchoSystemPlugin : Plugin() {
                     curUri,
                     DocumentsContract.Document.MIME_TYPE_DIR,
                     seg,
-                ) ?: throw IllegalStateException("无法在所选目录创建子文件夹：$seg")
+                ) ?: throw IllegalStateException("無法在所選目錄建立子資料夾：$seg")
                 curUri = created
             }
         }
@@ -3383,7 +3383,7 @@ class EchoSystemPlugin : Plugin() {
                 val pathLabel = if (subfolder.isNotEmpty()) "$label/$subfolder/$fullFileName" else "$label/$fullFileName"
                 pathLabel to hit.toString()
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val relDir = if (subfolder.isNotEmpty()) "${Environment.DIRECTORY_MUSIC}/MELUNE/$subfolder/" else "${Environment.DIRECTORY_MUSIC}/MELUNE/"
+                val relDir = if (subfolder.isNotEmpty()) "${Environment.DIRECTORY_MUSIC}/MIYIN/$subfolder/" else "${Environment.DIRECTORY_MUSIC}/MIYIN/"
                 val selection = "${MediaStore.Audio.Media.DISPLAY_NAME} = ? AND ${MediaStore.Audio.Media.RELATIVE_PATH} = ?"
                 val args = arrayOf(fullFileName, relDir)
                 context.contentResolver.query(
@@ -3405,7 +3405,7 @@ class EchoSystemPlugin : Plugin() {
                 null
             } else {
                 @Suppress("DEPRECATION")
-                val baseDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "MELUNE")
+                val baseDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "MIYIN")
                 val dir = if (subfolder.isNotEmpty()) File(baseDir, subfolder) else baseDir
                 val target = File(dir, fullFileName)
                 if (target.exists() && target.length() > 1024L) {
@@ -3439,14 +3439,14 @@ class EchoSystemPlugin : Plugin() {
             }
         }
         val docUri = DocumentsContract.createDocument(context.contentResolver, dirUri, mimeType, fullFileName)
-            ?: throw IllegalStateException("无法在所选目录创建音频文件（请重新授权读写权限）")
+            ?: throw IllegalStateException("無法在所選目錄建立音訊檔案（請重新授權讀寫權限）")
         var tagged = false
         try {
             context.contentResolver.openOutputStream(docUri, "w")?.use { os ->
                 BufferedOutputStream(os, 64 * 1024).use { bos ->
                     tagged = writeTaggedOrRaw(source, bos, shouldEmbed, ext, meta, coverBytes)
                 }
-            } ?: throw IllegalStateException("无法写入所选 SAF 文档")
+            } ?: throw IllegalStateException("無法寫入所選 SAF 檔案")
         } catch (e: Exception) {
             try {
                 DocumentsContract.deleteDocument(context.contentResolver, docUri)
@@ -3475,7 +3475,7 @@ class EchoSystemPlugin : Plugin() {
         coverBytes: ByteArray?,
     ): SavedAudioResult {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val relDir = if (subfolder.isNotEmpty()) "${Environment.DIRECTORY_MUSIC}/MELUNE/$subfolder" else "${Environment.DIRECTORY_MUSIC}/MELUNE"
+            val relDir = if (subfolder.isNotEmpty()) "${Environment.DIRECTORY_MUSIC}/MIYIN/$subfolder" else "${Environment.DIRECTORY_MUSIC}/MIYIN"
             val values = ContentValues().apply {
                 put(MediaStore.Audio.Media.DISPLAY_NAME, fullFileName)
                 put(MediaStore.Audio.Media.MIME_TYPE, mimeType)
@@ -3486,14 +3486,14 @@ class EchoSystemPlugin : Plugin() {
             }
             val resolver = context.contentResolver
             val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("MediaStore 创建音频记录失败")
+                ?: throw IllegalStateException("MediaStore 建立音訊記錄失敗")
             var tagged = false
             try {
                 resolver.openOutputStream(uri)?.use { os ->
                     BufferedOutputStream(os, 64 * 1024).use { bos ->
                         tagged = writeTaggedOrRaw(source, bos, shouldEmbed, ext, meta, coverBytes)
                     }
-                } ?: throw IllegalStateException("MediaStore 写入流打开失败")
+                } ?: throw IllegalStateException("MediaStore 寫入流開啟失敗")
                 values.clear()
                 values.put(MediaStore.Audio.Media.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
@@ -3512,7 +3512,7 @@ class EchoSystemPlugin : Plugin() {
             )
         } else {
             @Suppress("DEPRECATION")
-            val baseDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "MELUNE")
+            val baseDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "MIYIN")
             val dir = if (subfolder.isNotEmpty()) File(baseDir, subfolder) else baseDir
             if (!dir.exists()) dir.mkdirs()
             val outFile = File(dir, fullFileName)
@@ -3547,7 +3547,7 @@ class EchoSystemPlugin : Plugin() {
                 context.contentResolver.openOutputStream(docUri, "w")?.use { it.write(lrcBytes) }
                 true
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val relDir = if (subfolder.isNotEmpty()) "${Environment.DIRECTORY_MUSIC}/MELUNE/$subfolder" else "${Environment.DIRECTORY_MUSIC}/MELUNE"
+                val relDir = if (subfolder.isNotEmpty()) "${Environment.DIRECTORY_MUSIC}/MIYIN/$subfolder" else "${Environment.DIRECTORY_MUSIC}/MIYIN"
                 val resolver = context.contentResolver
                 val values = ContentValues().apply {
                     put(MediaStore.Files.FileColumns.DISPLAY_NAME, lrcFileName)
@@ -3563,7 +3563,7 @@ class EchoSystemPlugin : Plugin() {
                 true
             } else {
                 @Suppress("DEPRECATION")
-                val baseDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "MELUNE")
+                val baseDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "MIYIN")
                 val dir = if (subfolder.isNotEmpty()) File(baseDir, subfolder) else baseDir
                 if (!dir.exists()) dir.mkdirs()
                 File(dir, lrcFileName).writeBytes(lrcBytes)
@@ -3669,7 +3669,7 @@ class EchoSystemPlugin : Plugin() {
                             "com.miui.powerkeeper",
                             "com.miui.powerkeeper.ui.HiddenAppsConfigActivity",
                         ),
-                    ).putExtra("package_name", pkg).putExtra("package_label", "弥音"),
+                    ).putExtra("package_name", pkg).putExtra("package_label", "迷音"),
                 )
                 candidates.add(
                     "miui_autostart" to Intent().setComponent(
@@ -3912,7 +3912,7 @@ class EchoSystemPlugin : Plugin() {
         }
 
         /**
-         * Strictly scoped RFC-1918 / loopback HTTP/1.1 socket client for MELUNE Connect LAN peers.
+         * Strictly scoped RFC-1918 / loopback HTTP/1.1 socket client for MIYIN Connect LAN peers.
          * Keeps public Internet 100% enforced by network_security_config.xml (cleartextTrafficPermitted="false")
          * while allowing reliable same-Wi-Fi P2P handoff & remote control on Android 9-16.
          */
@@ -4141,14 +4141,14 @@ class EchoSystemPlugin : Plugin() {
 
         fun parseSafTreeDocumentId(rawDocId: String?): Pair<String, String> {
             val clean = rawDocId?.trim().orEmpty()
-            if (clean.isEmpty()) return "根目录" to "内部存储"
+            if (clean.isEmpty()) return "根目錄" to "內部儲存"
             val colonIdx = clean.indexOf(':')
             val rawRel = if (colonIdx >= 0) clean.substring(colonIdx + 1) else clean
             val normalized = rawRel.replace('\\', '/').trim().trim('/')
             if (normalized.isEmpty()) {
-                val vol = if (colonIdx > 0) clean.substring(0, colonIdx) else "内部存储"
-                val label = if (vol.equals("primary", ignoreCase = true)) "内部存储" else vol
-                return "根目录" to label
+                val vol = if (colonIdx > 0) clean.substring(0, colonIdx) else "內部儲存"
+                val label = if (vol.equals("primary", ignoreCase = true)) "內部儲存" else vol
+                return "根目錄" to label
             }
             val label = normalized.substringAfterLast('/', normalized).ifEmpty { normalized }
             return normalized to label
@@ -4385,7 +4385,7 @@ class EchoSystemPlugin : Plugin() {
         private val AUDIO_EXT_REGEX = Regex("\\.(flac|mp3|m4a|mp4|ogg|wav|aac|ape|opus|wma|alac|aiff|aif|eac3|ac3|dsf|dff|dsd)$", RegexOption.IGNORE_CASE)
         private val EXCLUDED_VOICE_EXT_REGEX = Regex("\\.(amr|awb|3gp|3gpp|mid|midi|slk|silk)$", RegexOption.IGNORE_CASE)
         private val QUALITY_BRACKET_REGEX = Regex(
-            "[\\[\\(【（]\\s*(flac|hq|sq|hr|hi-?res|320k|128k|mp3|wav|m4a|lossless|无损|母带|高品|试听|伴奏)?\\s*(flac|hq|sq|hr|hi-?res|320k|128k|lossless|无损|母带|高品)\\s*[\\]\\)】）]",
+            "[\\[\\(【（]\\s*(flac|hq|sq|hr|hi-?res|320k|128k|mp3|wav|m4a|lossless|無損|母帶|高品|試聽|伴奏)?\\s*(flac|hq|sq|hr|hi-?res|320k|128k|lossless|無損|母帶|高品)\\s*[\\]\\)】）]",
             RegexOption.IGNORE_CASE,
         )
         private val LEADING_TRACK_NUM_REGEX = Regex("^\\d{1,2}\\s*[\\.\\-_、]\\s*(?=\\S)")
@@ -4430,11 +4430,11 @@ class EchoSystemPlugin : Plugin() {
             "ringtones", "notifications", "alarms",
             "micromsg", "tencent/mobileqq", "tencent/micromsg", "miui/sound_recorder", "coloros/record",
             "wechat", "wxwork", "dingtalk",
-            "录音", "通话", "语音备忘", "系统铃声", "提示音",
+            "錄音", "通話", "語音備忘", "系統鈴聲", "提示音",
         )
 
         private val RECORDING_NAME_SUBSTRINGS = listOf(
-            "录音", "通话录音", "语音备忘", "call@", "callrec", "call_rec", "callrecord", "call_record",
+            "錄音", "通話錄音", "語音備忘", "call@", "callrec", "call_rec", "callrecord", "call_record",
             "soundrecord", "audiorecord", "voice_note", "voice_memo", "voicenote", "voicememo",
         )
 
@@ -4456,7 +4456,7 @@ class EchoSystemPlugin : Plugin() {
 
         fun extractRelativeAudioFolderPath(rawPath: String?, isRelativeColumn: Boolean = true): String {
             var p = rawPath?.replace('\\', '/')?.trim().orEmpty()
-            if (p.isEmpty()) return "根目录"
+            if (p.isEmpty()) return "根目錄"
             if (!isRelativeColumn && p.contains('/')) {
                 p = p.substringBeforeLast('/', "")
             }
@@ -4477,7 +4477,7 @@ class EchoSystemPlugin : Plugin() {
                 }
             }
             val cleaned = p.split('/').map { it.trim() }.filter { it.isNotEmpty() }.joinToString("/")
-            return cleaned.ifEmpty { "根目录" }
+            return cleaned.ifEmpty { "根目錄" }
         }
 
         fun isRecordingOrSystemAudioPath(
@@ -4505,7 +4505,7 @@ class EchoSystemPlugin : Plugin() {
                 }
             }
 
-            if (pathLower.isNotEmpty() && pathLower != "根目录") {
+            if (pathLower.isNotEmpty() && pathLower != "根目錄") {
                 val segments = pathLower.split('/').filter { it.isNotEmpty() }
                 val matchedPath = segments.any { seg ->
                     seg in RECORDING_EXACT_SEGMENTS ||
@@ -4532,7 +4532,7 @@ class EchoSystemPlugin : Plugin() {
 
         fun isRecommendedMusicFolder(relFolderPath: String?): Boolean {
             val lower = relFolderPath?.trim()?.lowercase().orEmpty()
-            if (lower.isEmpty() || lower == "根目录") return false
+            if (lower.isEmpty() || lower == "根目錄" || lower == "根目录") return false
             val segments = lower.split('/').filter { it.isNotEmpty() }
             return segments.any { seg -> RECOMMENDED_MUSIC_KEYWORDS.any { kw -> seg.contains(kw) } }
         }
@@ -4634,7 +4634,7 @@ class EchoSystemPlugin : Plugin() {
          */
         fun normalizeLocalAudioFolder(rawPath: String?): String {
             var p = rawPath?.trim().orEmpty().replace('\\', '/')
-            if (p.isEmpty()) return "根目录"
+            if (p.isEmpty()) return "根目錄"
             // If legacy full file path, strip trailing filename segment
             val lastSlash = p.lastIndexOf('/')
             val lastSeg = if (lastSlash >= 0) p.substring(lastSlash + 1) else p
@@ -4663,7 +4663,7 @@ class EchoSystemPlugin : Plugin() {
                 }
             }
             val segments = p.split('/').map { it.trim() }.filter { it.isNotEmpty() }
-            if (segments.isEmpty()) return "根目录"
+            if (segments.isEmpty()) return "根目錄"
             return if (segments.size <= 2) {
                 segments.joinToString("/")
             } else {

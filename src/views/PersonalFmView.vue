@@ -56,8 +56,8 @@ let startSlowTimer: ReturnType<typeof setTimeout> | null = null;
 let startOpSeq = 0;
 
 const sectionTabs: Array<{ id: FmSectionTab; label: string }> = [
-  { id: 'roam', label: '个性漫游' },
-  { id: 'stations', label: '风格电台' },
+  { id: 'roam', label: '個性漫遊' },
+  { id: 'stations', label: '風格電台' },
 ];
 
 const roamModes: Array<{
@@ -70,25 +70,25 @@ const roamModes: Array<{
 }> = [
   {
     id: 'normal',
-    shortLabel: '红心',
-    title: '红心 Radio',
-    desc: '基于日常收听与红心偏爱实时推送',
+    shortLabel: '收藏',
+    title: '收藏 Radio',
+    desc: '基於日常收聽與收藏偏愛即時推送',
     icon: iconHeart,
     stageClass: 'stage-normal',
   },
   {
     id: 'small',
-    shortLabel: '小众',
-    title: '小众 Radio',
-    desc: '挖掘冷门宝藏与独立音乐人佳作',
+    shortLabel: '小眾',
+    title: '小眾 Radio',
+    desc: '挖掘冷門寶藏與獨立音樂人佳作',
     icon: iconSparkles,
     stageClass: 'stage-small',
   },
   {
     id: 'peak',
-    shortLabel: '速览',
-    title: '速览 Radio',
-    desc: '快速邂逅高潮抓耳的风格好歌',
+    shortLabel: '速覽',
+    title: '速覽 Radio',
+    desc: '快速邂逅高潮抓耳的風格好歌',
     icon: iconWaveSine,
     stageClass: 'stage-peak',
   },
@@ -100,15 +100,15 @@ const poolCards: Array<{
   sub: string;
   icon: typeof iconHeart;
 }> = [
-  { id: 0, label: '口味', sub: '懂你常听', icon: iconHeart },
-  { id: 1, label: '风格', sub: '相近曲风', icon: iconMusic },
-  { id: 2, label: '探索', sub: '发现惊喜', icon: iconCompass },
+  { id: 0, label: '口味', sub: '懂你常聽', icon: iconHeart },
+  { id: 1, label: '風格', sub: '相近曲風', icon: iconMusic },
+  { id: 2, label: '探索', sub: '發現驚喜', icon: iconCompass },
 ];
 
 const activeModeMeta = computed(() => roamModes.find((m) => m.id === selectedMode.value) || roamModes[0]);
 
 const selectedPoolLabel = computed(() => {
-  return selectedPoolId.value === 1 ? '风格' : selectedPoolId.value === 2 ? '探索' : '口味';
+  return selectedPoolId.value === 1 ? '風格' : selectedPoolId.value === 2 ? '探索' : '口味';
 });
 
 const isPlayingSelectedRoam = computed(
@@ -169,16 +169,16 @@ function stationVisualFor(cat?: string, idx = 0) {
   if (clean.includes('DJ')) {
     return { icon: iconDisc, bg: 'linear-gradient(135deg, #f97316 0%, #ef4444 100%)' };
   }
-  if (clean.includes('语言')) {
+  if (clean.includes('語言')) {
     return { icon: iconWorld, bg: 'linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%)' };
   }
   if (clean.includes('人群')) {
     return { icon: iconUsers, bg: 'linear-gradient(135deg, #ec4899 0%, #a855f7 100%)' };
   }
-  if (clean.includes('风格')) {
+  if (clean.includes('風格')) {
     return { icon: iconMusic, bg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' };
   }
-  if (clean.includes('主题')) {
+  if (clean.includes('主題')) {
     return { icon: iconFlame, bg: 'linear-gradient(135deg, #fa2d48 0%, #f59e0b 100%)' };
   }
   const fallbacks = [
@@ -349,7 +349,7 @@ onBeforeUnmount(() => {
       <div class="px-5 md:px-6 pt-[calc(var(--safe-top)+46px)] pb-3" :style="{ opacity: largeTitleOpacity }">
         <h1 class="text-[30px] font-bold tracking-tight text-[var(--text-primary)] m-0">私人 FM</h1>
         <p class="text-[13px] text-[var(--text-secondary)] mt-1 m-0">
-          实时推送契合口味的音乐，随反馈动态更新专属电台
+          即時推送契合口味的音樂，隨反饋動態更新專屬電台
         </p>
       </div>
 
@@ -430,7 +430,7 @@ onBeforeUnmount(() => {
                   <span class="fm-wave-bars is-accent" :class="{ 'is-live': isHeroSpinning }" aria-hidden="true">
                     <i /><i /><i /><i />
                   </span>
-                  <span>{{ isHeroSpinning ? '正在漫游播放' : '准备就绪' }}</span>
+                  <span>{{ isHeroSpinning ? '正在漫遊播放' : '準備就緒' }}</span>
                 </div>
                 <div class="text-[22px] font-extrabold tracking-tight leading-tight truncate fm-stage-title">
                   {{ activeModeMeta.title }}
@@ -439,8 +439,8 @@ onBeforeUnmount(() => {
                   {{
                     startingPlayback
                       ? startingSlow
-                        ? '网络较慢，正在拉取推荐曲目…'
-                        : '正在调频加载推荐曲目…'
+                        ? '網路較慢，正在拉取推薦曲目…'
+                        : '正在調頻載入推薦曲目…'
                       : isPlayingSelectedRoam && player.currentSong
                         ? `${player.currentSong.title} · ${player.currentSong.artist}`
                         : activeModeMeta.desc
@@ -459,13 +459,13 @@ onBeforeUnmount(() => {
                   data-fm-cancel-btn
                   @click="cancelPendingFmStart"
                 >
-                  取消加载
+                  取消載入
                 </button>
                 <div v-else class="text-[11px] fm-stage-muted truncate">
                   {{
                     isPlayingSelectedRoam && player.currentSong
-                      ? '随时切换模式，点击播放生效'
-                      : '点选上方模式或下方偏好仅预览，点右侧开播'
+                      ? '隨時切換模式，點擊播放生效'
+                      : '點擊上方模式或下方偏好僅預覽，點右側開播'
                   }}
                 </div>
               </div>
@@ -475,20 +475,20 @@ onBeforeUnmount(() => {
                   v-if="isPlayingSelectedRoam && !startingPlayback"
                   type="button"
                   class="h-10.5 px-3 rounded-full fm-stage-sec-btn text-[12px] font-semibold inline-flex items-center gap-1 am-tap"
-                  aria-label="换一批推荐"
-                  title="换一批推荐"
+                  aria-label="換一批推薦"
+                  title="換一批推薦"
                   data-fm-refresh-btn
                   @click="forceRefreshSelectedRoam"
                 >
                   <Icon :icon="iconRefresh" class="w-3.5 h-3.5 shrink-0" />
-                  <span>换一批</span>
+                  <span>換一批</span>
                 </button>
                 <button
                   v-if="player.playMode === 'fm' && player.currentSong"
                   type="button"
                   class="w-10.5 h-10.5 rounded-full fm-stage-sec-btn flex items-center justify-center am-tap"
-                  aria-label="不喜欢并换一首"
-                  title="不喜欢并换一首"
+                  aria-label="不喜歡並換一首"
+                  title="不喜歡並換一首"
                   data-fm-dislike-btn
                   @click="handleDislikeSkip"
                 >
@@ -514,14 +514,14 @@ onBeforeUnmount(() => {
                   <span>
                     {{
                       startingPlayback
-                        ? '调频中'
+                        ? '調頻中'
                         : isPlayingSelectedRoam && player.isPlaying
-                          ? '暂停'
+                          ? '暫停'
                           : isPlayingSelectedRoam
-                            ? '继续播放'
+                            ? '繼續播放'
                             : player.playMode === 'fm'
-                              ? '切换并播放'
-                              : '开始播放'
+                              ? '切換並播放'
+                              : '開始播放'
                     }}
                   </span>
                 </button>
@@ -533,8 +533,8 @@ onBeforeUnmount(() => {
         <!-- Airy 3-Card Recommendation Pool Selector (Select Only, Zero Auto-Play) -->
         <section class="space-y-2.5" data-fm-pool-control>
           <div class="flex items-center justify-between px-1">
-            <span class="text-[13px] font-bold text-[var(--text-primary)]">推荐偏好</span>
-            <span class="text-[11.5px] text-[var(--text-tertiary)]">切换偏好仅预览保存</span>
+            <span class="text-[13px] font-bold text-[var(--text-primary)]">推薦偏好</span>
+            <span class="text-[11.5px] text-[var(--text-tertiary)]">切換偏好僅預覽儲存</span>
           </div>
           <div class="grid grid-cols-3 gap-2.5">
             <button
@@ -561,13 +561,13 @@ onBeforeUnmount(() => {
         <!-- Quick Preview of Official Style Stations right inside Roam View -->
         <section v-if="featuredStations.length" class="space-y-2.5">
           <div class="flex items-center justify-between px-1">
-            <span class="text-[13px] font-bold text-[var(--text-primary)]">热门场景电台</span>
+            <span class="text-[13px] font-bold text-[var(--text-primary)]">熱門場景電台</span>
             <button
               type="button"
               class="bg-transparent border-0 p-0 text-[12px] font-semibold am-accent-text inline-flex items-center gap-0.5 am-tap"
               @click="activeTab = 'stations'"
             >
-              <span>全部 {{ stations.length }} 个</span>
+              <span>全部 {{ stations.length }} 個</span>
               <Icon :icon="iconChevronRight" class="w-3.5 h-3.5" />
             </button>
           </div>
@@ -591,7 +591,7 @@ onBeforeUnmount(() => {
               </span>
               <div class="min-w-0 flex-1 text-left">
                 <div class="text-[13px] font-semibold text-[var(--text-primary)] truncate">{{ st.name }}</div>
-                <div class="text-[10.5px] text-[var(--text-secondary)] truncate mt-0.5">{{ st.category || '风格电台' }}</div>
+                <div class="text-[10.5px] text-[var(--text-secondary)] truncate mt-0.5">{{ st.category || '風格電台' }}</div>
               </div>
             </button>
           </div>
@@ -620,7 +620,7 @@ onBeforeUnmount(() => {
 
         <div v-else-if="!visibleStations.length" class="px-5 py-16 text-center space-y-3">
           <div class="text-[13px] text-[var(--text-secondary)]">
-            {{ !network.isOnline ? '当前无网络连接，恢复后将自动重试' : '暂无风格电台数据，网络可能较慢' }}
+            {{ !network.isOnline ? '當前無網路連線，恢復後將自動重試' : '暫無風格電台資料，網路可能較慢' }}
           </div>
           <button
             type="button"
@@ -629,7 +629,7 @@ onBeforeUnmount(() => {
             @click="loadStations(true)"
           >
             <Icon :icon="iconRefresh" class="w-4 h-4" />
-            <span>点击重试</span>
+            <span>點擊重試</span>
           </button>
         </div>
 
@@ -653,7 +653,7 @@ onBeforeUnmount(() => {
             </span>
             <div class="min-w-0 flex-1 text-left">
               <div class="text-[13.5px] font-semibold text-[var(--text-primary)] truncate">{{ st.name }}</div>
-              <div class="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">{{ st.category || '风格电台' }}</div>
+              <div class="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">{{ st.category || '風格電台' }}</div>
             </div>
             <span
               v-if="player.playMode === 'fm' && player.activeFmMode === 'radio' && player.activeFmStationId === st.fmid && player.isPlaying"

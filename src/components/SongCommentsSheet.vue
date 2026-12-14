@@ -178,7 +178,7 @@ const peakQualityLabel = computed(() => {
     }
   }
   const s = song.value;
-  if (isCurrentPlayingSong.value && /flac|无损|hi-res/i.test(player.sourceTag)) return 'FLAC';
+  if (isCurrentPlayingSong.value && /flac|無損|hi-res/i.test(player.sourceTag)) return 'FLAC';
   if (s?.hashFlac) return 'FLAC';
   if (s?.hash320) return '320K';
   return '128K';

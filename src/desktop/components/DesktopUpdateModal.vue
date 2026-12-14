@@ -106,21 +106,21 @@ onMounted(async () => {
     } else if (ev.stage === 'verifying') {
       stage.value = 'verifying';
       progressPercent.value = 99.8;
-      statusMessage.value = ev.message || '正在校验 SHA-256 完整性...';
+      statusMessage.value = ev.message || '正在校驗 SHA-256 完整性...';
     } else if (ev.stage === 'ready') {
       stage.value = 'ready';
       progressPercent.value = 100;
       downloadedFilePath.value = ev.filePath || '';
       verifiedSha256.value = Boolean(ev.verified);
       actualSha256.value = ev.sha256 || '';
-      statusMessage.value = ev.message || '更新包已校验就绪';
+      statusMessage.value = ev.message || '更新包已校驗就緒';
     } else if (ev.stage === 'cancelled') {
       stage.value = 'idle';
       progressPercent.value = 0;
-      statusMessage.value = '已取消下载';
+      statusMessage.value = '已取消下載';
     } else if (ev.stage === 'error') {
       stage.value = 'error';
-      statusMessage.value = ev.message || '下载失败，请稍后重试';
+      statusMessage.value = ev.message || '下載失敗，請稍後重試';
     }
   });
 });
@@ -142,18 +142,18 @@ async function startInAppDownload() {
 
   stage.value = 'downloading';
   progressPercent.value = 0;
-  statusMessage.value = '正在选择最快国内镜像节点...';
+  statusMessage.value = '正在選擇最快國內鏡像節點...';
   try {
     const candidates =
       rel.downloadCandidates && rel.downloadCandidates.length > 0
         ? rel.downloadCandidates
         : rel.apkUrl
-          ? [{ url: rel.apkUrl, label: 'GitHub 直连' }]
+          ? [{ url: rel.apkUrl, label: 'GitHub 直連' }]
           : [];
 
     const res = await tauriSystemBridge.downloadDesktopUpdate({
       version: rel.latestVersion,
-      fileName: rel.apkFileName || `MELUNE-v${rel.latestVersion}-x64-setup.exe`,
+      fileName: rel.apkFileName || `MIYIN-v${rel.latestVersion}-x64-setup.exe`,
       expectedSha256: rel.apkSha256 || undefined,
       candidates,
     });
@@ -167,11 +167,11 @@ async function startInAppDownload() {
       activeMirrorLabel.value = res.mirrorLabel || activeMirrorLabel.value;
     } else if ((stage.value as string) !== 'idle') {
       stage.value = 'error';
-      statusMessage.value = res.error || '下载失败，可尝试手动前往 GitHub 下载';
+      statusMessage.value = res.error || '下載失敗，可嘗試手動前往 GitHub 下載';
     }
   } catch (err: any) {
     stage.value = 'error';
-    statusMessage.value = err?.message || '应用内更新下载异常';
+    statusMessage.value = err?.message || '應用內更新下載異常';
   }
 }
 
@@ -197,7 +197,7 @@ async function installAndRestart() {
   } catch (err: any) {
     installing.value = false;
     stage.value = 'error';
-    statusMessage.value = err?.message || '拉起安装程序失败';
+    statusMessage.value = err?.message || '拉起安裝程式失敗';
   }
 }
 
@@ -215,7 +215,7 @@ async function handleSkipVersion() {
   const ver = info.value?.latestVersion;
   if (ver) {
     await skipUpdateVersion(ver);
-    ui.showToast(`已跳过 v${ver} 版本提醒`);
+    ui.showToast(`已跳過 v${ver} 版本提醒`);
   }
   ui.updateReleaseInfo = null;
 }
@@ -252,7 +252,7 @@ function closeModal() {
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2 flex-wrap">
                 <h2 class="text-[18px] font-bold tracking-tight text-[var(--text-primary)] m-0">
-                  发现迷音 PC 新版本
+                  發現迷音 PC 新版本
                 </h2>
                 <span
                   class="px-2 py-0.5 rounded-full text-[11px] font-bold"
@@ -262,7 +262,7 @@ function closeModal() {
                       : 'bg-[var(--accent)]/14 am-accent-text'
                   "
                 >
-                  {{ info.isPrerelease ? 'Beta 测试版' : '正式版' }}
+                  {{ info.isPrerelease ? 'Beta 測試版' : '正式版' }}
                 </span>
               </div>
 
@@ -281,14 +281,14 @@ function closeModal() {
                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[11px] font-medium text-[var(--text-secondary)]"
                 >
                   <Icon :icon="iconSparkles" class="w-3 h-3 am-accent-text" />
-                  <span>{{ isPortable ? '便携版 (Portable)' : '安装版 · 支持一键覆盖升级并重启' }}</span>
+                  <span>{{ isPortable ? '便攜版 (Portable)' : '安裝版 · 支援一鍵覆蓋升級並重啟' }}</span>
                 </span>
                 <span
                   v-if="info.apkSha256"
                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#34c759]/12 text-[#249c43] dark:text-[#4ade80] text-[11px] font-semibold"
                 >
                   <Icon :icon="iconShieldCheck" class="w-3 h-3" />
-                  <span>SHA-256 校验保护</span>
+                  <span>SHA-256 校驗保護</span>
                 </span>
               </div>
             </div>
@@ -296,7 +296,7 @@ function closeModal() {
             <button
               type="button"
               class="w-8 h-8 rounded-full border-0 bg-transparent hover:bg-[var(--bg-subtle)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors shrink-0"
-              aria-label="关闭"
+              aria-label="關閉"
               @click="closeModal"
             >
               <Icon :icon="iconX" class="w-4 h-4" />
@@ -332,16 +332,16 @@ function closeModal() {
                 />
                 <span class="font-semibold text-[var(--text-primary)] truncate">
                   <template v-if="stage === 'downloading'">
-                    正在下载 {{ activeMirrorLabel ? `(${activeMirrorLabel})` : '' }}
+                    正在下載 {{ activeMirrorLabel ? `(${activeMirrorLabel})` : '' }}
                   </template>
                   <template v-else-if="stage === 'verifying'">
-                    正在进行 SHA-256 完整性校验...
+                    正在進行 SHA-256 完整性校驗...
                   </template>
                   <template v-else-if="stage === 'ready'">
-                    {{ verifiedSha256 ? 'SHA-256 校验通过，安装包已就绪' : '安装包已下载完成' }}
+                    {{ verifiedSha256 ? 'SHA-256 校驗通過，安裝包已就緒' : '安裝包已下載完成' }}
                   </template>
                   <template v-else>
-                    {{ statusMessage || '下载失败' }}
+                    {{ statusMessage || '下載失敗' }}
                   </template>
                 </span>
               </div>
@@ -384,7 +384,7 @@ function closeModal() {
                 class="h-8.5 px-3 rounded-[9px] border-0 bg-transparent hover:bg-[var(--bg-subtle)] text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
                 @click="handleSkipVersion"
               >
-                跳过此版本
+                跳過此版本
               </button>
               <button
                 type="button"
@@ -403,7 +403,7 @@ function closeModal() {
                 class="h-9 px-4 rounded-[10px] border border-[var(--hairline)] bg-[var(--bg-card)] hover:bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--text-primary)] cursor-pointer transition-colors"
                 @click="cancelDownload"
               >
-                取消下载
+                取消下載
               </button>
 
               <template v-else-if="stage === 'ready'">
@@ -413,7 +413,7 @@ function closeModal() {
                   @click="revealDownloadedInstaller"
                 >
                   <Icon :icon="iconFolderOpen" class="w-4 h-4" />
-                  <span>打开目录</span>
+                  <span>開啟目錄</span>
                 </button>
                 <button
                   type="button"
@@ -422,7 +422,7 @@ function closeModal() {
                   @click="installAndRestart"
                 >
                   <Icon :icon="iconCheck" class="w-4 h-4" />
-                  <span>{{ isPortable ? '定位便携压缩包' : installing ? '正在启动安装...' : '立即安装并重启' }}</span>
+                  <span>{{ isPortable ? '定位便攜壓縮包' : installing ? '正在啟動安裝...' : '立即安裝並重啟' }}</span>
                 </button>
               </template>
 
@@ -432,7 +432,7 @@ function closeModal() {
                   class="h-9 px-4 rounded-[10px] border border-[var(--hairline)] bg-[var(--bg-card)] hover:bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--text-primary)] cursor-pointer transition-colors"
                   @click="closeModal"
                 >
-                  稍后提醒
+                  稍後提醒
                 </button>
                 <button
                   type="button"
@@ -441,7 +441,7 @@ function closeModal() {
                   @click="startInAppDownload"
                 >
                   <Icon :icon="iconDownload" class="w-4 h-4" />
-                  <span>{{ stage === 'error' ? '重试应用内下载' : '立即应用内更新' }}</span>
+                  <span>{{ stage === 'error' ? '重試應用內下載' : '立即應用內更新' }}</span>
                 </button>
               </template>
             </div>

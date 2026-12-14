@@ -105,13 +105,13 @@ impl HttpState {
         timeout_ms: Option<u64>,
     ) -> Result<NativeHttpResponse, String> {
         let parsed = url::Url::parse(raw_url.trim())
-            .map_err(|e| format!("无效的局域网地址: {e}"))?;
+            .map_err(|e| format!("無效的區域網地址: {e}"))?;
         if parsed.scheme() != "http" {
-            return Err("仅允许通过 http:// 访问局域网设备".to_string());
+            return Err("僅允許通過 http:// 訪問區域網裝置".to_string());
         }
         let host = parsed.host_str().unwrap_or("");
         if !is_private_lan_host(host) {
-            return Err(format!("已拦截非局域网地址: {host}"));
+            return Err(format!("已攔截非區域網地址: {host}"));
         }
         let method = Method::from_bytes(method_str.trim().to_uppercase().as_bytes())
             .unwrap_or(Method::GET);
@@ -139,7 +139,7 @@ impl HttpState {
         let resp = builder
             .send()
             .await
-            .map_err(|e| format!("局域网直连请求失败: {e}"))?;
+            .map_err(|e| format!("區域網直連請求失敗: {e}"))?;
         let status = resp.status().as_u16();
         let final_url = resp.url().to_string();
         let mut headers = HashMap::new();
@@ -151,7 +151,7 @@ impl HttpState {
         let text = resp
             .text()
             .await
-            .map_err(|e| format!("读取局域网响应失败: {e}"))?;
+            .map_err(|e| format!("讀取區域網響應失敗: {e}"))?;
         Ok(NativeHttpResponse {
             status,
             url: final_url,
@@ -275,9 +275,9 @@ impl HttpState {
         }
 
         let result = tokio::select! {
-            _ = token.cancelled() => Err("请求已取消".to_string()),
+            _ = token.cancelled() => Err("請求已取消".to_string()),
             res = async {
-                let resp = builder.send().await.map_err(|e| format!("网络请求失败: {e}"))?;
+                let resp = builder.send().await.map_err(|e| format!("網路請求失敗: {e}"))?;
                 let status = resp.status().as_u16();
                 let final_url = resp.url().to_string();
 
@@ -293,7 +293,7 @@ impl HttpState {
                 }
 
                 if options.response_type.as_deref() == Some("base64") {
-                    let bytes = resp.bytes().await.map_err(|e| format!("读取响应流失败: {e}"))?;
+                    let bytes = resp.bytes().await.map_err(|e| format!("讀取響應流失敗: {e}"))?;
                     Ok(NativeHttpResponse {
                         status,
                         url: final_url,
@@ -303,7 +303,7 @@ impl HttpState {
                         body_encoding: "base64".to_string(),
                     })
                 } else {
-                    let text = resp.text().await.map_err(|e| format!("读取响应文本失败: {e}"))?;
+                    let text = resp.text().await.map_err(|e| format!("讀取響應文本失敗: {e}"))?;
                     Ok(NativeHttpResponse {
                         status,
                         url: final_url,

@@ -128,15 +128,15 @@ class AudioMatchForegroundService : Service() {
 
     private fun buildOngoingNotification() = NotificationCompat.Builder(this, CHANNEL_ONGOING_ID)
         .setSmallIcon(R.mipmap.ic_launcher_melune)
-        .setContentTitle("MELUNE 正在听歌识曲")
-        .setContentText("正在后台聆听环境声音，识别结果将自动通知")
+        .setContentTitle("MIYIN 正在聽歌識曲")
+        .setContentText("正在後臺聆聽環境聲音，識別結果將自動通知")
         .setOngoing(true)
         .setOnlyAlertOnce(true)
         .setPriority(NotificationCompat.PRIORITY_LOW)
         .setContentIntent(buildOpenAppPendingIntent(this, 4101))
         .addAction(
             0,
-            "停止识曲",
+            "停止識曲",
             PendingIntent.getService(
                 this,
                 4102,
@@ -186,7 +186,7 @@ class AudioMatchForegroundService : Service() {
             val body = if (artist.isNotBlank()) "$title — $artist" else title
             val notif = NotificationCompat.Builder(context, CHANNEL_RESULT_ID)
                 .setSmallIcon(R.mipmap.ic_launcher_melune)
-                .setContentTitle("听歌识曲结果")
+                .setContentTitle("聽歌識曲結果")
                 .setContentText(body)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -222,7 +222,7 @@ class AudioMatchForegroundService : Service() {
                 nm.createNotificationChannel(
                     NotificationChannel(
                         CHANNEL_ONGOING_ID,
-                        "后台听歌识曲",
+                        "後臺聽歌識曲",
                         NotificationManager.IMPORTANCE_LOW,
                     ).apply {
                         setShowBadge(false)
@@ -233,7 +233,7 @@ class AudioMatchForegroundService : Service() {
                 nm.createNotificationChannel(
                     NotificationChannel(
                         CHANNEL_RESULT_ID,
-                        "听歌识曲结果通知",
+                        "聽歌識曲結果通知",
                         NotificationManager.IMPORTANCE_HIGH,
                     ),
                 )

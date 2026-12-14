@@ -653,7 +653,7 @@ export async function renderLyricPosterToCanvas(
     cursorY += 18;
   }
 
-  // ==================== 3. FOOTER META & REAL MELUNE CRESCENT WATERMARK ====================
+  // ==================== 3. FOOTER META & REAL MIYIN CRESCENT WATERMARK ====================
   const footerPad = options.theme === 'glass' ? 116 : 96;
   const footerY = 1290;
 

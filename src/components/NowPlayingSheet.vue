@@ -82,16 +82,16 @@ const { t } = useI18n();
 
 const weakNetworkPill = computed<{ text: string; canRetry: boolean } | null>(() => {
   if (!network.isOnline && (player.isResolving || player.isBuffering || player.playbackStalledReason === 'offline')) {
-    return { text: '网络已断开 · 点击重试', canRetry: true };
+    return { text: '網路已斷開 · 點擊重試', canRetry: true };
   }
   if (player.playbackStalledReason === 'timeout') {
-    return { text: '加载超时 · 点击重试', canRetry: true };
+    return { text: '載入超時 · 點擊重試', canRetry: true };
   }
   if (player.playbackStalledReason === 'error') {
-    return { text: '连接中断 · 点击重试', canRetry: true };
+    return { text: '連線中斷 · 點擊重試', canRetry: true };
   }
   if (player.isResolvingSlow || player.isBufferingSlow) {
-    return { text: '网络较慢，正在缓冲…', canRetry: false };
+    return { text: '網路較慢，正在緩衝…', canRetry: false };
   }
   return null;
 });
@@ -306,7 +306,7 @@ watch(
 
 function enterLandscapeMode() {
   if (!plugins.hasLandscapeCapability) {
-    ui.showToast('请先在「我的 → 插件中心」启用「封面视界」体验横屏舞台');
+    ui.showToast('請先在「我的 → 外掛中心」啟用「封面視界」體驗橫屏舞台');
     return;
   }
   ui.setNowPlayingLandscape(true);
@@ -1815,7 +1815,7 @@ onUnmounted(() => {
             v-if="ui.nowPlayingMode === 'cover' && plugins.hasPortraitCoverWall && plugins.isPlayerShortcutVisible('melune-folia')"
             type="button"
             class="np-portrait-wall-trigger np-glass-chip am-tap"
-            aria-label="竖版封面视界"
+            aria-label="豎版封面視界"
             data-open-portrait-wall-btn
             @click.stop="ui.openPortraitCoverWall('queue')"
           >
@@ -1929,7 +1929,7 @@ onUnmounted(() => {
                 type="button"
                 class="np-circle-btn np-glass-chip am-tap text-[13px] font-bold"
                 :class="{ '!bg-white/30 !text-white': settings.showRomanization }"
-                aria-label="切换音译或罗马音"
+                aria-label="切換音譯或羅馬音"
                 data-np-romanization-btn
                 @click="settings.showRomanization = !settings.showRomanization; echoSystem.haptic('selection')"
               >
@@ -2077,7 +2077,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   class="np-circle-btn np-glass-chip am-tap"
-                  aria-label="收藏到我喜欢"
+                  aria-label="收藏到我喜歡"
                   @click="handleFavoriteButtonClick"
                 >
                   <Icon
@@ -2092,7 +2092,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   class="np-circle-btn np-glass-chip am-tap"
-                  aria-label="更多选项"
+                  aria-label="更多選項"
                   @click="ui.openSongActions(player.currentSong)"
                 >
                   <Icon :icon="iconDots" class="w-[21px] h-[21px] text-white/95" />
@@ -2212,7 +2212,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   class="np-drag-handle w-9 h-10 -mr-1 rounded-xl flex items-center justify-center text-white/55 bg-transparent border-0 shrink-0"
-                  aria-label="拖动调整顺序"
+                  aria-label="拖動調整順序"
                   data-queue-drag-handle
                   @touchstart.stop.prevent="onQueueGripTouchStart($event, row.index)"
                   @mousedown.stop.prevent="onQueueGripMouseDown($event, row.index)"
@@ -2317,7 +2317,7 @@ onUnmounted(() => {
             <button
               type="button"
               class="np-play-btn np-transport-btn"
-              :aria-label="player.isPlaying ? '暂停' : '播放'"
+              :aria-label="player.isPlaying ? '暫停' : '播放'"
               @click="player.togglePlay()"
             >
               <Transition name="np-play-swap" mode="out-in">
@@ -2420,7 +2420,7 @@ onUnmounted(() => {
               v-if="plugins.hasPortraitCoverWall && plugins.isPlayerShortcutVisible('melune-folia')"
               type="button"
               class="np-portrait-wall-trigger np-glass-chip am-tap"
-              aria-label="竖版封面视界"
+              aria-label="豎版封面視界"
               @click.stop="ui.openPortraitCoverWall('queue')"
             >
               <Icon :icon="iconLayoutGrid" class="w-4 h-4 text-white/92" />
@@ -2508,7 +2508,7 @@ onUnmounted(() => {
                   <button
                     type="button"
                     class="np-circle-btn np-glass-chip am-tap"
-                    aria-label="收藏到我喜欢"
+                    aria-label="收藏到我喜歡"
                     @click="handleFavoriteButtonClick"
                   >
                     <Icon
@@ -2523,7 +2523,7 @@ onUnmounted(() => {
                   <button
                     type="button"
                     class="np-circle-btn np-glass-chip am-tap"
-                    aria-label="更多选项"
+                    aria-label="更多選項"
                     @click="ui.openSongActions(player.currentSong)"
                   >
                     <Icon :icon="iconDots" class="w-[20px] h-[20px] text-white/95" />
@@ -2581,7 +2581,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   class="np-play-btn np-transport-btn"
-                  :aria-label="player.isPlaying ? '暂停' : '播放'"
+                  :aria-label="player.isPlaying ? '暫停' : '播放'"
                   @click="player.togglePlay()"
                 >
                   <Transition name="np-play-swap" mode="out-in">
@@ -2689,7 +2689,7 @@ onUnmounted(() => {
                       type="button"
                       class="np-circle-btn np-glass-chip am-tap text-[12px] font-bold"
                       :class="{ '!bg-white/30 !text-white': settings.showRomanization }"
-                      aria-label="切换音译或罗马音"
+                      aria-label="切換音譯或羅馬音"
                       @click="settings.showRomanization = !settings.showRomanization; echoSystem.haptic('selection')"
                     >
                       音

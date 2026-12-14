@@ -24,9 +24,9 @@ const scrollRef = ref<HTMLElement | null>(null);
 const filterInputRef = ref<HTMLInputElement | null>(null);
 
 const REGIONS = [
-  { id: 21608, label: '华语精选' },
-  { id: 21609, label: '欧美新歌' },
-  { id: 21610, label: '韩国新歌' },
+  { id: 21608, label: '華語精選' },
+  { id: 21609, label: '歐美新歌' },
+  { id: 21610, label: '韓國新歌' },
   { id: 21611, label: '日本新歌' },
 ] as const;
 
@@ -38,7 +38,7 @@ const searchOpen = ref(false);
 const filterQuery = ref('');
 
 const activeRegionLabel = computed(
-  () => REGIONS.find((r) => r.id === activeRegionId.value)?.label || '华语精选',
+  () => REGIONS.find((r) => r.id === activeRegionId.value)?.label || '華語精選',
 );
 
 const heroCovers = computed(() =>

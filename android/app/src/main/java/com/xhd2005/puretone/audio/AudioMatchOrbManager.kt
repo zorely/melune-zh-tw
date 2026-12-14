@@ -42,12 +42,12 @@ import kotlin.math.roundToInt
  * Lifecycle & Gesture Model:
  * - IDLE (docked 48dp glowing orb, ZERO microphone usage):
  *   - Single tap (230ms double-tap guard): starts [AudioMatchForegroundService] & expands into LISTENING pill.
- *   - Double tap: brings MELUNE to foreground (3-tier BAL-safe strategy) and opens the Audio Match panel.
+ *   - Double tap: brings MIYIN to foreground (3-tier BAL-safe strategy) and opens the Audio Match panel.
  *   - Long press (550ms): expands compact confirmation pill [MENU] ("返回应用" / "关闭悬浮球" / "✕") to prevent accidental dismissal.
  * - LISTENING / PROBING (full-pill draggable capsule):
- *   - Live elapsed seconds + pulsing emerald indicator + "停止" (collapse to IDLE) + "返回" (bring MELUNE to front & open panel).
+ *   - Live elapsed seconds + pulsing emerald indicator + "停止" (collapse to IDLE) + "返回" (bring MIYIN to front & open panel).
  * - MATCHED (compact result card):
- *   - Tap song title/artist header to bring MELUNE to front & open panel; drag anywhere on header; "✕" collapses to IDLE.
+ *   - Tap song title/artist header to bring MIYIN to front & open panel; drag anywhere on header; "✕" collapses to IDLE.
  *   - Actions: "播放", "收藏" (flips immediately to green "已收藏 ✓"), "再识".
  */
 object AudioMatchOrbManager {
@@ -330,9 +330,9 @@ object AudioMatchOrbManager {
         val label = listeningLabelView ?: return
         val sec = (currentState.durationMs / 1000L).coerceAtLeast(0L)
         label.text = if (currentState.phase == Phase.PROBING) {
-            "比对中 ${sec}s"
+            "比對中 ${sec}s"
         } else {
-            "识曲中 ${sec}s"
+            "識曲中 ${sec}s"
         }
         pulseTick = (pulseTick + 1) % 2
         listeningDotView?.alpha = if (pulseTick == 0) 1.0f else 0.45f
@@ -413,7 +413,7 @@ object AudioMatchOrbManager {
 
         val openAppBtn = createActionChip(
             ctx = ctx,
-            label = "返回应用",
+            label = "返回應用",
             bgColor = Color.parseColor("#4B7BFF"),
             textColor = Color.WHITE,
             marginEndDp = 6f,
@@ -424,7 +424,7 @@ object AudioMatchOrbManager {
 
         val hideOrbBtn = createActionChip(
             ctx = ctx,
-            label = "关闭悬浮球",
+            label = "關閉懸浮球",
             bgColor = Color.parseColor("#E5484D"),
             textColor = Color.WHITE,
             marginEndDp = 6f,
@@ -483,7 +483,7 @@ object AudioMatchOrbManager {
 
         val sec = (currentState.durationMs / 1000L).coerceAtLeast(0L)
         val statusText = TextView(ctx).apply {
-            text = if (currentState.phase == Phase.PROBING) "比对中 ${sec}s" else "识曲中 ${sec}s"
+            text = if (currentState.phase == Phase.PROBING) "比對中 ${sec}s" else "識曲中 ${sec}s"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.DEFAULT_BOLD
@@ -550,7 +550,7 @@ object AudioMatchOrbManager {
             }
         }
         val songTitle = TextView(ctx).apply {
-            text = "♪ ${currentState.title.ifEmpty { "识别成功" }}"
+            text = "♪ ${currentState.title.ifEmpty { "識別成功" }}"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             typeface = Typeface.DEFAULT_BOLD
@@ -559,7 +559,7 @@ object AudioMatchOrbManager {
         }
         val artistView = TextView(ctx).apply {
             val artistStr = currentState.artist.ifEmpty { "未知歌手" }
-            text = "$artistStr · 点此回应用查看"
+            text = "$artistStr · 點此回應用查看"
             setTextColor(Color.argb(185, 255, 255, 255))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f)
             maxLines = 1
@@ -623,7 +623,7 @@ object AudioMatchOrbManager {
         }
         val retryChip = createActionChip(
             ctx = ctx,
-            label = "再识",
+            label = "再識",
             bgColor = Color.argb(56, 255, 255, 255),
             textColor = Color.WHITE,
             marginEndDp = 0f,
@@ -655,7 +655,7 @@ object AudioMatchOrbManager {
 
         val msgText = TextView(ctx).apply {
             text = currentState.message.ifEmpty {
-                if (currentState.phase == Phase.EMPTY) "未识别到歌曲" else "识曲失败"
+                if (currentState.phase == Phase.EMPTY) "未識別到歌曲" else "識曲失敗"
             }
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -668,7 +668,7 @@ object AudioMatchOrbManager {
 
         val retryChip = createActionChip(
             ctx = ctx,
-            label = "再识",
+            label = "再識",
             bgColor = Color.parseColor("#4B7BFF"),
             textColor = Color.WHITE,
             marginEndDp = 6f,

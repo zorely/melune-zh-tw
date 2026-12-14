@@ -102,14 +102,14 @@ watch(mode, (m) => {
 async function finishLogin(body: Record<string, any>) {
   const profile = extractAccountFromLogin(body);
   if (!profile) {
-    errorMsg.value = String(body?.error_msg || body?.msg || '登录未返回有效凭证，请重试');
+    errorMsg.value = String(body?.error_msg || body?.msg || '登入未返回有效憑證，請重試');
     return;
   }
   stopAllPolling();
   echoSystem.haptic('success');
   await accounts.addOrUpdateAccount(profile);
   ui.loginModalOpen = false;
-  ui.showToast(`欢迎回来，${profile.nickname}`);
+  ui.showToast(`歡迎回來，${profile.nickname}`);
   void plugins.notifyAuthLogin(profile.userid);
 }
 
@@ -121,7 +121,7 @@ async function ensureWxSession(): Promise<{ uuid: string; rawBase64: string; qrI
   }
   wxLoading.value = true;
   errorMsg.value = '';
-  wxStatusText.value = '正在准备微信登录凭证…';
+  wxStatusText.value = '正在準備微信登入憑證…';
   try {
     const res = await kugouApi.createWxLogin();
     wxUuid.value = res.uuid;
@@ -129,7 +129,7 @@ async function ensureWxSession(): Promise<{ uuid: string; rawBase64: string; qrI
     wxQrImg.value = res.qrImg;
     return res;
   } catch (e: any) {
-    const msg = e?.body?.msg?.message || e?.body?.error_msg || e?.message || '获取微信登录凭证失败';
+    const msg = e?.body?.msg?.message || e?.body?.error_msg || e?.message || '獲取微信登入憑證失敗';
     errorMsg.value = String(msg);
     wxStatusText.value = '';
     return null;
@@ -140,7 +140,7 @@ async function ensureWxSession(): Promise<{ uuid: string; rawBase64: string; qrI
 
 async function startWxLongPoll(uuid: string) {
   const mySeq = ++wxSessionSeq;
-  wxStatusText.value = '等待你在微信中确认授权，完成后返回即自动登录…';
+  wxStatusText.value = '等待你在微信中確認授權，完成後返回即自動登入…';
 
   while (mySeq === wxSessionSeq && ui.loginModalOpen && mode.value === 'wechat') {
     try {
@@ -150,18 +150,18 @@ async function startWxLongPoll(uuid: string) {
       const code = Number(body.wx_errcode ?? body.status ?? 0);
 
       if (code === 405 && body.wx_code) {
-        wxStatusText.value = '微信已授权，正在登录酷狗账号…';
+        wxStatusText.value = '微信已授權，正在登入酷狗帳號…';
         const loginRes = await kugouApi.loginByOpenPlat(String(body.wx_code));
         if (mySeq !== wxSessionSeq) break;
         await finishLogin(loginRes.body);
         return;
       } else if (code === 404) {
-        wxStatusText.value = '已扫描，请在微信中点击「允许」确认登录…';
+        wxStatusText.value = '已掃描，請在微信中點擊「允許」確認登入…';
       } else if (code === 402 || code === 403) {
         wxUuid.value = '';
         wxRawBase64.value = '';
         wxQrImg.value = '';
-        wxStatusText.value = code === 403 ? '你已取消微信授权，请重新点击登录' : '授权凭证已过期，请重新点击登录';
+        wxStatusText.value = code === 403 ? '你已取消微信授權，請重新點擊登入' : '授權憑證已過期，請重新點擊登入';
         return;
       }
     } catch {
@@ -183,18 +183,18 @@ async function handleOneTapWeChat(action: 'scan' | 'share') {
   if (action === 'scan') {
     const res = await echoSystem.launchWeChatScanWithQr(session.rawBase64);
     if (res.launched) {
-      ui.showToast('已存相册首张并唤起微信，点右下角相册选取即登录', 3500);
+      ui.showToast('已存相簿首張並喚起微信，點右下角相簿選取即登入', 3500);
     } else {
       wxShowQr.value = true;
-      errorMsg.value = res.message || '未能自动唤起微信，可直接扫码下方二维码';
+      errorMsg.value = res.message || '未能自動喚起微信，可直接掃碼下方二維碼';
     }
   } else {
     const res = await echoSystem.shareQrToWeChat(session.rawBase64);
     if (res.launched) {
-      ui.showToast('请发给文件传输助手并长按识别登录', 3500);
+      ui.showToast('請發給檔案傳輸助手並長按識別登入', 3500);
     } else {
       wxShowQr.value = true;
-      errorMsg.value = res.message || '未能唤起微信分享';
+      errorMsg.value = res.message || '未能喚起微信分享';
     }
   }
 }
@@ -212,7 +212,7 @@ async function toggleShowWxQr() {
 async function handleSendSms() {
   const num = mobile.value.trim();
   if (!/^1\d{10}$/.test(num)) {
-    errorMsg.value = '请输入正确的 11 位手机号';
+    errorMsg.value = '請輸入正確的 11 位手機號';
     return;
   }
   echoSystem.haptic('light');
@@ -220,10 +220,10 @@ async function handleSendSms() {
   try {
     const res = await kugouApi.sendSmsCode(num);
     if (Number(res?.body?.status) === 0) {
-      errorMsg.value = String(res?.body?.error_msg || res?.body?.data || '验证码发送失败');
+      errorMsg.value = String(res?.body?.error_msg || res?.body?.data || '驗證碼傳送失敗');
       return;
     }
-    ui.showToast('短信验证码已发送');
+    ui.showToast('簡訊驗證碼已傳送');
     smsCountdown.value = 60;
     if (smsTimer) clearInterval(smsTimer);
     smsTimer = setInterval(() => {
@@ -234,13 +234,13 @@ async function handleSendSms() {
       }
     }, 1000);
   } catch (e: any) {
-    errorMsg.value = e?.body?.error_msg || e?.message || '发送验证码失败';
+    errorMsg.value = e?.body?.error_msg || e?.message || '傳送驗證碼失敗';
   }
 }
 
 async function submitSms() {
   if (!mobile.value.trim() || !smsCode.value.trim()) {
-    errorMsg.value = '请填写手机号与验证码';
+    errorMsg.value = '請填寫手機號與驗證碼';
     return;
   }
   submitting.value = true;
@@ -249,7 +249,7 @@ async function submitSms() {
     const res = await kugouApi.loginBySms(mobile.value.trim(), smsCode.value.trim());
     await finishLogin(res.body);
   } catch (e: any) {
-    errorMsg.value = e?.body?.error_msg || e?.message || '验证码登录失败';
+    errorMsg.value = e?.body?.error_msg || e?.message || '驗證碼登入失敗';
   } finally {
     submitting.value = false;
   }
@@ -257,7 +257,7 @@ async function submitSms() {
 
 async function submitPassword() {
   if (!username.value.trim() || !password.value) {
-    errorMsg.value = '请填写酷狗账号与密码';
+    errorMsg.value = '請填寫酷狗帳號與密碼';
     return;
   }
   submitting.value = true;
@@ -266,7 +266,7 @@ async function submitPassword() {
     const res = await kugouApi.loginByPassword(username.value.trim(), password.value);
     await finishLogin(res.body);
   } catch (e: any) {
-    errorMsg.value = e?.body?.error_msg || e?.message || '账号密码登录失败';
+    errorMsg.value = e?.body?.error_msg || e?.message || '帳號密碼登入失敗';
   } finally {
     submitting.value = false;
   }
@@ -276,7 +276,7 @@ async function submitPassword() {
 
 async function loadKugouQr() {
   stopAllPolling();
-  qrStatusText.value = '正在生成酷狗登录二维码…';
+  qrStatusText.value = '正在生成酷狗登入二維碼…';
   qrImg.value = '';
   qrRawBase64.value = '';
   qrUrl.value = '';
@@ -286,17 +286,17 @@ async function loadKugouQr() {
     qrImg.value = qr.qrImg;
     qrRawBase64.value = qr.rawBase64;
     qrUrl.value = qr.url;
-    qrStatusText.value = '点击下方一键打开酷狗扫码，或截图/直接扫码登录';
+    qrStatusText.value = '點擊下方一鍵開啟酷狗掃碼，或截圖/直接掃碼登入';
     qrTimer = setInterval(async () => {
       if (!qrKey.value) return;
       try {
         const check = await kugouApi.checkLoginQr(qrKey.value);
         const st = Number(check?.body?.data?.status ?? 0);
         if (st === 0) {
-          qrStatusText.value = '二维码已过期，请点击刷新';
+          qrStatusText.value = '二維碼已過期，請點擊重新整理';
           stopAllPolling();
         } else if (st === 2) {
-          qrStatusText.value = '已扫描，请在酷狗中点击确认登录…';
+          qrStatusText.value = '已掃描，請在酷狗中點擊確認登入…';
         } else if (st === 4) {
           stopAllPolling();
           await finishLogin(check.body);
@@ -306,7 +306,7 @@ async function loadKugouQr() {
       }
     }, 2200);
   } catch (e: any) {
-    qrStatusText.value = e?.message || '二维码获取失败，请点击重试';
+    qrStatusText.value = e?.message || '二維碼獲取失敗，請點擊重試';
   }
 }
 
@@ -318,10 +318,10 @@ async function handleSameDeviceKugouQr() {
   if (!qrRawBase64.value) return;
   const res = await echoSystem.launchKugouWithQr(qrRawBase64.value);
   if (res.launched) {
-    qrStatusText.value = `等待你在${res.appName || '酷狗'}中扫码确认，返回后将自动登录…`;
-    ui.showToast(res.message || '已存相册首张并打开酷狗', 3500);
+    qrStatusText.value = `等待你在${res.appName || '酷狗'}中掃碼確認，返回後將自動登入…`;
+    ui.showToast(res.message || '已存相簿首張並開啟酷狗', 3500);
   } else {
-    ui.showToast(res.message || '二维码已保存至相册首张，打开酷狗扫一扫即可', 3200);
+    ui.showToast(res.message || '二維碼已儲存至相簿首張，開啟酷狗掃一掃即可', 3200);
   }
 }
 
@@ -358,8 +358,8 @@ async function handleOpenKugouH5() {
           <div class="flex items-center gap-3">
             <PureToneMark :size="38" />
             <div>
-              <h2 class="text-[20px] font-bold tracking-tight text-[var(--text-primary)]">登录酷狗账号</h2>
-              <p class="text-[12px] text-[var(--text-secondary)] mt-0.5">迷音本地直连 · 支持多号独立领 VIP</p>
+              <h2 class="text-[20px] font-bold tracking-tight text-[var(--text-primary)]">登入酷狗帳號</h2>
+              <p class="text-[12px] text-[var(--text-secondary)] mt-0.5">迷音本地直連 · 支援多號獨立領 VIP</p>
             </div>
           </div>
           <button
@@ -376,9 +376,9 @@ async function handleOpenKugouH5() {
           <button
             v-for="tab in [
               { id: 'wechat', label: '微信' },
-              { id: 'qr', label: '酷狗扫码' },
-              { id: 'sms', label: '验证码' },
-              { id: 'password', label: '密码' },
+              { id: 'qr', label: '酷狗掃碼' },
+              { id: 'sms', label: '驗證碼' },
+              { id: 'password', label: '密碼' },
             ]"
             :key="tab.id"
             type="button"
@@ -401,9 +401,9 @@ async function handleOpenKugouH5() {
               <Icon :icon="iconBrandWechat" class="w-8 h-8" />
             </div>
             <template v-if="!isDesktop">
-              <div class="text-[17px] font-bold text-[var(--text-primary)]">调用本机微信快速登录</div>
+              <div class="text-[17px] font-bold text-[var(--text-primary)]">呼叫本機微信快速登入</div>
               <p class="text-[12px] text-[var(--text-secondary)] mt-1.5 leading-relaxed">
-                点击后将自动把授权图存至相册首张并唤起微信扫一扫，点右下角相册选取确认后返回即可自动登录。
+                點擊後將自動把授權圖存至相簿首張並喚起微信掃一掃，點右下角相簿選取確認後返回即可自動登入。
               </p>
 
               <button
@@ -413,7 +413,7 @@ async function handleOpenKugouH5() {
                 @click="handleOneTapWeChat('scan')"
               >
                 <Icon :icon="iconBrandWechat" class="w-5 h-5" />
-                <span>{{ wxLoading ? '正在连接微信…' : '一键打开微信扫一扫登录' }}</span>
+                <span>{{ wxLoading ? '正在連線微信…' : '一鍵開啟微信掃一掃登入' }}</span>
               </button>
 
               <button
@@ -423,13 +423,13 @@ async function handleOpenKugouH5() {
                 @click="handleOneTapWeChat('share')"
               >
                 <Icon :icon="iconSend" class="w-4 h-4 text-[#07C160]" />
-                <span>发送到微信「文件传输助手」长按识别</span>
+                <span>傳送到微信「檔案傳輸助手」長按識別</span>
               </button>
             </template>
             <template v-else>
-              <div class="text-[16px] font-bold text-[var(--text-primary)]">手机微信扫码登录</div>
+              <div class="text-[16px] font-bold text-[var(--text-primary)]">手機微信掃碼登入</div>
               <p class="text-[12px] text-[var(--text-secondary)] mt-1 leading-relaxed">
-                打开手机微信扫一扫下方二维码确认授权即可自动同步账号
+                開啟手機微信掃一掃下方二維碼確認授權即可自動同步帳號
               </p>
             </template>
 
@@ -445,13 +445,13 @@ async function handleOpenKugouH5() {
                 @click="toggleShowWxQr"
               >
                 <Icon :icon="iconQrcode" class="w-4 h-4" />
-                <span>{{ wxShowQr ? '收起二维码' : '展开二维码' }}</span>
+                <span>{{ wxShowQr ? '收起二維碼' : '展開二維碼' }}</span>
               </button>
 
               <div v-if="wxShowQr" class="mt-3 flex flex-col items-center">
                 <div class="w-44 h-44 rounded-2xl bg-white p-2.5 flex items-center justify-center shadow-sm">
-                  <img v-if="wxQrImg" :src="wxQrImg" alt="微信登录二维码" class="w-full h-full object-contain" />
-                  <span v-else class="text-[12px] text-neutral-400">正在加载二维码…</span>
+                  <img v-if="wxQrImg" :src="wxQrImg" alt="微信登入二維碼" class="w-full h-full object-contain" />
+                  <span v-else class="text-[12px] text-neutral-400">正在載入二維碼…</span>
                 </div>
                 <button
                   type="button"
@@ -459,7 +459,7 @@ async function handleOpenKugouH5() {
                   @click="wxUuid = ''; wxRawBase64 = ''; wxQrImg = ''; ensureWxSession().then((s) => s && startWxLongPoll(s.uuid))"
                 >
                   <Icon :icon="iconRefresh" class="w-3.5 h-3.5" />
-                  <span>刷新二维码</span>
+                  <span>重新整理二維碼</span>
                 </button>
               </div>
             </div>
@@ -469,8 +469,8 @@ async function handleOpenKugouH5() {
         <!-- TAB 2: KUGOU QR (Same-Device First, No "Other Device" Warning!) -->
         <div v-else-if="mode === 'qr'" class="rounded-[20px] bg-[var(--bg-card)] p-4 flex flex-col items-center">
           <div class="w-44 h-44 rounded-2xl bg-white p-2.5 flex items-center justify-center shadow-sm">
-            <img v-if="qrImg" :src="qrImg" alt="酷狗登录二维码" class="w-full h-full object-contain" />
-            <span v-else class="text-[12px] text-neutral-400">加载中…</span>
+            <img v-if="qrImg" :src="qrImg" alt="酷狗登入二維碼" class="w-full h-full object-contain" />
+            <span v-else class="text-[12px] text-neutral-400">載入中…</span>
           </div>
 
           <p class="text-[13px] text-[var(--text-secondary)] mt-3 text-center leading-snug px-2">
@@ -485,7 +485,7 @@ async function handleOpenKugouH5() {
             @click="handleSameDeviceKugouQr"
           >
             <Icon :icon="iconScan" class="w-5 h-5" />
-            <span>保存二维码并一键打开酷狗</span>
+            <span>儲存二維碼並一鍵開啟酷狗</span>
           </button>
 
           <div class="grid grid-cols-2 gap-2.5 w-full mt-2.5">
@@ -496,7 +496,7 @@ async function handleOpenKugouH5() {
               @click="handleOpenKugouH5"
             >
               <Icon :icon="iconExternalLink" class="w-4 h-4" />
-              <span>网页授权跳转</span>
+              <span>網頁授權跳轉</span>
             </button>
             <button
               type="button"
@@ -504,7 +504,7 @@ async function handleOpenKugouH5() {
               @click="loadKugouQr"
             >
               <Icon :icon="iconRefresh" class="w-4 h-4" />
-              <span>刷新二维码</span>
+              <span>重新整理二維碼</span>
             </button>
           </div>
         </div>
@@ -516,7 +516,7 @@ async function handleOpenKugouH5() {
               v-model="mobile"
               type="tel"
               inputmode="numeric"
-              placeholder="输入 11 位手机号"
+              placeholder="輸入 11 位手機號"
               class="am-input"
             />
             <div class="flex items-center pr-2">
@@ -524,7 +524,7 @@ async function handleOpenKugouH5() {
                 v-model="smsCode"
                 type="text"
                 inputmode="numeric"
-                placeholder="输入短信验证码"
+                placeholder="輸入簡訊驗證碼"
                 class="am-input flex-1"
               />
               <button
@@ -534,7 +534,7 @@ async function handleOpenKugouH5() {
                 :disabled="smsCountdown > 0"
                 @click="handleSendSms"
               >
-                {{ smsCountdown > 0 ? `${smsCountdown}s` : '获取验证码' }}
+                {{ smsCountdown > 0 ? `${smsCountdown}s` : '獲取驗證碼' }}
               </button>
             </div>
           </div>
@@ -546,15 +546,15 @@ async function handleOpenKugouH5() {
             class="w-full h-12 rounded-[14px] am-accent-bg text-[var(--accent-fg)] text-[16px] font-semibold border-0 am-tap mt-2"
             :disabled="submitting"
           >
-            {{ submitting ? '登录中…' : '登录' }}
+            {{ submitting ? '登入中…' : '登入' }}
           </button>
         </form>
 
         <!-- TAB 4: Password Form -->
         <form v-else class="space-y-3" @submit.prevent="submitPassword">
           <div class="rounded-2xl bg-[var(--bg-card)] overflow-hidden divide-y divide-[var(--hairline)]">
-            <input v-model="username" type="text" placeholder="酷狗账号 / 手机号" class="am-input" />
-            <input v-model="password" type="password" placeholder="密码" class="am-input" />
+            <input v-model="username" type="text" placeholder="酷狗帳號 / 手機號" class="am-input" />
+            <input v-model="password" type="password" placeholder="密碼" class="am-input" />
           </div>
           <p v-if="errorMsg" class="text-[13px] text-[#ff3b30] px-1">{{ errorMsg }}</p>
           <button
@@ -562,7 +562,7 @@ async function handleOpenKugouH5() {
             class="w-full h-12 rounded-[14px] am-accent-bg text-[var(--accent-fg)] text-[16px] font-semibold border-0 am-tap mt-2"
             :disabled="submitting"
           >
-            {{ submitting ? '登录中…' : '登录' }}
+            {{ submitting ? '登入中…' : '登入' }}
           </button>
         </form>
         </div>

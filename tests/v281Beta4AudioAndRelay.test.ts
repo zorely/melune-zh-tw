@@ -67,7 +67,7 @@ describe('MELUNE v2.8.1-beta.4 — Audio Stability, Dynamic FM, Tray Console, Ha
     const decoderRs = read('src-tauri/src/audio/decoder.rs');
     expect(decoderRs).toContain('is_bluetooth_handsfree_name');
     expect(decoderRs).toContain('pick_preferred_stereo_name');
-    expect(decoderRs).toContain('跟随系统默认');
+    expect(decoderRs).toContain('跟隨系統預設');
 
     const cacheRs = read('src-tauri/src/audio/cache.rs');
     expect(cacheRs).toContain('compute_initial_prebuffer_bytes');
@@ -149,9 +149,9 @@ describe('MELUNE v2.8.1-beta.4 — Audio Stability, Dynamic FM, Tray Console, Ha
   });
 
   it('7. Powers three-device symmetric MELUNE Connect 2.0 (Phone/Tablet/PC host, Push-Next, Continue-Playing, Exclusive Playback)', () => {
-    expect(formatDevicePlatformLabel('windows')).toBe('电脑');
+    expect(formatDevicePlatformLabel('windows')).toBe('電腦');
     expect(formatDevicePlatformLabel('android-tablet')).toBe('平板');
-    expect(formatDevicePlatformLabel('android-phone')).toBe('手机');
+    expect(formatDevicePlatformLabel('android-phone')).toBe('手機');
 
     const settings = useSettingsStore();
     expect(typeof settings.connectAllowControlled).toBe('boolean');

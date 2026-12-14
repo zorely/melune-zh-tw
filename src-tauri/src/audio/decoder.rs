@@ -214,6 +214,7 @@ pub fn is_bluetooth_handsfree_name(name: &str) -> bool {
         || lower.contains("ag audio")
         || lower.contains("headset earphone")
         || lower.contains("免提")
+        || lower.contains("擴音")
 }
 
 fn extract_bt_device_stem(name: &str) -> String {
@@ -234,9 +235,9 @@ fn extract_bt_device_stem(name: &str) -> String {
         "ag audio",
         "stereo",
         "avrcp",
-        "免提音频",
-        "免提",
-        "立体声",
+        "擴音音訊",
+        "擴音",
+        "立體聲",
     ] {
         stem = stem.replace(noise, " ");
     }
@@ -283,9 +284,9 @@ pub fn list_output_devices(selected_id: Option<&str>) -> Vec<DesktopAudioOutputD
     let follow_system_selected = selected_id.map(|s| s.trim().is_empty()).unwrap_or(true);
     let mut out = Vec::with_capacity(device_names.len() + 1);
     let auto_label = if effective_default_name.is_empty() {
-        "跟随系统默认（自动切换）".to_string()
+        "跟隨系統預設（自動切換）".to_string()
     } else {
-        format!("跟随系统默认（{}）", effective_default_name)
+        format!("跟隨系統預設（{}）", effective_default_name)
     };
     out.push(DesktopAudioOutputDevice {
         id: String::new(),
@@ -337,7 +338,7 @@ pub(crate) fn resolve_output_device(preferred_id: Option<&str>) -> Result<Device
     }
     let default_dev = host
         .default_output_device()
-        .ok_or_else(|| "未检测到可用的系统音频输出设备".to_string())?;
+        .ok_or_else(|| "未檢測到可用的系統音訊輸出裝置".to_string())?;
     if let Ok(default_name) = default_dev.name() {
         if is_bluetooth_handsfree_name(&default_name) {
             if let Ok(devices) = host.output_devices() {
@@ -368,7 +369,7 @@ where
 {
     let default_cfg = device
         .default_output_config()
-        .map_err(|e| format!("无法获取音频设备输出配置: {e}"))?;
+        .map_err(|e| format!("無法獲取音訊裝置輸出配置: {e}"))?;
     let sample_rate = default_cfg.sample_rate().0;
     let out_channels = default_cfg.channels().max(1) as usize;
     let sample_format = default_cfg.sample_format();
@@ -383,7 +384,7 @@ where
     }
 
     let err_fn = |err| {
-        eprintln!("[MELUNE Audio] cpal stream error: {err}");
+        eprintln!("[MIYIN Audio] cpal stream error: {err}");
     };
 
     let initial_flush_gen = control.flush_generation.load(Ordering::Acquire);
@@ -466,14 +467,14 @@ where
             )
         }
         other => {
-            return Err(format!("暂不支持的音频设备采样格式: {other:?}"));
+            return Err(format!("暫不支援的音訊裝置取樣格式: {other:?}"));
         }
     }
-    .map_err(|e| format!("初始化音频输出流失败: {e}"))?;
+    .map_err(|e| format!("初始化音訊輸出流失敗: {e}"))?;
 
     stream
         .play()
-        .map_err(|e| format!("启动音频输出流失败: {e}"))?;
+        .map_err(|e| format!("啟動音訊輸出流失敗: {e}"))?;
     Ok((stream, sample_rate, out_channels))
 }
 
@@ -752,7 +753,7 @@ fn transcode_ac3_to_cached_wav(source: &Path) -> Result<PathBuf, String> {
         return Ok(cached);
     }
     std::fs::rename(&tmp_path, &cached)
-        .map_err(|e| format!("無法保存 AC3 轉碼暫存檔: {e}"))?;
+        .map_err(|e| format!("無法儲存 AC3 轉碼暫存檔: {e}"))?;
     Ok(cached)
 }
 
@@ -781,7 +782,7 @@ pub fn run_playback_file(
     on_error: impl FnOnce(String) + Send + 'static,
 ) -> Result<(), String> {
     let decode_path = resolve_local_decode_path(file_path)?;
-    let file = File::open(&decode_path).map_err(|e| format!("无法打开音频文件: {e}"))?;
+    let file = File::open(&decode_path).map_err(|e| format!("無法開啟音訊檔案: {e}"))?;
     let ext = decode_path
         .extension()
         .and_then(|e| e.to_str())
@@ -824,7 +825,7 @@ pub fn run_playback_source(
             &FormatOptions::default(),
             &MetadataOptions::default(),
         )
-        .map_err(|e| format!("音频容器解析失败: {e}"))?;
+        .map_err(|e| format!("音訊容器解析失敗: {e}"))?;
 
     let mut format = probed.format;
     let selected_track = audio_track_index
@@ -837,7 +838,7 @@ pub fn run_playback_source(
                 .nth(idx as usize)
         })
         .or_else(|| format.default_track())
-        .ok_or_else(|| "音频文件中未发现有效音轨".to_string())?;
+        .ok_or_else(|| "音訊檔案中未發現有效音軌".to_string())?;
     let track_id = selected_track.id;
     let codec_params = selected_track.codec_params.clone();
     let src_channels = codec_params.channels.map(|c| c.count()).unwrap_or(2).max(1);
@@ -858,7 +859,7 @@ pub fn run_playback_source(
 
     let mut decoder = symphonia::default::get_codecs()
         .make(&codec_params, &DecoderOptions::default())
-        .map_err(|e| format!("不支持的音频编码格式: {e}"))?;
+        .map_err(|e| format!("不支援的音訊編碼格式: {e}"))?;
 
     let device = resolve_output_device(preferred_device)?;
     // Compact ~0.45s stereo ring buffer balances glitch immunity with snappy responsiveness
@@ -983,8 +984,8 @@ pub fn run_playback_source(
                 continue;
             }
             Err(err) => {
-                on_error(format!("音频解码异常: {err}"));
-                return Err(format!("音频解码异常: {err}"));
+                on_error(format!("音訊解碼異常: {err}"));
+                return Err(format!("音訊解碼異常: {err}"));
             }
         };
 
@@ -996,8 +997,8 @@ pub fn run_playback_source(
             Ok(d) => d,
             Err(SymphoniaError::DecodeError(_)) => continue,
             Err(err) => {
-                on_error(format!("音频帧解码失败: {err}"));
-                return Err(format!("音频帧解码失败: {err}"));
+                on_error(format!("音訊幀解碼失敗: {err}"));
+                return Err(format!("音訊幀解碼失敗: {err}"));
             }
         };
 
@@ -1165,7 +1166,7 @@ pub fn decode_file_into_deck(
         }
     };
     let byte_len = std::fs::metadata(&decode_path).ok().map(|m| m.len());
-    let file = File::open(&decode_path).map_err(|e| format!("无法打开音频文件: {e}"))?;
+    let file = File::open(&decode_path).map_err(|e| format!("無法開啟音訊檔案: {e}"))?;
     let ext = decode_path
         .extension()
         .and_then(|e| e.to_str())
@@ -1217,7 +1218,7 @@ pub fn decode_source_into_deck(
     ) {
         Ok(p) => p,
         Err(e) => {
-            let msg = format!("音频容器解析失败: {e}");
+            let msg = format!("音訊容器解析失敗: {e}");
             on_error(msg.clone());
             return Err(msg);
         }
@@ -1237,7 +1238,7 @@ pub fn decode_source_into_deck(
     {
         Some(t) => t,
         None => {
-            let msg = "音频文件中未发现有效音轨".to_string();
+            let msg = "音訊檔案中未發現有效音軌".to_string();
             on_error(msg.clone());
             return Err(msg);
         }
@@ -1293,7 +1294,7 @@ pub fn decode_source_into_deck(
     {
         Ok(d) => d,
         Err(e) => {
-            let msg = format!("不支持的音频编码格式: {e}");
+            let msg = format!("不支援的音訊編碼格式: {e}");
             on_error(msg.clone());
             return Err(msg);
         }
@@ -1406,7 +1407,7 @@ pub fn decode_source_into_deck(
                 continue;
             }
             Err(err) => {
-                let msg = format!("音频解码异常: {err}");
+                let msg = format!("音訊解碼異常: {err}");
                 on_error(msg.clone());
                 return Err(msg);
             }
@@ -1420,7 +1421,7 @@ pub fn decode_source_into_deck(
             Ok(d) => d,
             Err(SymphoniaError::DecodeError(_)) => continue,
             Err(err) => {
-                let msg = format!("音频帧解码失败: {err}");
+                let msg = format!("音訊幀解碼失敗: {err}");
                 on_error(msg.clone());
                 return Err(msg);
             }
@@ -1664,7 +1665,7 @@ mod tests {
         assert!(is_bluetooth_handsfree_name(
             "Headset (AirPods Pro Hands-Free AG Audio)"
         ));
-        assert!(is_bluetooth_handsfree_name("头戴式耳机 (WH-1000XM5 免提)"));
+        assert!(is_bluetooth_handsfree_name("頭戴式耳機 (WH-1000XM5 擴音)"));
         assert!(!is_bluetooth_handsfree_name(
             "Headphones (AirPods Pro Stereo)"
         ));
@@ -1688,13 +1689,13 @@ mod tests {
         );
 
         let zh_devices = vec![
-            "扬声器 (Realtek Audio)".to_string(),
-            "头戴式耳机 (WH-1000XM5 免提)".to_string(),
-            "耳机 (WH-1000XM5 立体声)".to_string(),
+            "揚聲器 (Realtek Audio)".to_string(),
+            "頭戴式耳機 (WH-1000XM5 擴音)".to_string(),
+            "耳機 (WH-1000XM5 立體聲)".to_string(),
         ];
         assert_eq!(
-            pick_preferred_stereo_name("头戴式耳机 (WH-1000XM5 免提)", &zh_devices).as_deref(),
-            Some("耳机 (WH-1000XM5 立体声)")
+            pick_preferred_stereo_name("頭戴式耳機 (WH-1000XM5 擴音)", &zh_devices).as_deref(),
+            Some("耳機 (WH-1000XM5 立體聲)")
         );
     }
 

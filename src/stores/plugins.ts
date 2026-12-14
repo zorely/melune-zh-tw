@@ -245,7 +245,7 @@ export const usePluginsStore = defineStore('plugins', () => {
         if (!song?.hash) return false;
         const key = song.hash.toLowerCase();
         if (player.favoriteHashes.has(key)) {
-          ui.showToast('已在“我喜欢”歌单中');
+          ui.showToast('已在“我喜歡”播放清單中');
           return true;
         }
         await player.toggleFavorite(song);
@@ -257,14 +257,14 @@ export const usePluginsStore = defineStore('plugins', () => {
       },
       createUserPlaylist: async (name: string, isPrivate = false) => {
         if (!accounts.isLoggedIn) {
-          throw new Error('请先登录酷狗账号后再新建云端歌单');
+          throw new Error('請先登入酷狗帳號後再新建雲端播放清單');
         }
         const created = await playlistsStore.createPlaylist({ name, isPrivate });
         return created ? toPluginPlaylist(created) : null;
       },
       addTracksToUserPlaylist: async (listId: string, tracks) => {
         if (!accounts.isLoggedIn) {
-          throw new Error('请先登录酷狗账号后再写入云端歌单');
+          throw new Error('請先登入酷狗帳號後再寫入雲端播放清單');
         }
         const target =
           playlistsStore.findById(listId) ||
@@ -306,11 +306,11 @@ export const usePluginsStore = defineStore('plugins', () => {
       },
       previewLandscapeStage: (stageId: string) => {
         if (!hasLandscapeCapability.value) {
-          ui.showToast('请先启用支持横屏舞台的扩展（如封面视界）');
+          ui.showToast('請先啟用支援橫屏舞台的擴充套件（如封面視界）');
           return false;
         }
         if (!player.currentSong) {
-          ui.showToast('请先播放一首歌曲再进入横屏体验');
+          ui.showToast('請先播放一首歌曲再進入橫屏體驗');
           return false;
         }
         detailPluginId.value = '';
@@ -457,7 +457,7 @@ export const usePluginsStore = defineStore('plugins', () => {
       result.unshift({
         id: 'studio',
         pluginId: 'melune-folia',
-        label: '沉浸工作台',
+        label: '沉浸工作臺',
         shortLabel: '沉浸台',
         engine: 'landscape-studio',
         opaque: false,
@@ -467,7 +467,7 @@ export const usePluginsStore = defineStore('plugins', () => {
       result.push({
         id: 'coverflow',
         pluginId: 'melune-folia',
-        label: '3D 封面墙',
+        label: '3D 封面牆',
         shortLabel: '3D 封面',
         engine: 'coverflow-3d',
         opaque: false,
@@ -952,7 +952,7 @@ export const usePluginsStore = defineStore('plugins', () => {
         defaultLoadError.value = '';
         return true;
       } catch (err: any) {
-        defaultLoadError.value = err?.message || '无法连接官方扩展源，请稍后重试';
+        defaultLoadError.value = err?.message || '無法連線官方擴充套件源，請稍後重試';
         return false;
       } finally {
         defaultLoading.value = false;
@@ -1014,7 +1014,7 @@ export const usePluginsStore = defineStore('plugins', () => {
   async function addOrRefreshRegistry(rawUrl: string): Promise<SavedPluginRegistry> {
     const normalized = normalizeRegistryUrl(rawUrl);
     if (!normalized) {
-      throw new Error('请输入有效的 HTTPS 插件源地址或 owner/repo');
+      throw new Error('請輸入有效的 HTTPS 外掛源地址或 owner/repo');
     }
     syncingRegistryUrl.value = normalized;
     busy.value = true;
@@ -1154,19 +1154,19 @@ export const usePluginsStore = defineStore('plugins', () => {
         if (!ok) {
           const st = pluginRuntime.getPluginRuntimeStatus(record.manifest.id);
           if (!options.silentToast) {
-            ui.showToast(st.lastError || '插件已更新，但初始化异常', 3200);
+            ui.showToast(st.lastError || '外掛已更新，但初始化異常', 3200);
           }
           return false;
         }
       }
       if (!options.silentToast) {
         echoSystem.haptic('success');
-        ui.showToast(`${options.isUpdate ? '已独立热更新' : '已安装'}「${record.manifest.name}」`);
+        ui.showToast(`${options.isUpdate ? '已獨立熱更新' : '已安裝'}「${record.manifest.name}」`);
       }
       return true;
     } catch (err: any) {
       if (!options.silentToast) {
-        ui.showToast(err?.message || '插件安装失败', 3400);
+        ui.showToast(err?.message || '外掛安裝失敗', 3400);
       }
       return false;
     } finally {
@@ -1217,15 +1217,15 @@ export const usePluginsStore = defineStore('plugins', () => {
         const ok = await pluginRuntime.loadPlugin(record);
         if (!ok) {
           const st = pluginRuntime.getPluginRuntimeStatus(record.manifest.id);
-          ui.showToast(st.lastError || '本地插件包导入成功，但初始化异常', 3400);
+          ui.showToast(st.lastError || '本地外掛包匯入成功，但初始化異常', 3400);
           return false;
         }
       }
       echoSystem.haptic('success');
-      ui.showToast(`已从本地导入并启用「${record.manifest.name}」`);
+      ui.showToast(`已從本地匯入並啟用「${record.manifest.name}」`);
       return true;
     } catch (err: any) {
-      ui.showToast(err?.message || '本地插件包解析失败', 3400);
+      ui.showToast(err?.message || '本地外掛包解析失敗', 3400);
       return false;
     } finally {
       installingId.value = '';
@@ -1253,7 +1253,7 @@ export const usePluginsStore = defineStore('plugins', () => {
       if (updated > 0) {
         echoSystem.haptic('success');
         useUiStore().showToast(
-          failed > 0 ? `已热更新 ${updated} 款插件（${failed} 款失败）` : `已无损热更新 ${updated} 款插件`,
+          failed > 0 ? `已熱更新 ${updated} 款外掛（${failed} 款失敗）` : `已無損熱更新 ${updated} 款外掛`,
         );
       }
       return { updated, failed };
@@ -1467,14 +1467,14 @@ export const usePluginsStore = defineStore('plugins', () => {
         if (target) {
           requestInstallReview(target, saved.url, saved.name);
         } else {
-          ui.showToast(`源「${saved.name}」中未找到插件 ${intent.pluginId}`, 3000);
+          ui.showToast(`源「${saved.name}」中未找到外掛 ${intent.pluginId}`, 3000);
         }
       } else {
-        ui.showToast(`已导入插件源「${saved.name}」（${saved.plugins.length} 款扩展）`);
+        ui.showToast(`已匯入外掛源「${saved.name}」（${saved.plugins.length} 款擴充套件）`);
       }
       return true;
     } catch (err: any) {
-      ui.showToast(err?.message || '解析扩展链接失败', 3200);
+      ui.showToast(err?.message || '解析擴充套件連結失敗', 3200);
       return false;
     }
   }
@@ -1484,7 +1484,7 @@ export const usePluginsStore = defineStore('plugins', () => {
     if (!link) return;
     await echoSystem.copyToClipboard(link);
     echoSystem.haptic('success');
-    useUiStore().showToast('已复制 melune:// 扩展分享链接');
+    useUiStore().showToast('已複製 melune:// 擴充套件分享連結');
   }
 
   async function runLaunchHooks() {

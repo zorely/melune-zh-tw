@@ -247,11 +247,11 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
         target.speedBytesPerSec = Number(ev.speedBytesPerSec || 0);
         if (ev.stage === 'tagging') {
           target.status = 'tagging';
-          target.stageDetail = '写入封面与音频标签…';
+          target.stageDetail = '寫入封面與音訊標籤…';
           target.progress = 98;
         } else {
           target.status = 'downloading';
-          target.stageDetail = '原生流式下载中…';
+          target.stageDetail = '原生流式下載中…';
           target.progress =
             target.totalBytes > 0
               ? Math.max(1, Math.min(97, Math.round((target.receivedBytes / target.totalBytes) * 100)))
@@ -328,7 +328,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     if (!isDesktopRuntime()) {
       task.status = 'error';
       task.stageDetail = '';
-      task.errorMessage = '原生流式下载仅支持桌面客户端运行';
+      task.errorMessage = '原生流式下載僅支援桌面客戶端執行';
       return;
     }
 
@@ -337,7 +337,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
       task.errorMessage = '';
       task.progress = 3;
       task.stageDetail = task.forceUnblock
-        ? '正在尝试多源解灰换源…'
+        ? '正在嘗試多源解灰換源…'
         : `正在解析 ${task.quality.toUpperCase()} 音源…`;
 
       const stream = await resolvePlayableStream(task.song, task.quality, {
@@ -348,14 +348,14 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
 
       if (isTaskInterrupted(task)) return;
       if (!stream?.url) {
-        throw new Error('无法获取该曲目的可下载音频流，可点击「换源重下」尝试解灰');
+        throw new Error('無法獲取該曲目的可下載音訊流，可點擊「換源重下」嘗試解灰');
       }
 
       task.unblocked = Boolean(stream.isUnblocked || task.forceUnblock);
 
       let lrcContent = '';
       if (writeLrc.value || embedTags.value) {
-        task.stageDetail = '正在匹配双语歌词…';
+        task.stageDetail = '正在匹配雙語歌詞…';
         const parsed = await fetchLyricsForSong(task.song).catch(() => null);
         lrcContent = serializeParsedLyricsToLrc(parsed, task.song, preferBilingualLrc.value);
       }
@@ -364,10 +364,10 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
 
       const ext = inferExtensionFromUrl(stream.url, stream.quality || task.quality);
       const baseFileName = formatDownloadBaseFileName(task.song, fileNameFormat.value);
-      const subfolder = task.subfolder ? `MELUNE/${task.subfolder}` : 'MIYIN';
+      const subfolder = task.subfolder ? `MIYIN/${task.subfolder}` : 'MIYIN';
 
       task.status = 'downloading';
-      task.stageDetail = '连接下载服务器…';
+      task.stageDetail = '連線下載伺服器…';
       task.progress = 6;
 
       const res = await echoSystem.downloadAudioFile({
@@ -391,7 +391,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
 
       if (isTaskInterrupted(task)) return;
       task.status = 'done';
-      task.stageDetail = res.skipped ? '本地文件已存在（已跳过）' : '下载与标签写入完成';
+      task.stageDetail = res.skipped ? '本地檔案已存在（已跳過）' : '下載與標籤寫入完成';
       task.progress = 100;
       task.savedPath = res.savedPath || '';
       task.contentUri = res.contentUri || '';
@@ -407,7 +407,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
       task.status = 'error';
       task.stageDetail = '';
       task.speedBytesPerSec = 0;
-      task.errorMessage = err?.message || '下载失败，请稍后重试';
+      task.errorMessage = err?.message || '下載失敗，請稍後重試';
       void persist();
     }
   }
@@ -451,7 +451,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
         song: { ...song },
         quality: q,
         status: opts.startPaused ? 'paused' : 'queued',
-        stageDetail: opts.startPaused ? '已暂停加入队列' : '排队等待下载…',
+        stageDetail: opts.startPaused ? '已暫停加入佇列' : '排隊等待下載…',
         progress: 0,
         receivedBytes: 0,
         totalBytes: 0,
@@ -466,11 +466,11 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     }
 
     if (added > 0) {
-      const skipNote = skippedDone > 0 ? `（已自动跳过 ${skippedDone} 首已下载）` : '';
+      const skipNote = skippedDone > 0 ? `（已自動跳過 ${skippedDone} 首已下載）` : '';
       ui.showToast(
         opts.startPaused
-          ? `已以暂停状态加入 ${added} 首歌曲${skipNote}`
-          : `已添加 ${added} 首歌曲至下载队列${skipNote}`,
+          ? `已以暫停狀態加入 ${added} 首歌曲${skipNote}`
+          : `已新增 ${added} 首歌曲至下載佇列${skipNote}`,
       );
       if (!opts.startPaused) {
         pumpQueue();
@@ -478,7 +478,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
         void persist();
       }
     } else if (skippedDone > 0) {
-      ui.showToast(`所选 ${skippedDone} 首歌曲均已下载完成`);
+      ui.showToast(`所選 ${skippedDone} 首歌曲均已下載完成`);
     }
     return added;
   }
@@ -495,7 +495,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
       return;
     }
     target.status = 'paused';
-    target.stageDetail = '已暂停';
+    target.stageDetail = '已暫停';
     target.speedBytesPerSec = 0;
     if (isDesktopRuntime()) {
       await echoSystem.cancelAudioDownload(taskId).catch(() => {});
@@ -508,7 +508,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     if (!target) return;
     if (target.status !== 'paused' && target.status !== 'error' && target.status !== 'cancelled') return;
     target.status = 'queued';
-    target.stageDetail = '重新排队中…';
+    target.stageDetail = '重新排隊中…';
     target.errorMessage = '';
     pumpQueue();
   }
@@ -530,7 +530,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     if (!target) return;
     target.forceUnblock = false;
     target.status = 'queued';
-    target.stageDetail = '重新排队中…';
+    target.stageDetail = '重新排隊中…';
     target.progress = 0;
     target.errorMessage = '';
     pumpQueue();
@@ -541,7 +541,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     if (!target) return;
     target.forceUnblock = true;
     target.status = 'queued';
-    target.stageDetail = '排队使用解灰换源…';
+    target.stageDetail = '排隊使用解灰換源…';
     target.progress = 0;
     target.errorMessage = '';
     pumpQueue();
@@ -559,7 +559,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     for (const t of tasks.value) {
       if (t.status === 'paused') {
         t.status = 'queued';
-        t.stageDetail = '重新排队中…';
+        t.stageDetail = '重新排隊中…';
         resumed += 1;
       }
     }
@@ -583,7 +583,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     for (const task of tasks.value) {
       if (task.status === 'error' || task.status === 'cancelled') {
         task.status = 'queued';
-        task.stageDetail = '重新排队中…';
+        task.stageDetail = '重新排隊中…';
         task.progress = 0;
         task.errorMessage = '';
         count += 1;
@@ -604,7 +604,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     for (const t of tasks.value) {
       if (set.has(t.id) && (t.status === 'paused' || t.status === 'error' || t.status === 'cancelled')) {
         t.status = 'queued';
-        t.stageDetail = '重新排队中…';
+        t.stageDetail = '重新排隊中…';
         t.errorMessage = '';
         count += 1;
       }
@@ -669,7 +669,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     const ui = useUiStore();
     const targetDir = downloadDir.value.trim();
     if (!targetDir) {
-      ui.showToast('默认下载目录（Music/MIYIN）已自动包含在本地音乐扫描范围内');
+      ui.showToast('預設下載目錄（Music/MIYIN）已自動包含在本地音樂掃描範圍內');
       return true;
     }
     const existing = await echoSystem.kvGetJson<string[]>(LOCAL_FOLDERS_KV_KEY, []).catch(() => []);
@@ -677,7 +677,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     if (!list.includes(targetDir)) {
       await echoSystem.kvSetJson(LOCAL_FOLDERS_KV_KEY, [...list, targetDir]).catch(() => {});
     }
-    ui.showToast('已将下载目录同步添加至本地音乐扫描列表');
+    ui.showToast('已將下載目錄同步新增至本地音樂掃描列表');
     return true;
   }
 
@@ -688,7 +688,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
         ...task.song,
         resolvedUrl: task.contentUri,
         resolvedQuality: task.quality,
-        sourceTag: `本地下载 ${task.quality.toUpperCase()}`,
+        sourceTag: `本地下載 ${task.quality.toUpperCase()}`,
       });
     } else {
       void player.playSong(task.song);

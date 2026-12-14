@@ -79,7 +79,7 @@ async function clearPin() {
   echoSystem.haptic('selection');
   await pluginRuntime.unpinAudioSource(song);
   pinned.value = null;
-  ui.showToast('已解除锁定音源');
+  ui.showToast('已解除鎖定音源');
 }
 
 function openPluginHub() {
@@ -90,7 +90,7 @@ function openPluginHub() {
 
 function platformBadge(cand: UnblockCandidate): string {
   if (cand.channelLabel) return cand.channelLabel;
-  if (cand.channel === 'kugou-alt') return '同曲异版';
+  if (cand.channel === 'kugou-alt') return '同曲異版';
   return (cand.sourcePlatform || 'EXT').toUpperCase();
 }
 </script>
@@ -182,7 +182,7 @@ function platformBadge(cand: UnblockCandidate): string {
                 <div class="min-w-0">
                   <div class="text-[12px] font-semibold am-accent-text">{{ t('sources.pinnedLabel') }}</div>
                   <div class="text-[14px] text-[var(--text-primary)] truncate mt-0.5">
-                    {{ pinned.title }} · {{ pinned.channel === 'kugou-alt' ? '同曲异版' : pinned.sourcePlatform?.toUpperCase() }}
+                    {{ pinned.title }} · {{ pinned.channel === 'kugou-alt' ? '同曲異版' : pinned.sourcePlatform?.toUpperCase() }}
                   </div>
                 </div>
                 <button

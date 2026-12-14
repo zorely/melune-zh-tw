@@ -20,6 +20,9 @@ import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import SongRow from '@/components/SongRow.vue';
+import AlbumStackView from '@/components/AlbumStackView.vue';
+import AlbumDisplayToggle from '@/components/AlbumDisplayToggle.vue';
+import { useSettingsStore } from '@/stores/settings';
 
 const route = useRoute();
 const router = useRouter();
@@ -27,6 +30,7 @@ const accounts = useAccountsStore();
 const player = usePlayerStore();
 const ui = useUiStore();
 const { t, effectiveLocale } = useI18n();
+const settings = useSettingsStore();
 
 const artistId = computed(() => decodeURIComponent(String(route.params.id || '')));
 const fallbackName = computed(() => String(route.query.name || ''));
@@ -462,7 +466,13 @@ watch(artistId, () => void bootstrap());
           {{ t('album.empty') }}
         </div>
         <div v-else class="space-y-4">
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+          <div class="flex justify-end"><AlbumDisplayToggle /></div>
+          <AlbumStackView
+            v-if="settings.albumDisplayMode === 'stack'"
+            :items="albums"
+            @select="(item) => openAlbum(item as AlbumSummary)"
+          />
+          <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-4">
             <div
               v-for="al in albums"
               :key="al.id"

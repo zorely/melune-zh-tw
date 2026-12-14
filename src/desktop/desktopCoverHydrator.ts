@@ -9,29 +9,35 @@ const MAX_CACHE_ENTRIES = 800;
 
 const GENERIC_ALBUM_SET = new Set([
   '',
+  '本地音樂',
   '本地音乐',
+  '本地音訊',
   '本地音频',
   'local',
   'unknown',
   'unknown album',
+  '未知專輯',
   '未知专辑',
   '拖入播放',
+  '我的雲端硬碟',
   '我的云盘',
 ]);
 
 const GENERIC_ARTIST_SET = new Set([
   '',
+  '本地藝術家',
   '本地艺术家',
   '未知歌手',
   'unknown',
   'unknown artist',
+  '我的雲端硬碟',
   '我的云盘',
 ]);
 
 const AUDIO_EXT_RE = /\.(flac|mp3|wav|m4a|aac|ogg|opus|alac|ape|wma)$/i;
 const TRACK_NUM_PREFIX_RE = /^\s*\d{1,3}[\s._-]+/;
 const QUALITY_BRACKET_RE =
-  /[\[\(【（]\s*(?:flac|hq|sq|hr|hi-?res|320k|128k|mp3|wav|m4a|lossless|无损|母带|高品|标准|试听)\s*[\]\)】）]/gi;
+  /[\[\(【（]\s*(?:flac|hq|sq|hr|hi-?res|320k|128k|mp3|wav|m4a|lossless|无损|無損|母带|母帶|高品|标准|標準|试听|試聽)\s*[\]\)】）]/gi;
 
 export function cleanTrackSearchTitle(raw: string): string {
   return String(raw || '')
@@ -282,7 +288,7 @@ export async function hydrateCloudSongCovers(
         withHash.map((s) => ({
           hash: s.hash,
           albumAudioId: s.mixSongId,
-          filename: s.artist && s.artist !== '我的云盘' ? `${s.artist} - ${s.title}` : s.title,
+          filename: s.artist && s.artist !== '我的雲端硬碟' ? `${s.artist} - ${s.title}` : s.title,
         })),
       )
     : {};

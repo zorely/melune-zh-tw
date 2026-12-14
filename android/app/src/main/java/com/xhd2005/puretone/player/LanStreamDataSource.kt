@@ -17,7 +17,7 @@ import java.net.Socket
 import java.nio.charset.StandardCharsets
 
 /**
- * Pure-Kotlin RFC1918-guarded Media3 DataSource for zero-copy MELUNE PC Lossless NAS streaming
+ * Pure-Kotlin RFC1918-guarded Media3 DataSource for zero-copy MIYIN PC Lossless NAS streaming
  * (FLAC / Hi-Res / WAV / MP3 / M4A / DSD64~256) with standard HTTP 206 Partial Content Range seeking.
  *
  * Uses a direct TCP socket strictly limited to site-local / loopback / link-local addresses and the

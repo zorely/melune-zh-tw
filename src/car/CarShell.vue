@@ -66,7 +66,7 @@ const carLyricsScrollRef = ref<HTMLElement | null>(null);
 const eqModalOpen = ref(false);
 const qrModalOpen = ref(false);
 const qrDataUrl = ref('');
-const qrStatus = ref('打开手机酷狗音乐 App 扫一扫，3 秒同步歌单、红心与云盘');
+const qrStatus = ref('開啟手機酷狗音樂 App 掃一掃，3 秒同步播放清單、收藏與雲端硬碟');
 let qrKey = '';
 let qrPollTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -109,7 +109,7 @@ const searchQuery = ref('');
 const searchSourceId = ref('kugou');
 const searching = ref(false);
 const searchResults = ref<Song[]>([]);
-const hotWords = ref<string[]>(['周杰伦', '王菲', '陈奕迅', '林俊杰', '开车嗨歌', '怀旧粤语', '民谣', '纯音乐']);
+const hotWords = ref<string[]>(['周杰倫', '王菲', '陳奕迅', '林俊傑', '開車嗨歌', '懷舊粵語', '民謠', '純音樂']);
 
 let chartAbortSignal = { aborted: false };
 let favoriteAbortSignal = { aborted: false };
@@ -117,10 +117,10 @@ let playlistAbortSignal = { aborted: false };
 let cloudAbortSignal = { aborted: false };
 
 const carDrivingScenes: Array<{ id: PersonalFmMode; label: string; tag: string }> = [
-  { id: 'peak', label: '通勤提神', tag: '动感节拍' },
-  { id: 'normal', label: '高速巡航', tag: '顺畅连播' },
-  { id: 'radio', label: '夜行独处', tag: '舒缓人声' },
-  { id: 'small', label: '宝藏发现', tag: '小众耐听' },
+  { id: 'peak', label: '通勤提神', tag: '動感節拍' },
+  { id: 'normal', label: '高速巡航', tag: '順暢連播' },
+  { id: 'radio', label: '夜行獨處', tag: '舒緩人聲' },
+  { id: 'small', label: '寶藏發現', tag: '小眾耐聽' },
 ];
 
 const carSearchSources = computed(() => [
@@ -132,55 +132,55 @@ const carSearchSources = computed(() => [
 ]);
 
 const carSleepChoices: Array<{ id: SleepTimerMode; label: string }> = [
-  { id: 'off', label: '关闭' },
-  { id: 'track', label: '本曲后停' },
-  { id: '15', label: '15 分钟' },
-  { id: '30', label: '30 分钟' },
-  { id: '60', label: '60 分钟' },
+  { id: 'off', label: '關閉' },
+  { id: 'track', label: '本曲後停' },
+  { id: '15', label: '15 分鐘' },
+  { id: '30', label: '30 分鐘' },
+  { id: '60', label: '60 分鐘' },
 ];
 
 const primaryRailTabs: Array<{ id: CarTabId; label: string; icon: any }> = [
-  { id: 'discover', label: '发现', icon: iconCompass },
-  { id: 'favorites', label: '喜欢', icon: iconHeart },
-  { id: 'playlists', label: '歌单', icon: iconPlaylist },
-  { id: 'fm', label: '电台', icon: iconRadio },
-  { id: 'cloud', label: '云盘', icon: iconCloud },
+  { id: 'discover', label: '發現', icon: iconCompass },
+  { id: 'favorites', label: '喜歡', icon: iconHeart },
+  { id: 'playlists', label: '播放清單', icon: iconPlaylist },
+  { id: 'fm', label: '電台', icon: iconRadio },
+  { id: 'cloud', label: '雲端硬碟', icon: iconCloud },
   { id: 'local', label: '本地', icon: iconDeviceSdCard },
-  { id: 'search', label: '搜索', icon: iconSearch },
+  { id: 'search', label: '搜尋', icon: iconSearch },
 ];
 
 const fmChoices: Array<{ id: PersonalFmMode; label: string; sub: string }> = [
-  { id: 'normal', label: '驾车漫游 FM', sub: '贴合听歌口味，全程自动连播' },
-  { id: 'peak', label: '高速提神 FM', sub: '明快节拍与热门精选，长途解乏' },
-  { id: 'small', label: '小众发现 FM', sub: '避开千篇一律，发掘宝藏曲目' },
-  { id: 'radio', label: '夜行舒缓 FM', sub: '柔和人声与轻缓旋律，夜间巡航' },
+  { id: 'normal', label: '駕車漫遊 FM', sub: '貼合聽歌口味，全程自動連播' },
+  { id: 'peak', label: '高速提神 FM', sub: '明快節拍與熱門精選，長途解乏' },
+  { id: 'small', label: '小眾發現 FM', sub: '避開千篇一律，發掘寶藏曲目' },
+  { id: 'radio', label: '夜行舒緩 FM', sub: '柔和人聲與輕緩旋律，夜間巡航' },
 ];
 
 const formFactorChoices: Array<{ id: UiFormFactorOverride; label: string }> = [
-  { id: 'auto', label: '自动识别' },
-  { id: 'car', label: '车机驾驶舱' },
-  { id: 'mobile', label: '手机平板' },
-  { id: 'tv', label: '电视大屏' },
+  { id: 'auto', label: '自動識別' },
+  { id: 'car', label: '車機駕駛艙' },
+  { id: 'mobile', label: '手機平板' },
+  { id: 'tv', label: '電視大屏' },
 ];
 
 const tabHeadingMap: Record<CarTabId, string> = {
-  discover: '为你发现',
-  favorites: '我喜欢的音乐',
-  playlists: '我的歌单',
-  fm: '私人漫游 FM',
-  cloud: '音乐云盘',
-  local: '本地曲库',
-  search: '语音与搜索',
-  settings: '驾驶舱偏好',
+  discover: '為你發現',
+  favorites: '我喜歡的音樂',
+  playlists: '我的播放清單',
+  fm: '私人漫遊 FM',
+  cloud: '音樂雲端硬碟',
+  local: '本地曲庫',
+  search: '語音與搜尋',
+  settings: '駕駛艙偏好',
 };
 
 const carEqPresets: Array<{ id: Exclude<EqPresetId, 'custom'>; label: string; sub: string }> = [
-  { id: 'flat', label: '原声直出', sub: '忠实还原无损母带动态' },
-  { id: 'live', label: '车载环绕', sub: '拓宽车厢声场与空间包围感' },
-  { id: 'bass', label: '澎湃低音', sub: '强化低频下潜与鼓点冲击力' },
-  { id: 'vocal', label: '清晰人声', sub: '对抗胎噪风噪，突出人声解析' },
-  { id: 'pop', label: '流行质感', sub: '明快通透，适合华语流行金曲' },
-  { id: 'night', label: '夜间轻柔', sub: '收敛高频刺耳感，深夜久听不累' },
+  { id: 'flat', label: '原聲直出', sub: '忠實還原無損母帶動態' },
+  { id: 'live', label: '車載環繞', sub: '拓寬車廂聲場與空間包圍感' },
+  { id: 'bass', label: '澎湃低音', sub: '強化低頻下潛與鼓點衝擊力' },
+  { id: 'vocal', label: '清晰人聲', sub: '對抗胎噪風噪，突出人聲解析' },
+  { id: 'pop', label: '流行質感', sub: '明快通透，適合華語流行金曲' },
+  { id: 'night', label: '夜間輕柔', sub: '收斂高頻刺耳感，深夜久聽不累' },
 ];
 
 const song = computed(() => player.currentSong);
@@ -210,7 +210,7 @@ const activeLyricIndex = computed(() => {
 
 const currentLyricText = computed(() => {
   const lines = player.lyrics.lines;
-  if (!lines.length) return song.value ? '轻点查看歌词' : '从右侧挑选音乐即刻启程';
+  if (!lines.length) return song.value ? '輕點查看歌詞' : '從右側挑選音樂即刻啟程';
   return (lines[activeLyricIndex.value] || lines[0])?.text || '';
 });
 
@@ -221,9 +221,9 @@ const playModeIcon = computed(() => {
 });
 
 const playModeLabel = computed(() => {
-  if (player.playMode === 'repeat-one') return '单曲';
-  if (player.playMode === 'shuffle') return '随机';
-  return '循环';
+  if (player.playMode === 'repeat-one') return '單曲';
+  if (player.playMode === 'shuffle') return '隨機';
+  return '循環';
 });
 
 const activeEqShortLabel = computed(() => {
@@ -470,13 +470,13 @@ function jumpToClimax() {
   echoSystem.haptic('light');
   nowMs.value = c.startMs;
   void player.seek(c.startMs);
-  ui.showToast('已跳转至副歌高潮');
+  ui.showToast('已跳轉至副歌高潮');
 }
 
 function selectCarEq(preset: Exclude<EqPresetId, 'custom'>, label: string) {
   echoSystem.haptic('selection');
   settings.applyEqPreset(preset);
-  ui.showToast(`已切换车载音效：${label}`);
+  ui.showToast(`已切換車載音效：${label}`);
   eqModalOpen.value = false;
 }
 
@@ -500,12 +500,12 @@ function closeCarQrLogin() {
 
 async function refreshCarLoginQr() {
   stopCarQrPoll();
-  qrStatus.value = '正在生成车机专属扫码凭证…';
+  qrStatus.value = '正在生成車機專屬掃碼憑證…';
   try {
     const res = await kugouApi.createLoginQr();
     qrKey = res.key;
     qrDataUrl.value = res.qrImg || (await QRCode.toDataURL(res.url, { width: 200, margin: 1 }));
-    qrStatus.value = '使用手机酷狗音乐 App 扫一扫，免输手机号 3 秒同步全部歌单与云盘';
+    qrStatus.value = '使用手機酷狗音樂 App 掃一掃，免輸手機號 3 秒同步全部播放清單與雲端硬碟';
     qrPollTimer = setInterval(async () => {
       if (!qrKey || accounts.isLoggedIn || !qrModalOpen.value) {
         stopCarQrPoll();
@@ -516,23 +516,23 @@ async function refreshCarLoginQr() {
         const d = chk?.body?.data || {};
         const st = Number(d.status ?? -1);
         if (st === 2) {
-          qrStatus.value = '已扫描，请在手机端点击确认登录…';
+          qrStatus.value = '已掃描，請在手機端點擊確認登入…';
         } else if (st === 4 && d.token && d.userid) {
           stopCarQrPoll();
           await accounts.addOrUpdateAccount({
             userid: String(d.userid),
             token: String(d.token),
-            nickname: String(d.nickname || '酷狗音乐人'),
+            nickname: String(d.nickname || '酷狗音樂人'),
             avatar: String(d.pic || ''),
             addedAt: Date.now(),
             lastUsedAt: Date.now(),
           });
           qrModalOpen.value = false;
-          ui.showToast('车机端扫码登录成功');
+          ui.showToast('車機端掃碼登入成功');
           void loadDiscover();
           void loadPlaylistsAndFavorites();
         } else if (st === 0) {
-          qrStatus.value = '二维码已过期，请轻点刷新二维码';
+          qrStatus.value = '二維碼已過期，請輕點重新整理二維碼';
           stopCarQrPoll();
         }
       } catch {
@@ -540,7 +540,7 @@ async function refreshCarLoginQr() {
       }
     }, 2500);
   } catch {
-    qrStatus.value = '二维码暂不可用，请检查车机网络连接后点刷新';
+    qrStatus.value = '二維碼暫不可用，請檢查車機網路連線後點重新整理';
     qrDataUrl.value = await QRCode.toDataURL('melune://car/login', { width: 200, margin: 1 }).catch(() => '');
   }
 }
@@ -727,13 +727,13 @@ async function loadLocalMusic() {
     id: t.id,
     hash: '',
     title: t.title || t.fileName,
-    artist: t.artist || '本地车机曲库',
-    album: t.album || t.folder || '本地音乐',
-    folderName: String(t.folder || '默认目录').trim() || '默认目录',
+    artist: t.artist || '本地車機曲庫',
+    album: t.album || t.folder || '本地音樂',
+    folderName: String(t.folder || '預設目錄').trim() || '預設目錄',
     duration: t.duration,
     coverUrl: t.coverUrl || '',
     resolvedUrl: t.contentUri,
-    sourceTag: t.format ? `本地 ${t.format}` : '本地音频',
+    sourceTag: t.format ? `本地 ${t.format}` : '本地音訊',
   }));
 }
 
@@ -745,13 +745,13 @@ function updateCarClock() {
 function triggerCarDrivingScene(scene: { id: PersonalFmMode; label: string }) {
   echoSystem.haptic('medium');
   void player.playPersonalFm({ mode: scene.id });
-  ui.showToast(`已开启「${scene.label}」驾驶场景`);
+  ui.showToast(`已開啟「${scene.label}」駕駛場景`);
 }
 
 function toggleCarLyricsLarge() {
   echoSystem.haptic('selection');
   carLyricsLarge.value = !carLyricsLarge.value;
-  ui.showToast(carLyricsLarge.value ? '已切换驾驶安全大字歌词' : '已恢复标准歌词字号', 1600);
+  ui.showToast(carLyricsLarge.value ? '已切換駕駛安全大字歌詞' : '已恢復標準歌詞字號', 1600);
 }
 
 function selectCarSearchSource(sourceId: string) {
@@ -882,11 +882,11 @@ onUnmounted(() => {
     <div class="car-ambient-scrim" aria-hidden="true" />
 
     <!-- ZONE 1: Slim 68px CarPlay / HarmonyOS Vertical Icon Rail with Official Brand Mark -->
-    <nav class="car-rail" aria-label="车机导航" data-car-rail>
+    <nav class="car-rail" aria-label="車機導航" data-car-rail>
       <button
         type="button"
         class="car-rail-brand"
-        aria-label="迷音 MIYIN 车机"
+        aria-label="迷音 MIYIN 車機"
         data-car-brand
         @click="selectTab('discover')"
       >
@@ -915,11 +915,11 @@ onUnmounted(() => {
           class="car-rail-btn"
           :class="{ 'is-active': activeTab === 'settings' }"
           data-car-tab="settings"
-          aria-label="设置"
+          aria-label="設定"
           @click="selectTab('settings')"
         >
           <Icon :icon="iconSettings" class="w-5 h-5 shrink-0" />
-          <span class="car-rail-label">设置</span>
+          <span class="car-rail-label">設定</span>
         </button>
       </div>
     </nav>
@@ -938,7 +938,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="car-artwork-frame"
-          aria-label="查看全屏歌词"
+          aria-label="查看全屏歌詞"
           @click="lyricsModalOpen = true"
         >
           <Transition name="car-art-swap" mode="out-in">
@@ -949,7 +949,7 @@ onUnmounted(() => {
 
         <div class="car-meta-block">
           <h1 class="car-song-title">{{ song?.title || '迷音 MIYIN' }}</h1>
-          <p class="car-song-artist">{{ song?.artist || '车载驾驶舱 · 随时启程' }}</p>
+          <p class="car-song-artist">{{ song?.artist || '車載駕駛艙 · 隨時啟程' }}</p>
         </div>
 
         <button
@@ -1010,7 +1010,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="car-ctrl-play"
-          aria-label="播放暂停"
+          aria-label="播放暫停"
           data-car-btn-play
           @click="echoSystem.haptic('medium'); player.togglePlay()"
         >
@@ -1034,7 +1034,7 @@ onUnmounted(() => {
           type="button"
           class="car-ghost-pill"
           :class="{ 'is-active': player.isCurrentFavorite }"
-          aria-label="喜欢歌曲"
+          aria-label="喜歡歌曲"
           :disabled="!song"
           @click="song && player.toggleFavorite(song)"
         >
@@ -1043,13 +1043,13 @@ onUnmounted(() => {
             class="w-4.5 h-4.5 shrink-0"
             :class="player.isCurrentFavorite ? 'text-[#fa2d48]' : ''"
           />
-          <span>喜欢</span>
+          <span>喜歡</span>
         </button>
 
         <button
           type="button"
           class="car-ghost-pill"
-          aria-label="切换播放模式"
+          aria-label="切換播放模式"
           @click="player.cyclePlayMode()"
         >
           <Icon :icon="playModeIcon" class="w-4.5 h-4.5 shrink-0" />
@@ -1074,7 +1074,7 @@ onUnmounted(() => {
           @click="toggleDayNight"
         >
           <Icon :icon="settings.isDark ? iconSun : iconMoon" class="w-4.5 h-4.5 shrink-0" />
-          <span>{{ settings.isDark ? '日间' : '夜间' }}</span>
+          <span>{{ settings.isDark ? '日間' : '夜間' }}</span>
         </button>
       </div>
     </section>
@@ -1090,7 +1090,7 @@ onUnmounted(() => {
             data-car-sub="recommend"
             @click="discoverSub = 'recommend'"
           >
-            推荐
+            推薦
           </button>
           <button
             type="button"
@@ -1099,7 +1099,7 @@ onUnmounted(() => {
             data-car-sub="charts"
             @click="discoverSub = 'charts'; closeCarChart()"
           >
-            榜单
+            榜單
           </button>
           <button
             type="button"
@@ -1108,7 +1108,7 @@ onUnmounted(() => {
             data-car-sub="queue"
             @click="discoverSub = 'queue'"
           >
-            队列 ({{ player.queue.length }})
+            佇列 ({{ player.queue.length }})
           </button>
           <button
             type="button"
@@ -1153,13 +1153,13 @@ onUnmounted(() => {
               @click="openCarQrLogin"
             >
               <Icon :icon="iconQrcode" class="w-4 h-4" />
-              <span>扫码登录</span>
+              <span>掃碼登入</span>
             </button>
             <button
               v-else
               type="button"
               class="car-action-chip"
-              @click="player.playPersonalFm({ mode: 'peak' }); ui.showToast('已开启高速提神 FM')"
+              @click="player.playPersonalFm({ mode: 'peak' }); ui.showToast('已開啟高速提神 FM')"
             >
               <Icon :icon="iconRadio" class="w-4 h-4" />
               <span>私人 FM</span>
@@ -1184,12 +1184,12 @@ onUnmounted(() => {
               @click="shufflePlayTracks(favoriteSongs)"
             >
               <Icon :icon="iconArrowsShuffle" class="w-4 h-4" />
-              <span>随机</span>
+              <span>隨機</span>
             </button>
             <button
               type="button"
               class="car-action-chip !px-3"
-              aria-label="刷新喜欢歌单"
+              aria-label="重新整理喜歡播放清單"
               :disabled="favoriteSyncing"
               @click="loadPlaylistsAndFavorites(true)"
             >
@@ -1215,12 +1215,12 @@ onUnmounted(() => {
               @click="shufflePlayTracks(openedPlaylistSongs)"
             >
               <Icon :icon="iconArrowsShuffle" class="w-4 h-4" />
-              <span>随机</span>
+              <span>隨機</span>
             </button>
             <button
               type="button"
               class="car-action-chip !px-3"
-              aria-label="刷新歌单"
+              aria-label="重新整理播放清單"
               :disabled="openedPlaylistSyncing"
               @click="openedPlaylist && openPlaylist(openedPlaylist, true)"
             >
@@ -1232,7 +1232,7 @@ onUnmounted(() => {
               data-car-playlist-back
               @click="closeOpenedPlaylist"
             >
-              返回歌单
+              返回播放清單
             </button>
           </template>
           <template v-else-if="activeTab === 'cloud' && accounts.isLoggedIn">
@@ -1254,12 +1254,12 @@ onUnmounted(() => {
               @click="shufflePlayTracks(cloudSongs)"
             >
               <Icon :icon="iconArrowsShuffle" class="w-4 h-4" />
-              <span>随机</span>
+              <span>隨機</span>
             </button>
             <button
               type="button"
               class="car-action-chip !px-3"
-              aria-label="刷新音乐云盘"
+              aria-label="重新整理音樂雲端硬碟"
               :disabled="cloudSyncing"
               @click="loadCloud(true)"
             >
@@ -1288,15 +1288,15 @@ onUnmounted(() => {
                     @click="shufflePlayTracks(openedChartSongs)"
                   >
                     <Icon :icon="iconArrowsShuffle" class="w-4 h-4" />
-                    <span>随机</span>
+                    <span>隨機</span>
                   </button>
                   <button type="button" class="car-action-chip" @click="closeCarChart">
-                    返回榜单
+                    返回榜單
                   </button>
                 </div>
               </div>
-              <div v-if="openedChartLoading && !openedChartSongs.length" class="py-12 text-center text-[15px] opacity-60">正在加载榜单曲目…</div>
-              <div v-else-if="!openedChartSongs.length" class="py-12 text-center text-[15px] opacity-60">暂无可展示榜单歌曲</div>
+              <div v-if="openedChartLoading && !openedChartSongs.length" class="py-12 text-center text-[15px] opacity-60">正在載入榜單曲目…</div>
+              <div v-else-if="!openedChartSongs.length" class="py-12 text-center text-[15px] opacity-60">暫無可展示榜單歌曲</div>
               <div v-else class="car-track-list">
                 <button
                   v-for="(s, idx) in visibleDiscoverSongs"
@@ -1323,7 +1323,7 @@ onUnmounted(() => {
                   data-car-load-more
                   @click="discoverSlice.expandMore()"
                 >
-                  展开更多（已显示 {{ discoverSlice.visibleCount.value }} / {{ openedChartSongs.length }} 首）
+                  展開更多（已顯示 {{ discoverSlice.visibleCount.value }} / {{ openedChartSongs.length }} 首）
                 </button>
               </div>
             </div>
@@ -1340,17 +1340,17 @@ onUnmounted(() => {
                   <Icon :icon="iconTrophy" class="w-10 h-10 opacity-45" />
                 </div>
                 <div class="text-[14.5px] font-bold truncate">{{ chart.name }}</div>
-                <div class="text-[12px] opacity-55 -mt-1 truncate">{{ chart.updateFrequency || '官方榜单' }}</div>
+                <div class="text-[12px] opacity-55 -mt-1 truncate">{{ chart.updateFrequency || '官方榜單' }}</div>
               </button>
             </div>
           </template>
           <div v-else-if="!discoverTrackList.length" class="py-16 text-center text-[16px] opacity-60">
             {{
               discoverSub === 'queue'
-                ? '当前播放队列为空，请从「推荐」点选歌曲'
+                ? '當前播放佇列為空，請從「推薦」點擊歌曲'
                 : discoverSub === 'recent'
-                  ? '暂无最近播放记录'
-                  : '正在拉取推荐曲目…'
+                  ? '暫無最近播放記錄'
+                  : '正在拉取推薦曲目…'
             }}
           </div>
           <div v-else class="space-y-2.5">
@@ -1396,7 +1396,7 @@ onUnmounted(() => {
                 data-car-load-more
                 @click="discoverSlice.expandMore()"
               >
-                展开更多（已显示 {{ discoverSlice.visibleCount.value }} / {{ discoverTrackList.length }} 首）
+                展開更多（已顯示 {{ discoverSlice.visibleCount.value }} / {{ discoverTrackList.length }} 首）
               </button>
             </div>
           </div>
@@ -1405,17 +1405,17 @@ onUnmounted(() => {
         <!-- FAVORITES -->
         <div v-else-if="activeTab === 'favorites'" key="favorites">
           <div v-if="!accounts.isLoggedIn" class="py-14 text-center space-y-4">
-            <div class="text-[16px] opacity-60">登录酷狗账号同步红心歌单</div>
+            <div class="text-[16px] opacity-60">登入酷狗帳號同步收藏播放清單</div>
             <button type="button" class="car-action-chip is-accent" @click="openCarQrLogin">
               <Icon :icon="iconQrcode" class="w-4 h-4" />
-              <span>扫码登录</span>
+              <span>掃碼登入</span>
             </button>
           </div>
           <div v-else-if="favoriteLoading && !favoriteSongs.length" class="py-14 text-center space-y-2">
-            <div class="text-[16px] opacity-65">正在同步「我喜欢的音乐」全部曲目…</div>
+            <div class="text-[16px] opacity-65">正在同步「我喜歡的音樂」全部曲目…</div>
           </div>
           <div v-else-if="!favoriteSongs.length" class="py-14 text-center text-[16px] opacity-60">
-            「我喜欢的音乐」暂时为空
+            「我喜歡的音樂」暫時為空
           </div>
           <div v-else class="car-track-list" data-car-favorites-list>
             <button
@@ -1443,7 +1443,7 @@ onUnmounted(() => {
               data-car-load-more
               @click="favoriteSlice.expandMore()"
             >
-              展开更多（已显示 {{ favoriteSlice.visibleCount.value }} / {{ favoriteSongs.length }} 首）
+              展開更多（已顯示 {{ favoriteSlice.visibleCount.value }} / {{ favoriteSongs.length }} 首）
             </button>
           </div>
         </div>
@@ -1458,7 +1458,7 @@ onUnmounted(() => {
               <div class="text-[16px] opacity-65">正在全量同步「{{ openedPlaylist.name }}」…</div>
             </div>
             <div v-else-if="!openedPlaylistSongs.length" class="py-14 text-center text-[16px] opacity-60">
-              该歌单暂无可播放曲目
+              該播放清單暫無可播放曲目
             </div>
             <div v-else class="car-track-list" data-car-playlist-tracks>
               <button
@@ -1486,17 +1486,17 @@ onUnmounted(() => {
                 data-car-load-more
                 @click="openedPlaylistSlice.expandMore()"
               >
-                展开更多（已显示 {{ openedPlaylistSlice.visibleCount.value }} / {{ openedPlaylistSongs.length }} 首）
+                展開更多（已顯示 {{ openedPlaylistSlice.visibleCount.value }} / {{ openedPlaylistSongs.length }} 首）
               </button>
             </div>
           </template>
           <div v-else-if="!playlists.length" class="py-14 text-center space-y-4">
             <div class="text-[16px] opacity-60">
-              {{ accounts.isLoggedIn ? '正在加载歌单…' : '登录酷狗账号同步自建与收藏歌单' }}
+              {{ accounts.isLoggedIn ? '正在載入播放清單…' : '登入酷狗帳號同步自建與收藏播放清單' }}
             </div>
             <button v-if="!accounts.isLoggedIn" type="button" class="car-action-chip is-accent" @click="openCarQrLogin">
               <Icon :icon="iconQrcode" class="w-4 h-4" />
-              <span>扫码登录</span>
+              <span>掃碼登入</span>
             </button>
           </div>
           <div v-else class="car-playlist-grid">
@@ -1526,7 +1526,7 @@ onUnmounted(() => {
               type="button"
               class="car-fm-tile"
               :class="{ 'is-active': player.fmMode === f.id && player.playMode === 'fm' }"
-              @click="player.playPersonalFm({ mode: f.id }); ui.showToast(`已切换 ${f.label}`)"
+              @click="player.playPersonalFm({ mode: f.id }); ui.showToast(`已切換 ${f.label}`)"
             >
               <Icon :icon="iconRadio" class="w-6 h-6 text-[#fa2d48]" />
               <div>
@@ -1540,17 +1540,17 @@ onUnmounted(() => {
         <!-- CLOUD DISK -->
         <div v-else-if="activeTab === 'cloud'" key="cloud">
           <div v-if="!accounts.isLoggedIn" class="py-14 text-center space-y-4">
-            <div class="text-[16px] opacity-60">登录后自动同步酷狗音乐云盘曲库</div>
+            <div class="text-[16px] opacity-60">登入後自動同步酷狗音樂雲端硬碟曲庫</div>
             <button type="button" class="car-action-chip is-accent" @click="openCarQrLogin">
               <Icon :icon="iconQrcode" class="w-4 h-4" />
-              <span>扫码登录</span>
+              <span>掃碼登入</span>
             </button>
           </div>
           <div v-else-if="cloudLoading && !cloudSongs.length" class="py-14 text-center text-[16px] opacity-65">
-            正在全量同步私人音乐云盘…
+            正在全量同步私人音樂雲端硬碟…
           </div>
           <div v-else-if="!cloudSongs.length" class="py-14 text-center text-[16px] opacity-60">
-            云盘暂无歌曲，可在手机或 PC 端上传后同步畅听
+            雲端硬碟暫無歌曲，可在手機或 PC 端上傳後同步暢聽
           </div>
           <div v-else class="car-track-list" data-car-cloud-list>
             <button
@@ -1566,7 +1566,7 @@ onUnmounted(() => {
               </span>
               <span class="flex-1 min-w-0">
                 <span class="block car-row-title">{{ s.title }}</span>
-                <span class="block car-row-artist">{{ s.artist }} · 音乐云盘</span>
+                <span class="block car-row-artist">{{ s.artist }} · 音樂雲端硬碟</span>
               </span>
               <span class="text-[13px] font-mono tabular-nums opacity-45 shrink-0">{{ formatSongDur(s.duration) }}</span>
             </button>
@@ -1577,7 +1577,7 @@ onUnmounted(() => {
               data-car-load-more
               @click="cloudSlice.expandMore()"
             >
-              展开更多（已显示 {{ cloudSlice.visibleCount.value }} / {{ cloudSongs.length }} 首）
+              展開更多（已顯示 {{ cloudSlice.visibleCount.value }} / {{ cloudSongs.length }} 首）
             </button>
           </div>
         </div>
@@ -1591,7 +1591,7 @@ onUnmounted(() => {
               :class="{ 'is-accent': selectedLocalFolder === '' }"
               @click="selectedLocalFolder = ''"
             >
-              全部目录 ({{ localSongs.length }})
+              全部目錄 ({{ localSongs.length }})
             </button>
             <button
               v-for="folder in localFolders"
@@ -1605,7 +1605,7 @@ onUnmounted(() => {
             </button>
           </div>
           <div v-if="!filteredLocalSongs.length" class="py-16 text-center text-[16px] opacity-60">
-            未扫描到车机本地或 U 盘音频
+            未掃描到車機本地或 U 盤音訊
           </div>
           <div v-else class="car-track-list">
             <button
@@ -1631,7 +1631,7 @@ onUnmounted(() => {
               data-car-load-more
               @click="localSlice.expandMore()"
             >
-              展开更多（已显示 {{ localSlice.visibleCount.value }} / {{ filteredLocalSongs.length }} 首）
+              展開更多（已顯示 {{ localSlice.visibleCount.value }} / {{ filteredLocalSongs.length }} 首）
             </button>
           </div>
         </div>
@@ -1642,11 +1642,11 @@ onUnmounted(() => {
             <input
               v-model="searchQuery"
               type="text"
-              placeholder="语音输入或搜索歌名/歌手…"
+              placeholder="語音輸入或搜尋歌名/歌手…"
               class="flex-1 h-12 px-4 rounded-full border border-[var(--car-hairline)] bg-[var(--car-surface-soft)] text-[16px] text-[var(--car-text-primary)] outline-none"
             />
             <button type="submit" class="car-action-chip is-accent !h-12 !px-6" :disabled="searching">
-              {{ searching ? '搜索中…' : '搜索' }}
+              {{ searching ? '搜尋中…' : '搜尋' }}
             </button>
           </form>
 
@@ -1677,7 +1677,7 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <div v-if="searching" class="py-10 text-center text-[15px] opacity-60">正在检索曲库…</div>
+          <div v-if="searching" class="py-10 text-center text-[15px] opacity-60">正在檢索曲庫…</div>
           <div v-else-if="searchResults.length" class="car-track-list">
             <button
               v-for="(s, idx) in searchResults"
@@ -1704,22 +1704,22 @@ onUnmounted(() => {
           <div class="divide-y divide-[var(--car-hairline)]">
             <div class="py-3.5 flex items-center justify-between gap-4">
               <div class="min-w-0">
-                <div class="text-[16px] font-bold">启动车机自动续播</div>
-                <div class="text-[12.5px] opacity-60 mt-0.5">上车打开迷音自动恢复上次歌单与播放进度</div>
+                <div class="text-[16px] font-bold">啟動車機自動續播</div>
+                <div class="text-[12.5px] opacity-60 mt-0.5">上車開啟迷音自動恢復上次播放清單與播放進度</div>
               </div>
               <input v-model="settings.carAutoResumeOnLaunch" type="checkbox" class="car-switch shrink-0" data-car-auto-resume-switch />
             </div>
 
             <div class="py-3.5 flex items-center justify-between gap-4">
               <div class="min-w-0">
-                <div class="text-[16px] font-bold">驾驶播放屏幕常亮</div>
-                <div class="text-[12.5px] opacity-60 mt-0.5">防止中控息屏中断歌词与播控视图</div>
+                <div class="text-[16px] font-bold">駕駛播放螢幕常亮</div>
+                <div class="text-[12.5px] opacity-60 mt-0.5">防止中控息屏中斷歌詞與播控查看</div>
               </div>
               <input :checked="keepScreenOn" type="checkbox" class="car-switch shrink-0" data-car-keep-screen-switch @change="toggleKeepScreenOn" />
             </div>
 
             <div class="py-3.5 space-y-2">
-              <div class="text-[16px] font-bold">在线串流音质</div>
+              <div class="text-[16px] font-bold">線上串流音質</div>
               <div class="flex flex-wrap gap-2">
                 <button
                   v-for="q in (['high', 'flac', '320', '128'] as const)"
@@ -1727,15 +1727,15 @@ onUnmounted(() => {
                   type="button"
                   class="car-action-chip"
                   :class="{ 'is-accent': settings.quality === q }"
-                  @click="settings.quality = q; ui.showToast('已切换车机默认音质')"
+                  @click="settings.quality = q; ui.showToast('已切換車機預設音質')"
                 >
-                  {{ q === 'high' ? 'Hi-Res 母带' : q === 'flac' ? '无损 FLAC' : q === '320' ? '高品 320K' : '标准 128K' }}
+                  {{ q === 'high' ? 'Hi-Res 母帶' : q === 'flac' ? '無損 FLAC' : q === '320' ? '高品 320K' : '標準 128K' }}
                 </button>
               </div>
             </div>
 
             <div class="py-3.5 space-y-2">
-              <div class="text-[16px] font-bold">车载声场 EQ 预设</div>
+              <div class="text-[16px] font-bold">車載聲場 EQ 預設</div>
               <div class="flex flex-wrap gap-2">
                 <button
                   v-for="preset in carEqPresets"
@@ -1752,7 +1752,7 @@ onUnmounted(() => {
 
             <div class="py-3.5 space-y-2">
               <div class="text-[16px] font-bold">
-                行程 / 睡眠定时停止
+                行程 / 睡眠定時停止
                 <span v-if="player.sleepTimerBadge" class="ml-1.5 text-[12.5px] font-semibold text-[#fa2d48]">
                   （{{ player.sleepTimerBadge }}）
                 </span>
@@ -1764,7 +1764,7 @@ onUnmounted(() => {
                   type="button"
                   class="car-action-chip"
                   :class="{ 'is-accent': player.sleepTimerMode === st.id }"
-                  @click="player.setSleepTimer(st.id); ui.showToast(`定时停止：${st.label}`)"
+                  @click="player.setSleepTimer(st.id); ui.showToast(`定時停止：${st.label}`)"
                 >
                   {{ st.label }}
                 </button>
@@ -1772,10 +1772,10 @@ onUnmounted(() => {
             </div>
 
             <div class="py-3.5 space-y-2">
-              <div class="text-[16px] font-bold">日夜外观（支持车灯跟随）</div>
+              <div class="text-[16px] font-bold">日夜外觀（支援車燈跟隨）</div>
               <div class="flex flex-wrap gap-2">
                 <button
-                  v-for="ap in ([{ id: 'system', label: '跟随车灯' }, { id: 'light', label: '日间防眩光' }, { id: 'dark', label: '夜间深邃' }] as const)"
+                  v-for="ap in ([{ id: 'system', label: '跟隨車燈' }, { id: 'light', label: '日間防眩光' }, { id: 'dark', label: '夜間深邃' }] as const)"
                   :key="ap.id"
                   type="button"
                   class="car-action-chip"
@@ -1788,7 +1788,7 @@ onUnmounted(() => {
             </div>
 
             <div class="py-3.5 space-y-2">
-              <div class="text-[16px] font-bold">设备界面形态</div>
+              <div class="text-[16px] font-bold">裝置介面形態</div>
               <div class="flex flex-wrap gap-2">
                 <button
                   v-for="opt in formFactorChoices"
@@ -1815,20 +1815,20 @@ onUnmounted(() => {
     <div v-if="qrModalOpen" class="car-modal-scrim" data-car-qr-modal @click.self="closeCarQrLogin">
       <div class="car-modal-card car-qr-modal-layout">
         <div class="car-qr-frame">
-          <img v-if="qrDataUrl" :src="qrDataUrl" alt="车机扫码登录二维码" class="w-full h-full object-contain" />
+          <img v-if="qrDataUrl" :src="qrDataUrl" alt="車機掃碼登入二維碼" class="w-full h-full object-contain" />
           <Icon v-else :icon="iconQrcode" class="w-16 h-16 text-neutral-400" />
         </div>
         <div class="flex-1 min-w-0 space-y-3">
-          <div class="text-[20px] font-extrabold">手机扫码登录迷音车机</div>
+          <div class="text-[20px] font-extrabold">手機掃碼登入迷音車機</div>
           <p class="text-[13.5px] opacity-70 m-0 leading-relaxed">{{ qrStatus }}</p>
           <div class="flex flex-wrap items-center gap-2.5 pt-1">
             <button type="button" class="car-action-chip is-accent" @click="refreshCarLoginQr">
               <Icon :icon="iconRefresh" class="w-4 h-4" />
-              <span>刷新二维码</span>
+              <span>重新整理二維碼</span>
             </button>
             <button type="button" class="car-action-chip" @click="closeCarQrLogin">
               <Icon :icon="iconX" class="w-4 h-4" />
-              <span>关闭</span>
+              <span>關閉</span>
             </button>
           </div>
         </div>
@@ -1842,13 +1842,13 @@ onUnmounted(() => {
       <div class="car-modal-card">
         <div class="flex items-center justify-between gap-4">
           <div>
-            <div class="text-[21px] font-extrabold">车载声场与音效预设</div>
-            <div class="text-[13px] opacity-60 mt-0.5">针对车厢空间与行驶胎噪优化的 10 段均衡器曲线</div>
+            <div class="text-[21px] font-extrabold">車載聲場與音效預設</div>
+            <div class="text-[13px] opacity-60 mt-0.5">針對車廂空間與行駛胎噪最佳化的 10 段均衡器曲線</div>
           </div>
           <button
             type="button"
             class="w-10 h-10 rounded-full border-0 bg-[var(--car-surface-soft)] text-[var(--car-text-primary)] flex items-center justify-center cursor-pointer"
-            aria-label="关闭车载音效"
+            aria-label="關閉車載音效"
             @click="eqModalOpen = false"
           >
             <Icon :icon="iconX" class="w-5 h-5" />
@@ -1893,7 +1893,7 @@ onUnmounted(() => {
 
         <div class="w-full text-center min-w-0">
           <div class="text-[21px] font-extrabold text-white truncate leading-snug">{{ song?.title || '迷音 MIYIN' }}</div>
-          <div class="text-[14px] text-white/68 truncate mt-0.5">{{ song?.artist || '车载沉浸舞台' }}</div>
+          <div class="text-[14px] text-white/68 truncate mt-0.5">{{ song?.artist || '車載沉浸舞台' }}</div>
         </div>
 
         <!-- Blind-Touch Scrubber + Chorus Jump -->
@@ -1938,7 +1938,7 @@ onUnmounted(() => {
           <button
             type="button"
             class="car-lyrics-play"
-            aria-label="播放暂停"
+            aria-label="播放暫停"
             @click="echoSystem.haptic('medium'); player.togglePlay()"
           >
             <Icon :icon="player.isPlaying ? iconPlayerPauseFilled : iconPlayerPlayFilled" class="w-7.5 h-7.5" />
@@ -1966,7 +1966,7 @@ onUnmounted(() => {
               class="w-4 h-4"
               :class="player.isCurrentFavorite ? 'text-[#fa2d48]' : ''"
             />
-            <span>喜欢</span>
+            <span>喜歡</span>
           </button>
           <button
             type="button"
@@ -1975,7 +1975,7 @@ onUnmounted(() => {
             @click="settings.showTranslation = !settings.showTranslation"
           >
             <Icon :icon="iconLanguage" class="w-4 h-4" />
-            <span>译文</span>
+            <span>譯文</span>
           </button>
           <button
             type="button"
@@ -1998,7 +1998,7 @@ onUnmounted(() => {
               :class="lyricsRightMode === 'lyrics' ? 'bg-white text-[#090a0f]' : 'bg-transparent text-white/75'"
               @click="lyricsRightMode = 'lyrics'"
             >
-              沉浸歌词
+              沉浸歌詞
             </button>
             <button
               type="button"
@@ -2007,7 +2007,7 @@ onUnmounted(() => {
               @click="lyricsRightMode = 'queue'"
             >
               <Icon :icon="iconList" class="w-3.5 h-3.5" />
-              <span>队列 ({{ player.queue.length }})</span>
+              <span>佇列 ({{ player.queue.length }})</span>
             </button>
           </div>
 
@@ -2021,12 +2021,12 @@ onUnmounted(() => {
               @click="toggleCarLyricsLarge"
             >
               <Icon :icon="iconTypography" class="w-4 h-4 shrink-0" />
-              <span>{{ carLyricsLarge ? '驾驶大字' : '大字歌词' }}</span>
+              <span>{{ carLyricsLarge ? '駕駛大字' : '大字歌詞' }}</span>
             </button>
             <button
               type="button"
               class="w-11 h-11 rounded-full border-0 bg-white/14 text-white flex items-center justify-center cursor-pointer shrink-0"
-              aria-label="关闭沉浸歌词"
+              aria-label="關閉沉浸歌詞"
               data-car-lyrics-close
               @click="lyricsModalOpen = false"
             >
@@ -2062,7 +2062,7 @@ onUnmounted(() => {
         >
           <div v-if="!player.lyrics.lines.length" class="h-full flex flex-col items-center justify-center gap-2 text-white/55">
             <Icon :icon="iconMusic" class="w-12 h-12 opacity-45" />
-            <div class="text-[20px] font-semibold">纯音乐或正在获取逐字歌词…</div>
+            <div class="text-[20px] font-semibold">純音樂或正在獲取逐字歌詞…</div>
           </div>
           <div v-else>
             <button

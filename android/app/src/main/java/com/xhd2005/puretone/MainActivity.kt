@@ -85,7 +85,7 @@ class MainActivity : BridgeActivity() {
         window.setBackgroundDrawable(ColorDrawable(initialBackdrop))
         bridge?.webView?.setBackgroundColor(initialBackdrop)
         bridge?.webView?.let { wv ->
-            // Strictly prevent ColorOS / OriginOS / HyperOS OEM Force Dark from inverting MELUNE's own OLED Dark & Light palettes
+            // Strictly prevent ColorOS / OriginOS / HyperOS OEM Force Dark from inverting MIYIN's own OLED Dark & Light palettes
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 wv.isForceDarkAllowed = false
             }

@@ -227,7 +227,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
   const collectedPlaylists = computed(() =>
     playlists.value.filter((p) => !p.isFavorite && p.isOwner === false),
   );
-  /** All playlists the user can add songs into ("我喜欢" first, then all self-created playlists). */
+  /** All playlists the user can add songs into ("我喜歡" first, then all self-created playlists). */
   const editablePlaylists = computed<PlaylistSummary[]>(() => {
     const out: PlaylistSummary[] = [];
     if (favoritePlaylist.value) out.push(favoritePlaylist.value);
@@ -363,7 +363,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
       }
       return playlists.value;
     } catch (err: any) {
-      lastSyncError.value = String(err?.message || '').trim() || '云端歌单同步失败，请稍后重试';
+      lastSyncError.value = String(err?.message || '').trim() || '雲端播放清單同步失敗，請稍後重試';
       // Offline / weak network: gracefully keep cached playlist list
       return playlists.value;
     } finally {
@@ -376,7 +376,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     if (!cleanName) return null;
     const res = await kugouApi.createPlaylist(cleanName, Boolean(options.isPrivate));
     if (!res.ok) {
-      throw new Error(res.message || '创建歌单失败');
+      throw new Error(res.message || '建立播放清單失敗');
     }
 
     const now = Date.now();
@@ -438,7 +438,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
       totalVer: options.totalVer ?? target?.totalVer ?? 0,
     });
     if (!res.ok) {
-      throw new Error(res.message || '更新歌单失败');
+      throw new Error(res.message || '更新播放清單失敗');
     }
     if (target) {
       target.name = cleanName;
@@ -461,7 +461,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     if (!targetListId) return false;
     const res = await kugouApi.deletePlaylist(targetListId);
     if (!res.ok) {
-      throw new Error(res.message || '删除歌单失败');
+      throw new Error(res.message || '刪除播放清單失敗');
     }
     const now = Date.now();
     const deleteGuard: PendingDeletedGuard = {
@@ -499,7 +499,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
   }): Promise<boolean> {
     const res = await kugouApi.collectPlaylist(options);
     if (!res.ok) {
-      throw new Error(res.message || '收藏歌单失败');
+      throw new Error(res.message || '收藏播放清單失敗');
     }
     playlistMutationSeq.value += 1;
     await fetchPlaylists(true);

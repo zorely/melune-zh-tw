@@ -74,7 +74,7 @@ export async function nativeHttpRequest(options: NativeHttpRequestOptions): Prom
         new Promise<NativeHttpResponse>((_, reject) => {
           watchdogTimer = setTimeout(() => {
             void tauriHttpBridge.cancel(reqId).catch(() => {});
-            reject(new Error('网络请求超时，请稍后重试'));
+            reject(new Error('網路請求超時，請稍後重試'));
           }, watchdogMs);
         }),
       ]);
@@ -94,7 +94,7 @@ export async function nativeHttpRequest(options: NativeHttpRequestOptions): Prom
         new Promise<NativeHttpResponse>((_, reject) => {
           watchdogTimer = setTimeout(() => {
             void EchoHttpNative.cancel({ requestId: reqId }).catch(() => {});
-            reject(new Error('网络请求超时，请稍后重试'));
+            reject(new Error('網路請求超時，請稍後重試'));
           }, watchdogMs);
         }),
       ]);

@@ -29,10 +29,10 @@ const qualityOptions = computed<Array<{ id: AudioQuality; label: string; tag: st
 ]);
 
 const transitionOptions: Array<{ id: TransitionModeId; label: string }> = [
-  { id: 'off', label: '关闭' },
-  { id: 'gapless', label: '无缝衔接' },
+  { id: 'off', label: '關閉' },
+  { id: 'gapless', label: '無縫銜接' },
   { id: 'fade', label: '淡入淡出' },
-  { id: 'rhythm', label: '智能衔接' },
+  { id: 'rhythm', label: '智慧銜接' },
 ];
 
 const speedOptions = [0.75, 1.0, 1.25, 1.5, 2.0];
@@ -124,7 +124,7 @@ function openUnblockModal() {
           @click="desktop.openDiagnosticsModal()"
         >
           <Icon :icon="iconWaveSine" class="w-3 h-3 am-accent-text" />
-          <span>诊断</span>
+          <span>診斷</span>
         </button>
       </div>
 
@@ -141,7 +141,7 @@ function openUnblockModal() {
             @click="openUnblockModal"
           >
             <Icon :icon="iconWand" class="w-3 h-3" />
-            <span>手动切源</span>
+            <span>手動切源</span>
           </button>
         </div>
         <div class="grid grid-cols-2 gap-1.5">
@@ -176,7 +176,7 @@ function openUnblockModal() {
       <!-- 2. Real Rust Dual-Deck Track Transition Mode -->
       <div class="space-y-2 pt-2.5 border-t border-[var(--hairline)]" data-desktop-transition-controls>
         <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[var(--text-tertiary)] px-0.5">
-          <span>歌曲过渡 (Rust 双轨引擎)</span>
+          <span>歌曲過渡 (Rust 雙軌引擎)</span>
           <span v-if="settings.transitionMode === 'natural' || settings.transitionMode === 'rhythm'" class="tabular-nums am-accent-text">
             {{ (settings.transitionDurationMs / 1000).toFixed(1) }}s
           </span>
@@ -198,7 +198,7 @@ function openUnblockModal() {
           </button>
         </div>
         <div v-if="settings.transitionMode === 'natural' || settings.transitionMode === 'rhythm'" class="flex items-center gap-2.5 pt-1 px-0.5">
-          <span class="text-[11px] text-[var(--text-secondary)] shrink-0">交叉时长</span>
+          <span class="text-[11px] text-[var(--text-secondary)] shrink-0">交叉時長</span>
           <input
             type="range"
             min="1"

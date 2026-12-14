@@ -106,7 +106,7 @@ describe('v2.4.9 Configurable 2GB Audio Cache & Offline Playback Fallback', () =
     const song = makeSong('offline1', 'Midnight Echo');
     const resolved = await resolvePlayableStream(song, 'flac', { bypassCache: true, enableUnblock: false });
 
-    expect(resolved.sourceTag).toBe('本地缓存');
+    expect(resolved.sourceTag).toBe('本地快取');
     expect(resolved.url).toContain('melune.local.cache');
     expect(echoPlayer.isTrackCached).toHaveBeenCalledTimes(1);
   });

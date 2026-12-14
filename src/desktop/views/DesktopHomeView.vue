@@ -115,9 +115,9 @@ const fmHeroCaption = computed(() => {
     return `${player.currentSong.title} · ${player.currentSong.artist}`;
   }
   if (player.lastFmSong?.title) {
-    return `上次漫游：${player.lastFmSong.title} · ${player.lastFmSong.artist}`;
+    return `上次漫遊：${player.lastFmSong.title} · ${player.lastFmSong.artist}`;
   }
-  return '无尽私人漫游 · 秒切队列';
+  return '無盡私人漫遊 · 秒切佇列';
 });
 function handleFmHeroPlayClick() {
   if (player.playMode === 'fm' && player.currentSong) {
@@ -327,7 +327,7 @@ watch(
       <header class="flex items-end justify-between gap-4 pb-4 border-b border-[var(--hairline)]">
         <div class="min-w-0">
           <div class="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-tertiary)] mb-1">
-            {{ todayLabel }} · MELUNE
+            {{ todayLabel }} · MIYIN
           </div>
           <h1 class="dt-apple-title truncate">
             {{ greetingText }}
@@ -360,8 +360,8 @@ watch(
       <!-- 1. Apple Music Top Picks for You — Full-Bleed Magazine Editorial Posters -->
       <section class="mt-6" data-desktop-home-editorial-picks>
         <div class="flex items-center justify-between mb-3.5">
-          <h2 class="dt-apple-section-title">为你精选</h2>
-          <span class="text-[11.5px] font-medium text-[var(--text-tertiary)]">每日更新 · 专属声场</span>
+          <h2 class="dt-apple-section-title">為你精選</h2>
+          <span class="text-[11.5px] font-medium text-[var(--text-tertiary)]">每日更新 · 專屬聲場</span>
         </div>
 
         <div class="dt-editorial-duo-grid grid gap-5">
@@ -395,7 +395,7 @@ watch(
               <div v-else class="absolute inset-x-0 top-0 bottom-[66px] px-5 pt-4 pb-2 flex flex-col justify-between pointer-events-none">
                 <div class="flex items-center gap-1.5 text-white/85 text-[10.5px] font-bold tracking-[0.14em] uppercase">
                   <Icon :icon="iconSparkles" class="w-3.5 h-3.5" />
-                  <span>MELUNE CURATED</span>
+                  <span>MIYIN CURATED</span>
                 </div>
                 <div class="text-white/95 text-[28px] font-black tracking-tight leading-[1.04] drop-shadow-sm">
                   Daily<br />Mix
@@ -408,10 +408,10 @@ watch(
               >
                 <div class="min-w-0">
                   <div class="text-[12.5px] font-semibold text-white truncate">
-                    {{ dailySongs[0] ? `${dailySongs[0].title} · ${dailySongs[0].artist}` : '根据你的红心与听歌习惯每日定制' }}
+                    {{ dailySongs[0] ? `${dailySongs[0].title} · ${dailySongs[0].artist}` : '根據你的收藏與聽歌習慣每日定製' }}
                   </div>
                   <div class="text-[11px] text-white/75 truncate mt-0.5">
-                    {{ dailySongs.length ? `精选 ${dailySongs.length} 首今日灵感单曲` : '登录后解锁 30 首专属每日推荐' }}
+                    {{ dailySongs.length ? `精選 ${dailySongs.length} 首今日靈感單曲` : '登入後解鎖 30 首專屬每日推薦' }}
                   </div>
                 </div>
                 <button
@@ -473,14 +473,14 @@ watch(
                     class="h-8 px-3.5 rounded-full border border-white/25 bg-white/18 hover:bg-white/28 text-white backdrop-blur-md text-[11.5px] font-semibold cursor-pointer transition-colors duration-120 shrink-0"
                     @click.stop="router.push('/fm')"
                   >
-                    切换电台风格
+                    切換電台風格
                   </button>
                   <span class="text-[11px] text-white/80 truncate">{{ fmHeroCaption }}</span>
                 </div>
                 <button
                   type="button"
                   class="w-10 h-10 rounded-full border border-white/25 bg-white/20 hover:bg-white text-white hover:text-[#111318] backdrop-blur-md flex items-center justify-center cursor-pointer transition-all duration-120 shrink-0 shadow-md"
-                  :title="isFmLivePlaying ? '暂停私人电台' : '开始漫游电台'"
+                  :title="isFmLivePlaying ? '暫停私人電台' : '開始漫遊電台'"
                   @click.stop="handleFmHeroPlayClick"
                 >
                   <Icon
@@ -500,7 +500,7 @@ watch(
         <div class="flex items-baseline justify-between mb-3.5">
           <h2 class="dt-apple-section-title">{{ effectiveLocale === 'en' ? 'Quick Access' : '快捷入口' }}</h2>
           <span class="text-[11.5px] text-[var(--text-tertiary)]">
-            {{ effectiveLocale === 'en' ? 'Jump straight into favorites & stats' : '一键直达常听与年度统计' }}
+            {{ effectiveLocale === 'en' ? 'Jump straight into favorites & stats' : '一鍵直達常聽與年度統計' }}
           </span>
         </div>
         <div class="dt-quick-access-grid grid gap-3.5">
@@ -523,7 +523,7 @@ watch(
                     ? t('desktop.home.favCount', { count: favoritePlaylist.trackCount })
                     : effectiveLocale === 'en'
                       ? 'Your hearted tracks'
-                      : '收藏的红心音乐'
+                      : '收藏的收藏音樂'
                 }}
               </div>
             </div>
@@ -599,10 +599,10 @@ watch(
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-[14px] font-bold text-[var(--text-primary)] truncate">
-                {{ effectiveLocale === 'en' ? 'Replay Archive' : 'Replay 听歌档案' }}
+                {{ effectiveLocale === 'en' ? 'Replay Archive' : 'Replay 聽歌檔案' }}
               </div>
               <div class="text-[11.5px] text-[var(--text-secondary)] truncate mt-0.5">
-                {{ effectiveLocale === 'en' ? 'Annual stats & cross-device totals' : '年度旋律与双端累计统计' }}
+                {{ effectiveLocale === 'en' ? 'Annual stats & cross-device totals' : '年度旋律與雙端累計統計' }}
               </div>
             </div>
             <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] group-hover:text-[var(--text-primary)] group-hover:translate-x-0.5 transition-all shrink-0" />
@@ -701,7 +701,7 @@ watch(
                   </div>
                 </div>
                 <div v-else class="text-[11.5px] text-[var(--text-tertiary)]">
-                  {{ chart.intro || '官方实时热播榜单' }}
+                  {{ chart.intro || '官方即時熱播榜單' }}
                 </div>
               </div>
             </div>

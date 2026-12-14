@@ -54,53 +54,53 @@ export function resolvePluginVisual(manifest: Pick<MelunePluginManifest, 'icon' 
   const cat = manifest.category || 'utility';
 
   if (iconKey === 'layout-grid' || iconKey === 'mosaic') {
-    return makeVisual(iconLayoutGrid, '#6366f1', '#ec4899', '视觉舞台');
+    return makeVisual(iconLayoutGrid, '#6366f1', '#ec4899', '視覺舞台');
   }
   if (iconKey === 'calendar-check') {
-    return makeVisual(iconCalendarCheck, '#3456be', '#5d82ff', '账号工具');
+    return makeVisual(iconCalendarCheck, '#3456be', '#5d82ff', '帳號工具');
   }
   if (iconKey === 'users-group') {
-    return makeVisual(iconUsersGroup, '#ff6b4a', '#ff375f', '账号工具');
+    return makeVisual(iconUsersGroup, '#ff6b4a', '#ff375f', '帳號工具');
   }
   if (iconKey === 'microphone' || iconKey === 'karaoke') {
-    return makeVisual(iconMicrophone2, '#f43f5e', '#fb7185', '音频伴唱');
+    return makeVisual(iconMicrophone2, '#f43f5e', '#fb7185', '音訊伴唱');
   }
   if (iconKey === 'download') {
-    return makeVisual(iconDownload, '#0ea5e9', '#6366f1', '实用工具');
+    return makeVisual(iconDownload, '#0ea5e9', '#6366f1', '實用工具');
   }
   if (iconKey === 'devices' || iconKey === 'connect') {
-    return makeVisual(iconDevices, '#007aff', '#5856d6', '多端互联');
+    return makeVisual(iconDevices, '#007aff', '#5856d6', '多端互聯');
   }
   if (iconKey === 'playlist-add') {
-    return makeVisual(iconPlaylistAdd, '#fa243c', '#ff6b4a', '实用工具');
+    return makeVisual(iconPlaylistAdd, '#fa243c', '#ff6b4a', '實用工具');
   }
   if (iconKey === 'moon') {
-    return makeVisual(iconMoon, '#312e81', '#6366f1', '实用工具');
+    return makeVisual(iconMoon, '#312e81', '#6366f1', '實用工具');
   }
   if (iconKey === 'wand' || cat === 'lyrics') {
-    return makeVisual(iconKey === 'wand' ? iconWand : iconSparkles, '#8b5cf6', '#ec4899', '歌词增强');
+    return makeVisual(iconKey === 'wand' ? iconWand : iconSparkles, '#8b5cf6', '#ec4899', '歌詞增強');
   }
   if (iconKey === 'netease' || iconKey === 'cloud') {
-    return makeVisual(iconMusic, '#e60026', '#ff4b6e', '网易云源');
+    return makeVisual(iconMusic, '#e60026', '#ff4b6e', '網易雲源');
   }
   if (iconKey === 'qqmusic' || iconKey === 'qq') {
-    return makeVisual(iconMusic, '#12b76a', '#2dd4bf', 'QQ 音乐源');
+    return makeVisual(iconMusic, '#12b76a', '#2dd4bf', 'QQ 音樂源');
   }
   if (iconKey === 'qishui' || iconKey === 'soda') {
-    return makeVisual(iconSparkles, '#06b6d4', '#2563eb', '汽水音乐源');
+    return makeVisual(iconSparkles, '#06b6d4', '#2563eb', '汽水音樂源');
   }
   if (iconKey === 'sparkles' || iconKey === 'wave-sine' || iconKey === 'music' || cat === 'audio') {
     return makeVisual(
       iconKey === 'wave-sine' ? iconWaveSine : iconKey === 'music' ? iconMusic : iconSparkles,
       '#0ea5e9',
       '#3456be',
-      '音频扩展',
+      '音訊擴充套件',
     );
   }
   if (cat === 'account') {
-    return makeVisual(iconUsersGroup, '#3456be', '#6366f1', '账号工具');
+    return makeVisual(iconUsersGroup, '#3456be', '#6366f1', '帳號工具');
   }
-  return makeVisual(iconKey === 'tool' ? iconTool : iconPuzzle, '#10b981', '#0d9488', '实用工具');
+  return makeVisual(iconKey === 'tool' ? iconTool : iconPuzzle, '#10b981', '#0d9488', '實用工具');
 }
 
 export const PLUGIN_CATEGORIES = [
@@ -112,20 +112,20 @@ export const PLUGIN_CATEGORIES = [
 ] as const;
 
 export const PLUGIN_PERMISSION_META: Record<MelunePermission, { label: string; desc: string }> = {
-  storage: { label: '隔离本地存储', desc: '仅可读写该扩展专属沙盒配置，无法读取账号凭证' },
-  network: { label: 'HTTPS 网络请求', desc: '允许通过应用网络层访问外部公开接口' },
-  'kugou.api': { label: '曲库接口调用', desc: '允许调用白名单曲库与活动查询接口' },
-  'kugou.auth': { label: '账号摘要与代签', desc: '读取当前账号昵称/状态并由宿主安全代理调用（不暴露明文 Token）' },
-  'kugou.playlist': { label: '云端歌单读写', desc: '允许查询歌单、新建歌单及批量写入曲目（由宿主统一代理同步）' },
-  'audio.resolver': { label: '音频源解析扩展', desc: '提供备用候选音源检索与单曲锁定能力' },
-  'audio.dsp': { label: '实时音频处理（伴唱）', desc: '允许调节宿主播放器 DSP 分频伴唱/人声抑制参数，停用插件即刻恢复原声' },
-  'lyric.filter': { label: '歌词净化过滤', desc: '在展示前对歌词文本执行过滤或排版增强' },
-  'lyric.style': { label: '歌词视觉预设扩展', desc: '向宿主播放器注册声明式歌词排版样式与视觉参数（零原始 HTML 注入）' },
-  'landscape.stage': { label: '横屏舞台扩展', desc: '向横屏播放器注册声明式 120Hz 画布舞台模式（仅限预设，安全隔离）' },
-  'ui.panel': { label: '扩展控制面板', desc: '在扩展中心展示声明式控制卡片（禁止原始 HTML 注入）' },
-  'lifecycle.launch': { label: '启动与登录事件', desc: '允许按扩展内用户开关响应应用启动或登录完成事件' },
-  'player.control': { label: '播放控制与队列', desc: '允许读取播放状态、定时暂停或直接播放扩展导入的曲目队列' },
-  'media.local': { label: '本机音频只读扫描', desc: '仅通过系统 MediaStore 只读扫描本机音频并本地播放，绝不修改或删除文件' },
-  'media.download': { label: '本地音乐保存与下载', desc: '仅将用户主动点选下载的音频与歌词保存至 Music/MIYIN 或用户自选的 SAF 目录' },
-  'device.connect': { label: '多端局域网接力与云同步', desc: '允许开启本机局域网发现、手机遥控与 WebDAV 听歌档案同步，停用插件即完全休眠端口' },
+  storage: { label: '隔離本地儲存', desc: '僅可讀寫該擴充套件專屬沙盒配置，無法讀取帳號憑證' },
+  network: { label: 'HTTPS 網路請求', desc: '允許通過應用網路層訪問外部公開介面' },
+  'kugou.api': { label: '曲庫介面呼叫', desc: '允許呼叫白名單曲庫與活動查詢介面' },
+  'kugou.auth': { label: '帳號摘要與代簽', desc: '讀取當前帳號暱稱/狀態並由宿主安全代理呼叫（不暴露明文 Token）' },
+  'kugou.playlist': { label: '雲端播放清單讀寫', desc: '允許查詢播放清單、新建播放清單及批次寫入曲目（由宿主統一代理同步）' },
+  'audio.resolver': { label: '音訊源解析擴充套件', desc: '提供備用候選音源檢索與單曲鎖定能力' },
+  'audio.dsp': { label: '即時音訊處理（伴唱）', desc: '允許調節宿主播放器 DSP 分頻伴唱/人聲抑制引數，停用外掛即刻恢復原聲' },
+  'lyric.filter': { label: '歌詞淨化過濾', desc: '在展示前對歌詞文本執行過濾或排版增強' },
+  'lyric.style': { label: '歌詞視覺預設擴充套件', desc: '向宿主播放器註冊聲明式歌詞排版樣式與視覺引數（零原始 HTML 注入）' },
+  'landscape.stage': { label: '橫屏舞台擴充套件', desc: '向橫屏播放器註冊聲明式 120Hz 畫布舞台模式（僅限預設，安全隔離）' },
+  'ui.panel': { label: '擴充套件控制面板', desc: '在擴充套件中心展示聲明式控制卡片（禁止原始 HTML 注入）' },
+  'lifecycle.launch': { label: '啟動與登入事件', desc: '允許按擴充套件內使用者開關響應應用啟動或登入完成事件' },
+  'player.control': { label: '播放控制與佇列', desc: '允許讀取播放狀態、定時暫停或直接播放擴充套件匯入的曲目佇列' },
+  'media.local': { label: '本機音訊只讀掃描', desc: '僅通過系統 MediaStore 只讀掃描本機音訊並本地播放，絕不修改或刪除檔案' },
+  'media.download': { label: '本地音樂儲存與下載', desc: '僅將使用者主動點擊下載的音訊與歌詞儲存至 Music/MIYIN 或使用者自選的 SAF 目錄' },
+  'device.connect': { label: '多端區域網接力與雲同步', desc: '允許開啟本機區域網發現、手機遙控與 WebDAV 聽歌檔案同步，停用外掛即完全休眠埠' },
 };

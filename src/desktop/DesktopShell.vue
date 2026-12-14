@@ -407,7 +407,7 @@ async function activatePcConnectRuntime() {
       if (payload.queue.length > 0) {
         await player.applyHandoffState(payload);
         emitPcConnectSnapshotNow();
-        ui.showToast(`已从「${fromName}」精准接力播放`);
+        ui.showToast(`已從「${fromName}」精準接力播放`);
       }
     },
     onHandoffPulled(toName) {
@@ -415,47 +415,47 @@ async function activatePcConnectRuntime() {
         void player.togglePlay(false);
       }
       emitPcConnectSnapshotNow();
-      ui.showToast(`已无缝流转至「${toName}」继续播放`);
+      ui.showToast(`已無縫流轉至「${toName}」繼續播放`);
     },
     onQueueInsertNext(song, fromName) {
       player.addToQueueNext(song);
       emitPcConnectSnapshotNow();
-      ui.showToast(`已将「${fromName}」推送的《${song.title}》加入下一首播放`);
+      ui.showToast(`已將「${fromName}」推送的《${song.title}》加入下一首播放`);
     },
     onStatsMerge(payload, fromName) {
       void mergeIncomingLanStatsPayload(payload).then(() => {
         void refreshCachedPcStatsEnvelope();
-        ui.showToast(`已与「${fromName}」完成听歌档案双向累加同步`);
+        ui.showToast(`已與「${fromName}」完成聽歌檔案雙向累加同步`);
       });
     },
     onTrackReceived(ev) {
-      ui.showToast(`收到局域网曲目：${ev.fileName}`, 3200);
+      ui.showToast(`收到區域網曲目：${ev.fileName}`, 3200);
       if (ev.autoPlay && ev.path) {
         const cleanTitle = ev.fileName.replace(/\.[^.]+$/, '') || ev.fileName;
         void player.playSong({
           id: `lan_recv_pc_${Date.now()}`,
           hash: '',
           title: cleanTitle,
-          artist: ev.fromDeviceName || '局域网直传',
-          album: '迷音无线传歌',
+          artist: ev.fromDeviceName || '區域網直傳',
+          album: '迷音無線傳歌',
           duration: 0,
           coverUrl: '',
           resolvedUrl: ev.path,
-          sourceTag: '无线传歌 · 无损直放',
+          sourceTag: '無線傳歌 · 無損直放',
         });
       }
     },
     onPeerConnected(peer) {
-      ui.showToast(`「${peer.deviceName || '迷音手机端'}」已连接本台电脑`, 2600);
+      ui.showToast(`「${peer.deviceName || '迷音手機端'}」已連線本臺電腦`, 2600);
     },
     onPeerDisconnected(ev) {
-      const label = ev.deviceName || '移动设备';
+      const label = ev.deviceName || '移動裝置';
       const msg =
         ev.reason === 'client_disconnect'
-          ? `「${label}」已主动断开迷音接力连接`
+          ? `「${label}」已主動斷開迷音接力連線`
           : ev.reason === 'host_revoked'
-            ? `已移除设备「${label}」的连接授权`
-            : `「${label}」已离线断开连接`;
+            ? `已移除裝置「${label}」的連線授權`
+            : `「${label}」已離線斷開連線`;
       ui.showToast(msg, 3000);
     },
   });
@@ -573,7 +573,7 @@ async function handleContinueFromRemoteOnDesktop() {
   pullingContinueDesktop.value = true;
   try {
     const prompt = connect.continuePlayingPrompt;
-    const sourceName = prompt?.deviceName || connect.activeRemoteHost?.deviceName || '移动设备';
+    const sourceName = prompt?.deviceName || connect.activeRemoteHost?.deviceName || '移動裝置';
     if ((!connect.activeRemoteHost || !connect.isHostOnline) && prompt) {
       const target = connect.uniqueSelectablePeers.find(
         (p) =>
@@ -589,9 +589,9 @@ async function handleContinueFromRemoteOnDesktop() {
       connect.dismissContinuePlayingPrompt();
       await player.applyHandoffState(res);
       emitPcConnectSnapshotNow();
-      ui.showToast(`已从「${sourceName}」无缝接力到电脑播放`);
+      ui.showToast(`已從「${sourceName}」無縫接力到電腦播放`);
     } else {
-      ui.showToast(res.error || '未能拉取对方播放队列，请确认手机端已开启被控接力', 2800);
+      ui.showToast(res.error || '未能拉取對方播放佇列，請確認手機端已開啟被控接力', 2800);
     }
   } finally {
     pullingContinueDesktop.value = false;
@@ -802,7 +802,7 @@ onMounted(async () => {
       .onOutputDeviceChanged((ev) => {
         void desktop.refreshOutputDevices();
         if (ev.isAuto && ev.deviceName) {
-          const prefix = ev.fellBackToDefault ? '原输出设备已断开，已自动切回：' : '音频输出已自动切换：';
+          const prefix = ev.fellBackToDefault ? '原輸出裝置已斷開，已自動切回：' : '音訊輸出已自動切換：';
           ui.showToast(`${prefix}${ev.deviceName}`, 2400);
         }
       })
@@ -946,10 +946,10 @@ onUnmounted(() => {
                     class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold shrink-0"
                     :class="connect.continuePlayingPrompt.remoteState === 'playing' ? 'pt-tone-success' : 'pt-tone-warning'"
                   >
-                    {{ connect.continuePlayingPrompt.remoteState === 'playing' ? '正在播放' : '刚刚暂停' }}
+                    {{ connect.continuePlayingPrompt.remoteState === 'playing' ? '正在播放' : '剛剛暫停' }}
                   </span>
                   <span class="truncate">
-                    继续播放{{ formatDevicePlatformLabel(connect.continuePlayingPrompt.platform) }}「{{ connect.continuePlayingPrompt.deviceName }}」
+                    繼續播放{{ formatDevicePlatformLabel(connect.continuePlayingPrompt.platform) }}「{{ connect.continuePlayingPrompt.deviceName }}」
                   </span>
                 </div>
                 <div class="text-[10.5px] text-[var(--text-secondary)] truncate mt-0.5">
@@ -970,7 +970,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 class="w-6 h-6 rounded-full border-0 bg-[var(--dt-glass-pill-bg)] hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] flex items-center justify-center cursor-pointer shrink-0"
-                aria-label="关闭续播提示"
+                aria-label="關閉續播提示"
                 @click="connect.dismissContinuePlayingPrompt()"
               >
                 <Icon :icon="iconX" class="w-3.5 h-3.5" />
@@ -993,7 +993,7 @@ onUnmounted(() => {
               />
               <div class="min-w-0 text-[11.5px] leading-tight">
                 <div class="font-semibold text-[var(--text-primary)] truncate">
-                  来自「{{ connect.handoffSuggestion.fromDeviceName }}」接力 · {{ connect.handoffSuggestion.title }}
+                  來自「{{ connect.handoffSuggestion.fromDeviceName }}」接力 · {{ connect.handoffSuggestion.title }}
                 </div>
                 <div class="text-[10.5px] text-[var(--text-tertiary)] truncate">
                   {{ connect.handoffSuggestion.artist }}

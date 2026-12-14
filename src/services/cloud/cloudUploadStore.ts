@@ -81,14 +81,14 @@ export function validateCloudUploadCandidate(
     return {
       valid: false,
       ext,
-      reason: `不支持 .${ext || '未知'} 格式（支持 MP3/FLAC/WAV/M4A/AAC/OGG/APE/WMA/OPUS）`,
+      reason: `不支援 .${ext || '未知'} 格式（支援 MP3/FLAC/WAV/M4A/AAC/OGG/APE/WMA/OPUS）`,
     };
   }
   if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) {
-    return { valid: false, ext, reason: '文件为空或无法读取大小' };
+    return { valid: false, ext, reason: '檔案為空或無法讀取大小' };
   }
   if (sizeBytes > MAX_CLOUD_UPLOAD_BYTES) {
-    return { valid: false, ext, reason: '单文件大小超过 100MB 云盘上限' };
+    return { valid: false, ext, reason: '單檔案大小超過 100MB 雲端硬碟上限' };
   }
   return { valid: true, ext };
 }
@@ -126,7 +126,7 @@ export function parseArtistTitleFromFileName(fileName: string): { artist: string
       title: stem.slice(dashIdx + 3).trim(),
     };
   }
-  return { artist: '', title: stem || '未命名音频' };
+  return { artist: '', title: stem || '未命名音訊' };
 }
 
 async function computeWebFileMd5Streaming(file: File, signal?: AbortSignal): Promise<string> {
@@ -134,7 +134,7 @@ async function computeWebFileMd5Streaming(file: File, signal?: AbortSignal): Pro
   const hasher = CryptoJS.algo.MD5.create();
   for (let offset = 0; offset < file.size; offset += CHUNK_SIZE) {
     if (signal?.aborted) {
-      const err = new Error('上传已取消');
+      const err = new Error('上傳已取消');
       err.name = 'AbortError';
       throw err;
     }
@@ -236,7 +236,7 @@ export const useCloudUploadStore = defineStore('cloudUpload', () => {
     try {
       task.status = 'probing';
       task.percent = 2;
-      task.message = '正在计算 MD5 与音频信息…';
+      task.message = '正在計算 MD5 與音訊資訊…';
 
       let md5 = '';
       let sizeBytes = task.sizeBytes;
@@ -253,10 +253,10 @@ export const useCloudUploadStore = defineStore('cloudUpload', () => {
         task.sizeBytes = probe.sizeBytes;
         task.ext = probe.ext || task.ext;
         if (!probe.supported) {
-          throw new Error(`不支持的音频格式 (.${probe.ext || '未知'})`);
+          throw new Error(`不支援的音訊格式 (.${probe.ext || '未知'})`);
         }
         if (probe.tooLarge || probe.sizeBytes > MAX_CLOUD_UPLOAD_BYTES) {
-          throw new Error('单文件超过 100MB 云盘限制');
+          throw new Error('單檔案超過 100MB 雲端硬碟限制');
         }
         md5 = probe.md5;
         sizeBytes = probe.sizeBytes;
@@ -272,7 +272,7 @@ export const useCloudUploadStore = defineStore('cloudUpload', () => {
       } else if (task.sourceKind === 'web-file' && task.webFile) {
         const check = validateCloudUploadCandidate(task.webFile.name, task.webFile.size);
         if (!check.valid) {
-          throw new Error(check.reason || '不支持的文件');
+          throw new Error(check.reason || '不支援的檔案');
         }
         md5 = await computeWebFileMd5Streaming(task.webFile, controller.signal);
         sizeBytes = task.webFile.size;
@@ -280,7 +280,7 @@ export const useCloudUploadStore = defineStore('cloudUpload', () => {
         const f = task.webFile;
         readSlice = (offset, length) => readWebFileSliceBase64(f, offset, length);
       } else {
-        throw new Error('缺少有效上传文件源');
+        throw new Error('缺少有效上傳檔案源');
       }
 
       const result = await kugouApi.uploadCloudTrackStepByStep(
@@ -312,22 +312,22 @@ export const useCloudUploadStore = defineStore('cloudUpload', () => {
           task.speedBytesPerSec = ev.speedBytesPerSec || 0;
           if (ev.stage === 'matching') {
             task.status = 'matching';
-            task.message = '正在匹配酷狗曲库信息…';
+            task.message = '正在匹配酷狗曲庫資訊…';
           } else if (ev.stage === 'auth' || ev.stage === 'initiating') {
             task.status = 'uploading';
-            task.message = '正在连接云盘上传节点…';
+            task.message = '正在連線雲端硬碟上傳節點…';
           } else if (ev.stage === 'uploading') {
             task.status = 'uploading';
             task.partLabel = ev.totalParts ? `${ev.part || 1}/${ev.totalParts} 片` : '';
             const spd = formatUploadSpeed(ev.speedBytesPerSec || 0);
-            task.message = spd ? `上传中 ${ev.percent}% · ${spd}` : `上传中 ${ev.percent}%`;
+            task.message = spd ? `上傳中 ${ev.percent}% · ${spd}` : `上傳中 ${ev.percent}%`;
           } else if (ev.stage === 'instant') {
             task.status = 'committing';
             task.instantUpload = true;
-            task.message = '命中云端秒传，正在入库…';
+            task.message = '命中雲端秒傳，正在入庫…';
           } else if (ev.stage === 'completing' || ev.stage === 'committing') {
             task.status = 'committing';
-            task.message = '正在写入个人云盘曲库…';
+            task.message = '正在寫入個人雲端硬碟曲庫…';
           }
         },
         controller.signal,
@@ -340,19 +340,19 @@ export const useCloudUploadStore = defineStore('cloudUpload', () => {
       task.matched = result.matched;
       task.message = result.instantUpload
         ? result.matched
-          ? '秒传成功 · 已匹配封面歌词'
-          : '云端秒传成功'
+          ? '秒傳成功 · 已匹配封面歌詞'
+          : '雲端秒傳成功'
         : result.matched
-          ? '上传完成 · 已匹配封面歌词'
-          : '上传完成';
+          ? '上傳完成 · 已匹配封面歌詞'
+          : '上傳完成';
       triggerCloudRefresh();
     } catch (err: any) {
       if (err?.name === 'AbortError' || controller.signal.aborted) {
         task.status = 'cancelled';
-        task.message = '已取消上传';
+        task.message = '已取消上傳';
       } else {
         task.status = 'error';
-        task.message = String(err?.message || '上传失败，请稍后重试');
+        task.message = String(err?.message || '上傳失敗，請稍後重試');
       }
     } finally {
       controllers.delete(task.id);
@@ -391,7 +391,7 @@ export const useCloudUploadStore = defineStore('cloudUpload', () => {
         instantUpload: false,
         matched: Boolean(options?.manualMatch),
         manualMatch: options?.manualMatch,
-        message: '等待上传…',
+        message: '等待上傳…',
         createdAt: Date.now(),
       });
       added += 1;
@@ -409,7 +409,7 @@ export const useCloudUploadStore = defineStore('cloudUpload', () => {
     for (const file of files) {
       const check = validateCloudUploadCandidate(file.name, file.size);
       if (!check.valid) {
-        rejected.push({ name: file.name, reason: check.reason || '不支持的文件' });
+        rejected.push({ name: file.name, reason: check.reason || '不支援的檔案' });
         continue;
       }
       const parsed = parseArtistTitleFromFileName(file.name);
@@ -430,7 +430,7 @@ export const useCloudUploadStore = defineStore('cloudUpload', () => {
         instantUpload: false,
         matched: Boolean(options?.manualMatch),
         manualMatch: options?.manualMatch,
-        message: '等待上传…',
+        message: '等待上傳…',
         createdAt: Date.now(),
       });
       added += 1;
@@ -447,7 +447,7 @@ export const useCloudUploadStore = defineStore('cloudUpload', () => {
       ctrl.abort();
     } else if (t.status === 'queued') {
       t.status = 'cancelled';
-      t.message = '已取消上传';
+      t.message = '已取消上傳';
     }
   }
 
@@ -459,7 +459,7 @@ export const useCloudUploadStore = defineStore('cloudUpload', () => {
     t.uploadedBytes = 0;
     t.speedBytesPerSec = 0;
     t.partLabel = '';
-    t.message = '等待重试…';
+    t.message = '等待重試…';
     pumpQueue();
   }
 

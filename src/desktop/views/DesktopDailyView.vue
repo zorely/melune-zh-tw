@@ -28,7 +28,7 @@ const loading = ref(true);
 const loadError = ref(false);
 
 const now = new Date();
-const weekdayLabels = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const weekdayLabels = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
 const enWeekdays = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const dateBadge = computed(() =>
   effectiveLocale.value === 'en'

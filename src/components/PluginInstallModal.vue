@@ -74,7 +74,7 @@ watch(
             class="text-[11.5px] font-medium text-[var(--text-secondary)] bg-transparent border-0 inline-flex items-center gap-0.5 shrink-0"
             @click="showTechDetails = !showTechDetails"
           >
-            <span>{{ showTechDetails ? '收起' : '详情' }}</span>
+            <span>{{ showTechDetails ? '收起' : '詳情' }}</span>
             <Icon
               :icon="iconChevronDown"
               class="w-3.5 h-3.5 transition-transform"

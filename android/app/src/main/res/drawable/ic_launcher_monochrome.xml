@@ -5,7 +5,7 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- MELUNE Pure-Vector Monochrome Crescent-Moon Musical Note (Android 13-17 Themed Icons) -->
+    <!-- MIYIN Pure-Vector Monochrome Crescent-Moon Musical Note (Android 13-17 Themed Icons) -->
     <path
         android:fillColor="#FFFFFFFF"
         android:pathData="M53.16,54.41 L53.16,30.16 C53.16,26.58 56.11,24.05 59.70,24.79 C67.93,26.47 75.31,31.01 79.32,37.44 C81.00,40.18 80.05,43.77 77.21,45.14 C74.78,46.30 71.93,45.46 70.35,43.35 C67.61,39.66 64.34,37.44 61.17,36.49 L61.17,67.92 A15.40,15.40 0 1,1 30.39,67.36 A11.18,11.18 0 1,0 44.55,52.57 A15.40,15.40 0 0,1 53.16,54.41 Z" />

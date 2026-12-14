@@ -144,11 +144,11 @@ async function handleCheckAllUpdates() {
   try {
     const res = await plugins.refreshAllRegistries();
     if (res.updatesCount > 0) {
-      ui.showToast(`发现 ${res.updatesCount} 款插件可独立热更新`);
+      ui.showToast(`發現 ${res.updatesCount} 款外掛可獨立熱更新`);
     } else if (res.syncedCount > 0) {
-      ui.showToast('全部插件已是最新版本');
+      ui.showToast('全部外掛已是最新版本');
     } else {
-      ui.showToast('暂无可同步的扩展源');
+      ui.showToast('暫無可同步的擴充套件源');
     }
   } finally {
     checkingAll.value = false;
@@ -177,10 +177,10 @@ async function handleImportSource() {
     const saved = await plugins.addOrRefreshRegistry(raw);
     sourceInput.value = '';
     echoSystem.haptic('success');
-    ui.showToast(`已导入源「${saved.name}」（${saved.plugins.length} 款）`);
+    ui.showToast(`已匯入源「${saved.name}」（${saved.plugins.length} 款）`);
     activeSubTab.value = 'store';
   } catch (err: any) {
-    ui.showToast(err?.message || '导入插件源失败', 3200);
+    ui.showToast(err?.message || '匯入外掛源失敗', 3200);
   } finally {
     adding.value = false;
   }
@@ -191,10 +191,10 @@ async function handleRestoreDefault() {
   try {
     const saved = await plugins.restoreDefaultRegistry();
     echoSystem.haptic('success');
-    ui.showToast(`已恢复官方精选源（${saved.plugins.length} 款）`);
+    ui.showToast(`已恢復官方精選源（${saved.plugins.length} 款）`);
     activeSubTab.value = 'store';
   } catch (err: any) {
-    ui.showToast(err?.message || '恢复官方源失败', 3000);
+    ui.showToast(err?.message || '恢復官方源失敗', 3000);
   }
 }
 
@@ -204,7 +204,7 @@ async function handleRefreshRegistry(url: string) {
     const saved = await plugins.addOrRefreshRegistry(url);
     ui.showToast(`已同步「${saved.name}」`);
   } catch (err: any) {
-    ui.showToast(err?.message || '同步失败', 3000);
+    ui.showToast(err?.message || '同步失敗', 3000);
   }
 }
 
@@ -365,8 +365,8 @@ function fallbackSubtitle(id: string, enabled: boolean): string {
             <Icon :icon="iconFileImport" class="w-4.5 h-4.5" />
           </div>
           <div class="min-w-0">
-            <div class="text-[13.5px] font-semibold text-[var(--text-primary)]">导入本地扩展包</div>
-            <div class="text-[11px] text-[var(--text-secondary)] leading-snug">选择 .melune-ext.json 离线一键安装</div>
+            <div class="text-[13.5px] font-semibold text-[var(--text-primary)]">匯入本地擴充套件包</div>
+            <div class="text-[11px] text-[var(--text-secondary)] leading-snug">選擇 .melune-ext.json 離線一鍵安裝</div>
           </div>
         </div>
         <input
@@ -383,7 +383,7 @@ function fallbackSubtitle(id: string, enabled: boolean): string {
           data-mobile-import-local-plugin
           @click="triggerLocalBundlePick"
         >
-          {{ importingBundle ? '导入中…' : '选择文件' }}
+          {{ importingBundle ? '匯入中…' : '選擇檔案' }}
         </button>
       </div>
 
@@ -496,10 +496,10 @@ function fallbackSubtitle(id: string, enabled: boolean): string {
       >
         <div class="min-w-0">
           <div class="text-[13.5px] font-bold text-[var(--text-primary)]">
-            发现 {{ plugins.availableUpdatesCount }} 款插件可独立更新
+            發現 {{ plugins.availableUpdatesCount }} 款外掛可獨立更新
           </div>
           <div class="text-[11.5px] text-[var(--text-secondary)] truncate">
-            无需更新迷音软件，数据 100% 无损保留
+            無需更新迷音軟體，資料 100% 無損保留
           </div>
         </div>
         <button
@@ -585,7 +585,7 @@ function fallbackSubtitle(id: string, enabled: boolean): string {
               <button
                 type="button"
                 class="w-8 h-8 rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-0 inline-flex items-center justify-center shrink-0 am-tap"
-                aria-label="管理插件"
+                aria-label="管理外掛"
                 data-plugin-hub-manage-btn
                 @click="echoSystem.haptic('light'); plugins.openPluginManage(item.manifest.id, false)"
               >

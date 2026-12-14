@@ -235,7 +235,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="h-5 px-1.5 rounded-full border-0 bg-white/10 hover:bg-white/22 text-white text-[10px] font-bold cursor-pointer"
-          title="歌词提前 0.5 秒"
+          title="歌詞提前 0.5 秒"
           @click="sendRemoteCommand('offsetBack')"
         >
           -0.5s
@@ -245,7 +245,7 @@ onUnmounted(() => {
           v-if="lyricOffsetMs !== 0"
           type="button"
           class="h-5 px-1.5 rounded-full border-0 bg-[var(--accent,#6b96ff)]/80 hover:bg-[var(--accent,#6b96ff)] text-white text-[10px] font-bold tabular-nums cursor-pointer"
-          title="点击重置歌词时间偏移"
+          title="點擊重置歌詞時間偏移"
           @click="sendRemoteCommand('offsetReset')"
         >
           {{ lyricOffsetMs > 0 ? `+${(lyricOffsetMs / 1000).toFixed(1)}s` : `${(lyricOffsetMs / 1000).toFixed(1)}s` }}
@@ -254,7 +254,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="h-5 px-1.5 rounded-full border-0 bg-white/10 hover:bg-white/22 text-white text-[10px] font-bold cursor-pointer"
-          title="歌词延后 0.5 秒"
+          title="歌詞延後 0.5 秒"
           @click="sendRemoteCommand('offsetForward')"
         >
           +0.5s

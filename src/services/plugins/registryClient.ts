@@ -29,26 +29,26 @@ export function isValidSha256(hash: unknown): hash is string {
 
 export function validatePluginManifest(raw: unknown): MelunePluginManifest {
   if (!raw || typeof raw !== 'object') {
-    throw new Error('插件清单格式无效');
+    throw new Error('外掛清單格式無效');
   }
   const obj = raw as Record<string, unknown>;
   if (obj.protocol !== MELUNE_EXT_PROTOCOL) {
-    throw new Error(`不支持的插件协议：${String(obj.protocol || 'unknown')}（需 ${MELUNE_EXT_PROTOCOL}）`);
+    throw new Error(`不支援的外掛協議：${String(obj.protocol || 'unknown')}（需 ${MELUNE_EXT_PROTOCOL}）`);
   }
   const id = String(obj.id || '').trim();
   if (!PLUGIN_ID_RE.test(id)) {
-    throw new Error(`插件 ID 不合法：${id}`);
+    throw new Error(`外掛 ID 不合法：${id}`);
   }
   const name = String(obj.name || '').trim();
   const version = String(obj.version || '').trim();
   const author = String(obj.author || '').trim();
   const description = String(obj.description || '').trim();
   if (!name || !version || !author) {
-    throw new Error(`插件 ${id} 缺少必要字段（name / version / author）`);
+    throw new Error(`外掛 ${id} 缺少必要欄位（name / version / author）`);
   }
   const sha256 = String(obj.sha256 || '').trim().toLowerCase();
   if (!isValidSha256(sha256)) {
-    throw new Error(`插件 ${id} 缺少有效的 64 位 SHA-256 校验值`);
+    throw new Error(`外掛 ${id} 缺少有效的 64 位 SHA-256 校驗值`);
   }
   const rawPerms = Array.isArray(obj.permissions) ? obj.permissions : [];
   const rawHostPerms = Array.isArray(obj.hostPermissions) ? obj.hostPermissions : [];
@@ -56,7 +56,7 @@ export function validatePluginManifest(raw: unknown): MelunePluginManifest {
   for (const p of [...rawPerms, ...rawHostPerms]) {
     const s = String(p || '').trim();
     if (!VALID_PERMISSIONS.has(s)) {
-      throw new Error(`插件 ${id} 声明了未知权限：${s}`);
+      throw new Error(`外掛 ${id} 聲明瞭未知權限：${s}`);
     }
     if (!permissions.includes(s as MelunePermission)) {
       permissions.push(s as MelunePermission);
@@ -65,7 +65,7 @@ export function validatePluginManifest(raw: unknown): MelunePluginManifest {
   const entry = obj.entry ? String(obj.entry).trim() : 'index.js';
   const downloadUrl = obj.downloadUrl ? String(obj.downloadUrl).trim() : undefined;
   if (downloadUrl && !/^https:\/\//i.test(downloadUrl)) {
-    throw new Error(`插件 ${id} 下载地址必须使用 HTTPS`);
+    throw new Error(`外掛 ${id} 下載地址必須使用 HTTPS`);
   }
   const cat = String(obj.category || 'utility').trim();
   const category =
@@ -114,16 +114,16 @@ export function validatePluginManifest(raw: unknown): MelunePluginManifest {
 
 export function validateRegistryIndex(raw: unknown): MeluneRegistryIndex {
   if (!raw || typeof raw !== 'object') {
-    throw new Error('插件源索引格式无效');
+    throw new Error('外掛源索引格式無效');
   }
   const obj = raw as Record<string, unknown>;
   if (obj.protocol !== MELUNE_REGISTRY_PROTOCOL) {
-    throw new Error(`不支持的插件源协议：${String(obj.protocol || 'unknown')}（需 ${MELUNE_REGISTRY_PROTOCOL}）`);
+    throw new Error(`不支援的外掛源協議：${String(obj.protocol || 'unknown')}（需 ${MELUNE_REGISTRY_PROTOCOL}）`);
   }
   const id = String(obj.id || '').trim();
   const name = String(obj.name || '').trim();
   if (!id || !name) {
-    throw new Error('插件源缺少 id 或 name');
+    throw new Error('外掛源缺少 id 或 name');
   }
   const rawPlugins = Array.isArray(obj.plugins) ? obj.plugins : [];
   const plugins: MelunePluginManifest[] = [];
@@ -197,9 +197,9 @@ async function fetchUtf8WithMirrors(
 ): Promise<{ body: string; via: string }> {
   const candidates = buildMirroredHttpsCandidates(url, options);
   if (!candidates.length) {
-    throw new Error('仅支持 HTTPS 插件源地址');
+    throw new Error('僅支援 HTTPS 外掛源地址');
   }
-  let lastErr = '网络不可达';
+  let lastErr = '網路不可達';
   for (const cand of candidates) {
     try {
       const res = await nativeHttpRequest({
@@ -218,10 +218,10 @@ async function fetchUtf8WithMirrors(
       }
       lastErr = `${cand.label} HTTP ${res.status}`;
     } catch (err: any) {
-      lastErr = `${cand.label}: ${err?.message || '连接超时'}`;
+      lastErr = `${cand.label}: ${err?.message || '連線超時'}`;
     }
   }
-  throw new Error(`无法拉取资源（${lastErr}）`);
+  throw new Error(`無法拉取資源（${lastErr}）`);
 }
 
 export async function fetchPluginRegistry(rawUrl: string): Promise<{
@@ -231,14 +231,14 @@ export async function fetchPluginRegistry(rawUrl: string): Promise<{
 }> {
   const normalizedUrl = normalizeRegistryUrl(rawUrl);
   if (!normalizedUrl) {
-    throw new Error('无效的插件源地址（需为 HTTPS 链接或 owner/repo 格式）');
+    throw new Error('無效的外掛源地址（需為 HTTPS 連結或 owner/repo 格式）');
   }
   const { body, via } = await fetchUtf8WithMirrors(normalizedUrl, 8500, { bustCache: true });
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);
   } catch {
-    throw new Error('插件源返回的不是有效 JSON 格式');
+    throw new Error('外掛源返回的不是有效 JSON 格式');
   }
   const registry = validateRegistryIndex(parsed);
   return { registry, normalizedUrl, via };
@@ -249,13 +249,13 @@ export function resolvePluginDownloadUrl(manifest: MelunePluginManifest, registr
     return manifest.downloadUrl;
   }
   if (!registryUrl) {
-    throw new Error(`插件 ${manifest.id} 未提供 downloadUrl`);
+    throw new Error(`外掛 ${manifest.id} 未提供 downloadUrl`);
   }
   const base = registryUrl.replace(/[^/]+$/, '');
   const entry = (manifest.entry || 'index.js').replace(/^\/+/, '');
   const joined = entry.includes('/') ? `${base}${entry}` : `${base}plugins/${manifest.id}/${entry}`;
   if (!/^https:\/\//i.test(joined)) {
-    throw new Error('插件下载地址必须为 HTTPS');
+    throw new Error('外掛下載地址必須為 HTTPS');
   }
   return joined;
 }
@@ -269,22 +269,22 @@ export function parseLocalPluginBundleJson(rawJsonText: string): {
   try {
     parsed = JSON.parse(String(rawJsonText || ''));
   } catch {
-    throw new Error('本地插件包不是有效的 JSON 文件');
+    throw new Error('本地外掛包不是有效的 JSON 檔案');
   }
   if (!parsed || typeof parsed !== 'object') {
-    throw new Error('本地插件包格式无效');
+    throw new Error('本地外掛包格式無效');
   }
   const code = typeof parsed.code === 'string' ? parsed.code : '';
   if (!code.trim()) {
-    throw new Error('本地插件包缺少可执行的 code 字段');
+    throw new Error('本地外掛包缺少可執行的 code 欄位');
   }
   const actualSha = computeUtf8Sha256Hex(code);
   const rawManifest = parsed.manifest && typeof parsed.manifest === 'object' ? { ...parsed.manifest } : null;
   if (!rawManifest) {
-    throw new Error('本地插件包缺少 manifest 清单对象');
+    throw new Error('本地外掛包缺少 manifest 清單物件');
   }
   if (rawManifest.sha256 && String(rawManifest.sha256).trim().toLowerCase() !== actualSha) {
-    throw new Error('本地插件包 SHA-256 校验不匹配，文件可能已被篡改');
+    throw new Error('本地外掛包 SHA-256 校驗不匹配，檔案可能已被篡改');
   }
   rawManifest.sha256 = actualSha;
   const manifest = validatePluginManifest(rawManifest);
@@ -305,7 +305,7 @@ export async function downloadAndVerifyPluginBundle(
   const actualSha = computeUtf8Sha256Hex(body);
   if (actualSha !== validated.sha256.toLowerCase()) {
     throw new Error(
-      `插件「${validated.name}」SHA-256 校验失败，已阻止安装（期望 ${validated.sha256.slice(0, 12)}…，实际 ${actualSha.slice(0, 12)}…）`,
+      `外掛「${validated.name}」SHA-256 校驗失敗，已阻止安裝（期望 ${validated.sha256.slice(0, 12)}…，實際 ${actualSha.slice(0, 12)}…）`,
     );
   }
   return { code: body, sourceUrl, sha256: actualSha, via };

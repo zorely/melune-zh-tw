@@ -5,7 +5,7 @@ export function normalizeTrackText(value: string): string {
     .toLowerCase()
     .replace(/<[^>]+>/g, '')
     .replace(/[（(【\[].*?[）)】\]]/g, '')
-    .replace(/\b(feat\.?|ft\.?|live|ver\.?|version|remaster(?:ed)?|hi-?res|flac|无损|音质|原唱)\b/gi, '')
+    .replace(/\b(feat\.?|ft\.?|live|ver\.?|version|remaster(?:ed)?|hi-?res|flac|无损|無損|音质|音質|原唱)\b/gi, '')
     .replace(/[^\p{L}\p{N}]/gu, '')
     .trim();
 }

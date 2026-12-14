@@ -618,9 +618,9 @@ impl DiskAudioCache {
             .headers(hdrs.clone())
             .send()
             .await
-            .map_err(|e| format!("音频流请求失败: {e}"))?;
+            .map_err(|e| format!("音訊流請求失敗: {e}"))?;
         if !resp.status().is_success() {
-            return Err(format!("音频流返回 HTTP {}", resp.status().as_u16()));
+            return Err(format!("音訊流返回 HTTP {}", resp.status().as_u16()));
         }
 
         let expected_len = resp.content_length().filter(|&n| n > 0);
@@ -629,7 +629,7 @@ impl DiskAudioCache {
         let tmp_name = format!("stream_{}_{}.part", Self::now_ms(), rand::random::<u32>());
         let tmp_path = self.dir.join(tmp_name);
         let mut writer =
-            File::create(&tmp_path).map_err(|e| format!("创建临时音频文件失败: {e}"))?;
+            File::create(&tmp_path).map_err(|e| format!("建立臨時音訊檔案失敗: {e}"))?;
 
         let shared = Arc::new(ProgressiveStreamState::new(tmp_path.clone(), expected_len));
         let mut received: u64 = 0;
@@ -643,7 +643,7 @@ impl DiskAudioCache {
                     if let Err(e) = writer.write_all(&bytes) {
                         drop(writer);
                         let _ = fs::remove_file(&tmp_path);
-                        return Err(format!("写入缓冲流失败: {e}"));
+                        return Err(format!("寫入緩衝流失敗: {e}"));
                     }
                     received = received.saturating_add(bytes.len() as u64);
                     shared.notify_written(received);
@@ -651,7 +651,7 @@ impl DiskAudioCache {
                 Ok(Some(Err(e))) => {
                     drop(writer);
                     let _ = fs::remove_file(&tmp_path);
-                    return Err(format!("音频流传输中断: {e}"));
+                    return Err(format!("音訊流傳輸中斷: {e}"));
                 }
                 Ok(None) => {
                     stream_finished = true;
@@ -660,7 +660,7 @@ impl DiskAudioCache {
                 Err(_) => {
                     drop(writer);
                     let _ = fs::remove_file(&tmp_path);
-                    return Err("音频流起播缓冲超时，请检查网络连接".to_string());
+                    return Err("音訊流起播緩衝超時，請檢查網路連線".to_string());
                 }
             }
         }
@@ -681,7 +681,7 @@ impl DiskAudioCache {
             Err(e) => {
                 drop(writer);
                 let _ = fs::remove_file(&tmp_path);
-                return Err(format!("打开渐进流读取器失败: {e}"));
+                return Err(format!("開啟漸進流讀取器失敗: {e}"));
             }
         };
 
@@ -725,7 +725,7 @@ impl DiskAudioCache {
                         {
                             Ok(Some(Ok(bytes))) => {
                                 if let Err(e) = writer.write_all(&bytes) {
-                                    failed_err = Some(format!("写入后台流失败: {e}"));
+                                    failed_err = Some(format!("寫入後臺流失敗: {e}"));
                                     break;
                                 }
                                 total_written = total_written.saturating_add(bytes.len() as u64);
@@ -733,7 +733,7 @@ impl DiskAudioCache {
                             }
                             Ok(Some(Err(e))) => {
                                 needs_resume = true;
-                                last_err_msg = Some(format!("音频流后台传输中断: {e}"));
+                                last_err_msg = Some(format!("音訊流後臺傳輸中斷: {e}"));
                                 break;
                             }
                             Ok(None) => {
@@ -741,14 +741,14 @@ impl DiskAudioCache {
                                     if total_written + 4096 < el {
                                         needs_resume = true;
                                         last_err_msg =
-                                            Some("音频流提前断开，尝试断点续传".to_string());
+                                            Some("音訊流提前斷開，嘗試斷點續傳".to_string());
                                     }
                                 }
                                 break;
                             }
                             Err(_) => {
                                 needs_resume = true;
-                                last_err_msg = Some("弱网分片超时，尝试断点续传".to_string());
+                                last_err_msg = Some("弱網分片超時，嘗試斷點續傳".to_string());
                                 break;
                             }
                         }
@@ -784,13 +784,13 @@ impl DiskAudioCache {
                         }
                         Ok(r) => {
                             failed_err = Some(format!(
-                                "断点续传失败（HTTP {}）",
+                                "斷點續傳失敗（HTTP {}）",
                                 r.status().as_u16()
                             ));
                             break;
                         }
                         Err(e) => {
-                            last_err_msg = Some(format!("断点续传连接失败: {e}"));
+                            last_err_msg = Some(format!("斷點續傳連線失敗: {e}"));
                             if retries_used >= PROGRESSIVE_MAX_RANGE_RETRIES {
                                 failed_err = last_err_msg;
                                 break;
@@ -872,9 +872,9 @@ impl DiskAudioCache {
             .headers(hdrs.clone())
             .send()
             .await
-            .map_err(|e| format!("音频流请求失败: {e}"))?;
+            .map_err(|e| format!("音訊流請求失敗: {e}"))?;
         if !resp.status().is_success() {
-            return Err(format!("音频流返回 HTTP {}", resp.status().as_u16()));
+            return Err(format!("音訊流返回 HTTP {}", resp.status().as_u16()));
         }
 
         let expected_len = resp.content_length().unwrap_or(0);
@@ -885,18 +885,18 @@ impl DiskAudioCache {
         );
         let tmp_path = self.dir.join(tmp_name);
         let mut file = File::create(&tmp_path)
-            .map_err(|e| format!("创建临时音频文件失败: {e}"))?;
+            .map_err(|e| format!("建立臨時音訊檔案失敗: {e}"))?;
 
         let mut received: u64 = 0;
         let mut stream = resp.bytes_stream();
         while let Some(chunk) = stream.next().await {
             let bytes = chunk.map_err(|e| {
                 let _ = fs::remove_file(&tmp_path);
-                format!("音频流传输中断: {e}")
+                format!("音訊流傳輸中斷: {e}")
             })?;
             file.write_all(&bytes).map_err(|e| {
                 let _ = fs::remove_file(&tmp_path);
-                format!("写入缓存流失败: {e}")
+                format!("寫入快取流失敗: {e}")
             })?;
             received = received.saturating_add(bytes.len() as u64);
         }
@@ -978,14 +978,14 @@ mod tests {
         assert_eq!(&first, b"HELLO_");
 
         // Append remaining 6 bytes while reader is open
-        w.write_all(b"MELUNE").unwrap();
+        w.write_all(b"MIYIN").unwrap();
         w.flush().unwrap();
         drop(w);
         shared.notify_done(12, None);
 
         let mut second = [0u8; 6];
         assert_eq!(reader.read(&mut second).unwrap(), 6);
-        assert_eq!(&second, b"MELUNE");
+        assert_eq!(&second, b"MIYIN");
 
         // Seek back to start and verify byte_len
         assert_eq!(reader.byte_len(), Some(12));

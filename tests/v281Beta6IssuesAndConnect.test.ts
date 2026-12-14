@@ -92,7 +92,7 @@ describe('v2.8.1-beta.6: PC sidebar zero white strip + Connect 2.0 TCP reverse d
 
     const libraryView = readText('src/views/LibraryView.vue');
     expect(libraryView).toContain('handleFavoriteCardClick');
-    expect(libraryView).toContain('点击同步我喜欢');
+    expect(libraryView).toContain('點擊同步我喜歡');
   });
 
   it('Workstream D (Issues #8/#9/#13 Native): Android manifest restores system Dynamic Island + warm resume + native catalog lockscreen skip', () => {

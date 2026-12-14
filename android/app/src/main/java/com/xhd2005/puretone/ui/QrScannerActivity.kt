@@ -54,7 +54,7 @@ import java.util.EnumMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Lightweight zero-GMS full-screen Camera2 + zxing:core QR scanner for MELUNE Connect,
+ * Lightweight zero-GMS full-screen Camera2 + zxing:core QR scanner for MIYIN Connect,
  * with flashlight toggle and Gallery QR image decoding.
  */
 class QrScannerActivity : AppCompatActivity() {
@@ -133,19 +133,19 @@ class QrScannerActivity : AppCompatActivity() {
             )
         }
 
-        val closeBtn = createGlassPill("关闭", dp) {
+        val closeBtn = createGlassPill("關閉", dp) {
             setResult(Activity.RESULT_CANCELED)
             finish()
         }
         val titleView = TextView(this).apply {
-            text = "扫描电脑二维码"
+            text = "掃描電腦二維碼"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             paint.isFakeBoldText = true
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        torchBtn = createGlassPill("手电筒", dp) { toggleTorch() }
+        torchBtn = createGlassPill("手電筒", dp) { toggleTorch() }
 
         topBar.addView(closeBtn)
         topBar.addView(titleView)
@@ -165,13 +165,13 @@ class QrScannerActivity : AppCompatActivity() {
         }
 
         val hintText = TextView(this).apply {
-            text = "对准弥音 PC 端的连接二维码，自动完成安全配对"
+            text = "對準迷音 PC 端的連線二維碼，自動完成安全配對"
             setTextColor(Color.argb(215, 255, 255, 255))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(18))
         }
-        val galleryBtn = createGlassPill("从相册识别二维码", dp, accent = true) {
+        val galleryBtn = createGlassPill("從相簿識別二維碼", dp, accent = true) {
             pickGalleryLauncher.launch("image/*")
         }
 
@@ -358,7 +358,7 @@ class QrScannerActivity : AppCompatActivity() {
 
     private fun toggleTorch() {
         torchEnabled = !torchEnabled
-        torchBtn.text = if (torchEnabled) "关手电" else "手电筒"
+        torchBtn.text = if (torchEnabled) "關手電" else "手電筒"
         val builder = previewBuilder ?: return
         val session = captureSession ?: return
         try {
@@ -385,7 +385,7 @@ class QrScannerActivity : AppCompatActivity() {
             val bmp = contentResolver.openInputStream(uri)?.use {
                 BitmapFactory.decodeStream(it, null, decodeOpts)
             } ?: run {
-                Toast.makeText(this, "无法读取所选图片", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "無法讀取所選圖片", Toast.LENGTH_SHORT).show()
                 return
             }
             try {
@@ -398,16 +398,16 @@ class QrScannerActivity : AppCompatActivity() {
                 if (txt.isNotEmpty()) {
                     deliverResult(txt)
                 } else {
-                    Toast.makeText(this, "图片中未识别到二维码", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "圖片中未識別到二維碼", Toast.LENGTH_SHORT).show()
                 }
             } catch (_: Exception) {
-                Toast.makeText(this, "图片中未识别到有效二维码", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "圖片中未識別到有效二維碼", Toast.LENGTH_SHORT).show()
             } finally {
                 qrReader.reset()
                 bmp.recycle()
             }
         } catch (_: Exception) {
-            Toast.makeText(this, "识别相册二维码失败", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "識別相簿二維碼失敗", Toast.LENGTH_SHORT).show()
         }
     }
 

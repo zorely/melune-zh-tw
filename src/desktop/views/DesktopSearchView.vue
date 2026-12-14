@@ -259,7 +259,7 @@ watch(
         class="px-7 pt-3.5 pb-1 flex items-center gap-2 flex-wrap dt-stage-pad"
         data-desktop-search-source-pills
       >
-        <span class="text-[11.5px] font-semibold text-[var(--text-tertiary)] mr-1">搜索音源</span>
+        <span class="text-[11.5px] font-semibold text-[var(--text-tertiary)] mr-1">搜尋音源</span>
         <button
           v-for="src in searchSourceOptions"
           :key="src.id"

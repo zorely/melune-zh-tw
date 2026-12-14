@@ -29,14 +29,14 @@ export interface PlaybackRecoveryInput {
 }
 
 function summarizeReasonLabel(reason: PlaybackRecoveryReason, errorMessage?: string): string {
-  if (reason === 'short_trial_stream') return '仅返回试听片段';
-  if (reason === 'premature_eof') return '音频流提前中断';
+  if (reason === 'short_trial_stream') return '僅返回試聽片段';
+  if (reason === 'premature_eof') return '音訊流提前中斷';
   const clean = String(errorMessage || '').trim();
-  if (!clean) return '音频流加载异常';
-  if (/403|forbidden/i.test(clean)) return '直链权限已失效';
-  if (/404|not found/i.test(clean)) return '音源链接不可用';
-  if (/timeout|timed out|connect|network|io/i.test(clean)) return '网络波动中断';
-  if (/parse|format|codec|decode/i.test(clean)) return '音频解码异常';
+  if (!clean) return '音訊流載入異常';
+  if (/403|forbidden/i.test(clean)) return '直鏈權限已失效';
+  if (/404|not found/i.test(clean)) return '音源連結不可用';
+  if (/timeout|timed out|connect|network|io/i.test(clean)) return '網路波動中斷';
+  if (/parse|format|codec|decode/i.test(clean)) return '音訊解碼異常';
   return clean.length > 18 ? `${clean.slice(0, 18)}…` : clean;
 }
 
@@ -65,11 +65,11 @@ export function decidePlaybackRecovery(input: PlaybackRecoveryInput): RecoveryDe
         attempt: attempts + 1,
       };
     }
-    const title = String(input.songTitle || '当前歌曲').trim() || '当前歌曲';
+    const title = String(input.songTitle || '當前歌曲').trim() || '當前歌曲';
     const shortTitle = title.length > 14 ? `${title.slice(0, 14)}…` : title;
     return {
       action: 'stop_with_notice',
-      toastMessage: `「${shortTitle}」当前源仅为试听片段，请点击换源获取完整版`,
+      toastMessage: `「${shortTitle}」當前源僅為試聽片段，請點擊換源獲取完整版`,
     };
   }
 
@@ -104,17 +104,17 @@ export function decidePlaybackRecovery(input: PlaybackRecoveryInput): RecoveryDe
     };
   }
 
-  const title = String(input.songTitle || '当前歌曲').trim() || '当前歌曲';
+  const title = String(input.songTitle || '當前歌曲').trim() || '當前歌曲';
   const shortTitle = title.length > 14 ? `${title.slice(0, 14)}…` : title;
   const reasonLabel = summarizeReasonLabel(input.reason, input.errorMessage);
   if (isStartOfTrack && input.canAutoSkip) {
     return {
       action: 'skip_next',
-      toastMessage: `「${shortTitle}」${reasonLabel}，已自动切下一首`,
+      toastMessage: `「${shortTitle}」${reasonLabel}，已自動切下一首`,
     };
   }
   return {
     action: 'stop_with_notice',
-    toastMessage: `「${shortTitle}」${reasonLabel}，已暂停在当前进度（点播放续播或换源）`,
+    toastMessage: `「${shortTitle}」${reasonLabel}，已暫停在當前進度（點播放續播或換源）`,
   };
 }

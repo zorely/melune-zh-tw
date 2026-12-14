@@ -336,7 +336,7 @@ describe('MELUNE v2.8.3-beta.2 — Issues #14/#19, Discussion #17, glisse Optica
     expect(parsed.devices[0].loginTypeLabel).toBe('微信');
     expect(parsed.devices[1].isCurrent).toBe(false);
     expect(parsed.devices[1].canKick).toBe(true);
-    expect(parsed.devices[1].loginTypeLabel).toBe('扫码');
+    expect(parsed.devices[1].loginTypeLabel).toBe('掃碼');
 
     // Error status surfaces cleanly instead of pretending empty list
     const errRes = parseKugouLoginDevicesResponse({ status: 0, error_code: 20017, errmsg: 'token expired' }, '', '');

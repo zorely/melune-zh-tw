@@ -24,10 +24,10 @@ export function qualitiesUpTo(maxQuality: AudioQuality): AudioQuality[] {
 }
 
 export function formatQualityShortName(q: AudioQuality): string {
-  if (q === 'high') return '母带 Hi-Res';
-  if (q === 'flac') return '无损 FLAC';
+  if (q === 'high') return '母帶 Hi-Res';
+  if (q === 'flac') return '無損 FLAC';
   if (q === '320') return '高品 320k';
-  return '标准 128k';
+  return '標準 128k';
 }
 
 export interface ExtractedQualityHashes {
@@ -54,7 +54,7 @@ export function isLocalAudioUri(url?: string | null): boolean {
 }
 
 /**
- * Recognizes authenticated RFC1918 LAN PC Lossless NAS stream URLs served by MELUNE Desktop Connect.
+ * Recognizes authenticated RFC1918 LAN PC Lossless NAS stream URLs served by MIYIN Desktop Connect.
  * Bypasses KuGou API lookup and SimpleCache so FLAC / Hi-Res / DSD stream at 0 disk cost!
  */
 export function isLanNasAudioUri(url?: string | null): boolean {
@@ -71,13 +71,13 @@ export function isDirectAudioUri(url?: string | null): boolean {
 
 export function classifyAudioSourceBucket(sourceTag?: string, isUnblocked?: boolean): string {
   const tag = String(sourceTag || '').trim();
-  if (tag === '试听片段' || /试听/i.test(tag)) return 'trial';
-  if (tag === '音乐云盘') return 'cloud';
-  if (/本地缓存|本地音频|本地无损|本地音乐|PC 无损 NAS|PC NAS/i.test(tag)) return 'local';
-  if (/网易云|netease|ncm/i.test(tag)) return 'netease';
-  if (/qq\s*音乐|qqmusic|qqm/i.test(tag)) return 'qqmusic';
+  if (tag === '试听片段' || tag === '試聽片段' || /试听|試聽/i.test(tag)) return 'trial';
+  if (tag === '音乐云盘' || tag === '音樂雲端硬碟') return 'cloud';
+  if (/本地缓存|本地快取|本地音频|本地音訊|本地无损|本地無損|本地音乐|本地音樂|PC 无损 NAS|PC 無損 NAS|PC NAS/i.test(tag)) return 'local';
+  if (/网易云|網易雲|netease|ncm/i.test(tag)) return 'netease';
+  if (/qq\s*音乐|qq\s*音樂|qqmusic|qqm/i.test(tag)) return 'qqmusic';
   if (/汽水|qishui|soda/i.test(tag)) return 'qishui';
-  if (/酷狗异版|kugou-alt/i.test(tag)) return 'kugou-alt';
+  if (/酷狗异版|酷狗異版|kugou-alt/i.test(tag)) return 'kugou-alt';
   if (/酷我|kuwo/i.test(tag)) return 'kuwo';
   if (/joox/i.test(tag)) return 'joox';
   if (/b站|bilibili/i.test(tag)) return 'bilibili';
@@ -325,38 +325,38 @@ export function formatVerifiedQualityTag(
     if (bitRateKbps >= 256 || (bitRateKbps === 0 && fallbackQuality === '320')) {
       return { quality: '320', sourceTag: ext === 'ogg' ? 'OGG 320k' : '高品 320k' };
     }
-    return { quality: '128', sourceTag: ext === 'ogg' ? 'OGG 128k' : '标准 128k' };
+    return { quality: '128', sourceTag: ext === 'ogg' ? 'OGG 128k' : '標準 128k' };
   }
 
   if (ext === 'flac' || ext === 'wav' || ext === 'alac' || ext === 'dsf' || ext === 'dff') {
     if (bitRateKbps >= 1100 || (bitRateKbps === 0 && fallbackQuality === 'high')) {
       return { quality: 'high', sourceTag: 'Hi-Res' };
     }
-    return { quality: 'flac', sourceTag: '无损 FLAC' };
+    return { quality: 'flac', sourceTag: '無損 FLAC' };
   }
 
   if (bitRateKbps >= 1100) {
     return { quality: 'high', sourceTag: 'Hi-Res' };
   }
   if (bitRateKbps >= 500) {
-    return { quality: 'flac', sourceTag: '无损 FLAC' };
+    return { quality: 'flac', sourceTag: '無損 FLAC' };
   }
   if (bitRateKbps >= 256) {
     return { quality: '320', sourceTag: '高品 320k' };
   }
   if (bitRateKbps > 0) {
-    return { quality: '128', sourceTag: '标准 128k' };
+    return { quality: '128', sourceTag: '標準 128k' };
   }
 
   switch (fallbackQuality) {
     case 'high':
       return { quality: 'high', sourceTag: 'Hi-Res' };
     case 'flac':
-      return { quality: 'flac', sourceTag: '无损 FLAC' };
+      return { quality: 'flac', sourceTag: '無損 FLAC' };
     case '320':
       return { quality: '320', sourceTag: '高品 320k' };
     default:
-      return { quality: '128', sourceTag: '标准 128k' };
+      return { quality: '128', sourceTag: '標準 128k' };
   }
 }
 
@@ -526,7 +526,7 @@ async function tryResolveLocalCachedStream(
         return {
           url: `https://melune.local.cache/${encodeURIComponent(candidateKey)}`,
           quality: q,
-          sourceTag: '本地缓存',
+          sourceTag: '本地快取',
           isUnblocked: bucket !== 'official',
           cacheKey: candidateKey,
         };
@@ -553,17 +553,17 @@ export async function resolvePlayableStream(
     const isLossless =
       song.resolvedQuality === 'flac' ||
       song.resolvedQuality === 'high' ||
-      /flac|wav|ape|alac|dsd|dsf|dff|hi-res|无损/i.test(rawTag) ||
+      /flac|wav|ape|alac|dsd|dsf|dff|hi-res|无损|無損/i.test(rawTag) ||
       /\.(flac|wav|ape|alac|dsf|dff|dsd)(?:$|\?)/i.test(song.resolvedUrl || '');
     const resolvedLocalQuality: AudioQuality = song.resolvedQuality || (isLossless ? 'flac' : '320');
     return {
       url: song.resolvedUrl!,
       quality: resolvedLocalQuality,
-      sourceTag: rawTag || (isNas ? (isLossless ? 'PC 无损 NAS' : 'PC 曲库 NAS') : isLossless ? '本地无损 FLAC' : '本地音频'),
+      sourceTag: rawTag || (isNas ? (isLossless ? 'PC 無損 NAS' : 'PC 曲庫 NAS') : isLossless ? '本地無損 FLAC' : '本地音訊'),
       isUnblocked: false,
       cacheKey: undefined,
       availableQualities: [resolvedLocalQuality],
-      qualityCapReason: isNas ? 'PC 局域网无损直传（原始音质）' : '本地音频文件（原始音质）',
+      qualityCapReason: isNas ? 'PC 區域網無損直傳（原始音質）' : '本地音訊檔案（原始音質）',
     };
   }
 
@@ -585,7 +585,7 @@ export async function resolvePlayableStream(
   }
 
   // 0a-cloud. KuGou Personal Cloud Disk priority path (fixes auto-next failing on private/unmatched cloud tracks!)
-  const isCloudTrack = Boolean(song.isCloudTrack || song.sourceTag === '音乐云盘');
+  const isCloudTrack = Boolean(song.isCloudTrack || song.sourceTag === '音乐云盘' || song.sourceTag === '音樂雲端硬碟');
   const cloudTargetHash = (song.cloudHash || song.hash || '').trim();
   if (isCloudTrack && cloudTargetHash && !forcePluginFallback) {
     try {
@@ -599,11 +599,11 @@ export async function resolvePlayableStream(
         const cloudRes: ResolvedStream = {
           url: cloudUrl,
           quality: verified.quality,
-          sourceTag: '音乐云盘',
+          sourceTag: '音樂雲端硬碟',
           isUnblocked: false,
-          cacheKey: buildAudioCacheKey(song, verified.quality, '音乐云盘', false),
+          cacheKey: buildAudioCacheKey(song, verified.quality, '音樂雲端硬碟', false),
           availableQualities: [verified.quality],
-          qualityCapReason: `音乐云盘原始文件（${formatQualityShortName(verified.quality)}）`,
+          qualityCapReason: `音樂雲端硬碟原始檔案（${formatQualityShortName(verified.quality)}）`,
         };
         setCachedResolvedStream(song, preferredQuality, cloudRes);
         return cloudRes;
@@ -624,7 +624,7 @@ export async function resolvePlayableStream(
           isUnblocked: true,
           cacheKey: buildAudioCacheKey(song, resolvedExt.quality, resolvedExt.sourceTag, true),
           availableQualities: qualitiesUpTo(resolvedExt.quality),
-          qualityCapReason: `当前为锁定音源「${resolvedExt.sourceTag || '扩展音源'}」 · 最高支持 ${formatQualityShortName(resolvedExt.quality)}`,
+          qualityCapReason: `目前為鎖定音源「${resolvedExt.sourceTag || '擴充套件音源'}」 · 最高支援 ${formatQualityShortName(resolvedExt.quality)}`,
         };
         setCachedResolvedStream(song, preferredQuality, res);
         return res;
@@ -654,7 +654,7 @@ export async function resolvePlayableStream(
         isUnblocked: true,
         cacheKey: buildAudioCacheKey(song, originResolved.quality, originResolved.sourceTag, true),
         availableQualities: qualitiesUpTo(originResolved.quality),
-        qualityCapReason: `当前为「${originResolved.sourceTag || '扩展音源'}」 · 最高支持 ${formatQualityShortName(originResolved.quality)}`,
+        qualityCapReason: `目前為「${originResolved.sourceTag || '擴充套件音源'}」 · 最高支援 ${formatQualityShortName(originResolved.quality)}`,
       };
       setCachedResolvedStream(song, preferredQuality, res);
       return res;
@@ -675,7 +675,7 @@ export async function resolvePlayableStream(
           isUnblocked: true,
           cacheKey: buildAudioCacheKey(song, preResolved.quality, preResolved.sourceTag, true),
           availableQualities: qualitiesUpTo(preResolved.quality),
-          qualityCapReason: `当前为「${preResolved.sourceTag || '扩展音源'}」 · 最高支持 ${formatQualityShortName(preResolved.quality)}`,
+          qualityCapReason: `目前為「${preResolved.sourceTag || '擴充套件音源'}」 · 最高支援 ${formatQualityShortName(preResolved.quality)}`,
         };
         setCachedResolvedStream(song, preferredQuality, res);
         return res;
@@ -809,8 +809,8 @@ export async function resolvePlayableStream(
       let capReason: string | undefined;
       if (winRank < desiredRank) {
         capReason = sawBuyReject
-          ? `该曲高音质需 VIP / 单曲权限 · 当前账号最高可播 ${formatQualityShortName(winner.quality)}`
-          : `当前曲目实测最高下发 ${formatQualityShortName(winner.quality)}`;
+          ? `該曲高音質需 VIP / 單曲權限 · 目前帳號最高可播 ${formatQualityShortName(winner.quality)}`
+          : `目前曲目實測最高下發 ${formatQualityShortName(winner.quality)}`;
       }
       return {
         ...winner,
@@ -895,7 +895,7 @@ export async function resolvePlayableStream(
       const favUrl = extractUrlsFromPayload(favUnlockRes?.body)[0] || '';
       if (favUrl && !isTrialSnippet(favUnlockRes?.body, song.duration, '128', favUrl)) {
         const verified = formatVerifiedQualityTag(favUnlockRes?.body, '128', favUrl, song.duration);
-        const tag = song.isGray ? `官方收藏解锁 · ${verified.sourceTag}` : verified.sourceTag;
+        const tag = song.isGray ? `官方收藏解鎖 · ${verified.sourceTag}` : verified.sourceTag;
         const unlocked: ResolvedStream = {
           url: favUrl,
           quality: verified.quality,
@@ -904,7 +904,7 @@ export async function resolvePlayableStream(
           cacheKey: buildAudioCacheKey(song, verified.quality, tag, false),
           availableQualities: qualitiesUpTo(verified.quality),
           qualityCapReason: song.isGray
-            ? `官方收藏解锁通道 · 当前最高 ${formatQualityShortName(verified.quality)}`
+            ? `官方收藏解鎖通道 · 目前最高 ${formatQualityShortName(verified.quality)}`
             : undefined,
         };
         setCachedResolvedStream(song, preferredQuality, unlocked);
@@ -928,7 +928,7 @@ export async function resolvePlayableStream(
         isUnblocked: true,
         cacheKey: buildAudioCacheKey(song, resolvedExt.quality, resolvedExt.sourceTag, true),
         availableQualities: qualitiesUpTo(resolvedExt.quality),
-        qualityCapReason: `当前为解灰/外部音源「${resolvedExt.sourceTag || '扩展音源'}」 · 最高支持 ${formatQualityShortName(resolvedExt.quality)}`,
+        qualityCapReason: `目前為解灰/外部音源「${resolvedExt.sourceTag || '擴充套件音源'}」 · 最高支援 ${formatQualityShortName(resolvedExt.quality)}`,
       };
       setCachedResolvedStream(song, preferredQuality, res);
       return res;
@@ -942,7 +942,7 @@ export async function resolvePlayableStream(
       return {
         ...offlineFallback,
         availableQualities: [offlineFallback.quality],
-        qualityCapReason: `当前为离线缓存（${formatQualityShortName(offlineFallback.quality)}）`,
+        qualityCapReason: `目前為離線快取（${formatQualityShortName(offlineFallback.quality)}）`,
       };
     }
   }
@@ -950,14 +950,14 @@ export async function resolvePlayableStream(
   if (fallbackTrial) {
     return {
       ...fallbackTrial,
-      sourceTag: '试听片段',
+      sourceTag: '試聽片段',
       cacheKey: undefined,
       availableQualities: ['128'],
-      qualityCapReason: '当前仅可试听 30 秒片段，可开启解灰或切换其他音源',
+      qualityCapReason: '當前僅可試聽 30 秒片段，可開啟解灰或切換其他音源',
     };
   }
 
   throw new Error(
-    hasPluginResolver ? '暂无可用音源，点击「换源」试试其他扩展音源' : '暂无可用官方音源，可在「扩展插件」中安装音源扩展',
+    hasPluginResolver ? '暫無可用音源，點擊「換源」試試其他擴充套件音源' : '暫無可用官方音源，可在「擴充套件外掛」中安裝音源擴充套件',
   );
 }

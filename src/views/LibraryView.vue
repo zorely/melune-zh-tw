@@ -77,7 +77,7 @@ async function handleFavoriteCardClick() {
   if (fav) {
     openPlaylist(fav);
   } else if (accounts.sessionExpired) {
-    ui.showToast('登录状态已过期，请重新登录');
+    ui.showToast('登入狀態已過期，請重新登入');
     ui.loginModalOpen = true;
   } else if (player.localFavorites.length > 0) {
     void router.push({
@@ -85,7 +85,7 @@ async function handleFavoriteCardClick() {
       query: { name: t('library.favorites'), favorite: '1', owner: '1' },
     });
   } else {
-    ui.showToast(playlistsStore.lastSyncError || '云端“我喜欢”暂未同步成功，请下拉重试或重新登录', 3200);
+    ui.showToast(playlistsStore.lastSyncError || '雲端“我喜歡”暫未同步成功，請下拉重試或重新登入', 3200);
   }
 }
 
@@ -101,7 +101,7 @@ async function playFavoritesQuick() {
     fav = list.find((p) => p.isFavorite) || playlistsStore.favoritePlaylist;
   }
   if (!fav) {
-    ui.showToast(accounts.sessionExpired ? '登录状态已过期，请重新登录' : '未能加载“我喜欢”歌单，请稍后重试');
+    ui.showToast(accounts.sessionExpired ? '登入狀態已過期，請重新登入' : '未能載入“我喜歡”播放清單，請稍後重試');
     if (accounts.sessionExpired) ui.loginModalOpen = true;
     return;
   }
@@ -317,15 +317,15 @@ watch(() => accounts.activeAccount?.userid, () => void playlistsStore.fetchPlayl
                       favoritePlaylist
                         ? t('common.songsCount', { count: favoritePlaylist.trackCount + player.localFavorites.length })
                         : player.localFavorites.length > 0
-                          ? `本地喜欢 ${player.localFavorites.length} 首`
+                          ? `本地喜歡 ${player.localFavorites.length} 首`
                           : accounts.sessionExpired
-                            ? '登录已过期，点击重登'
+                            ? '登入已過期，點擊重登'
                             : accounts.isLoggedIn
                               ? playlistsStore.loading
-                                ? '正在同步歌单…'
+                                ? '正在同步播放清單…'
                                 : playlistsStore.lastSyncError
-                                  ? '同步失败，点击重试'
-                                  : '点击同步我喜欢'
+                                  ? '同步失敗，點擊重試'
+                                  : '點擊同步我喜歡'
                               : t('home.loginNow')
                     }}
                   </div>
@@ -393,10 +393,10 @@ watch(() => accounts.activeAccount?.userid, () => void playlistsStore.fetchPlayl
             </span>
             <div class="min-w-0 md:mt-auto">
               <div class="text-[15px] font-semibold text-[var(--text-primary)] leading-tight truncate">
-                我的音乐云盘
+                我的音樂雲端硬碟
               </div>
               <div class="text-[12px] text-[var(--text-secondary)] mt-0.5 truncate">
-                {{ accounts.isLoggedIn ? '酷狗私有云曲库 · 跨端同步流式播放' : '登录后同步你的酷狗云盘曲目' }}
+                {{ accounts.isLoggedIn ? '酷狗私有云曲庫 · 跨端同步流式播放' : '登入後同步你的酷狗雲端硬碟曲目' }}
               </div>
             </div>
           </div>

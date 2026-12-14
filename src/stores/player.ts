@@ -397,11 +397,11 @@ export const usePlayerStore = defineStore('player', () => {
 
   const fmSummaryLabel = computed(() => {
     if (fmMode.value === 'radio') {
-      return fmStation.value?.name || '风格电台';
+      return fmStation.value?.name || '風格電台';
     }
     const modeName =
-      fmMode.value === 'small' ? '小众 Radio' : fmMode.value === 'peak' ? '速览 Radio' : '红心 Radio';
-    const poolName = fmPoolId.value === 1 ? '风格' : fmPoolId.value === 2 ? '探索' : '口味';
+      fmMode.value === 'small' ? '小眾 Radio' : fmMode.value === 'peak' ? '速覽 Radio' : '收藏 Radio';
+    const poolName = fmPoolId.value === 1 ? '風格' : fmPoolId.value === 2 ? '探索' : '口味';
     return `${modeName} · ${poolName}`;
   });
 
@@ -663,7 +663,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   const sleepTimerBadge = computed(() => {
     if (sleepTimerMode.value === 'off') return '';
-    if (sleepTimerMode.value === 'track') return '本曲后停';
+    if (sleepTimerMode.value === 'track') return '本曲後停';
     const sec = Math.max(0, sleepRemainingSec.value);
     const m = Math.floor(sec / 60);
     const s = sec % 60;
@@ -875,13 +875,13 @@ export const usePlayerStore = defineStore('player', () => {
       if ((spec.bitDepth || 0) >= 24 || (spec.sampleRate || 0) >= 88200 || (spec.bitrateKbps || 0) >= 1100) {
         return { quality: 'high', label: 'Hi-Res' };
       }
-      return { quality: 'flac', label: codec === 'FLAC' ? '无损 FLAC' : `无损 ${codec}` };
+      return { quality: 'flac', label: codec === 'FLAC' ? '無損 FLAC' : `無損 ${codec}` };
     }
     if ((spec.bitrateKbps || 0) >= 256) {
       return { quality: '320', label: codec === 'OGG' || codec === 'OPUS' ? `${codec} 320k` : '高品 320k' };
     }
     if ((spec.bitrateKbps || 0) > 0) {
-      return { quality: '128', label: codec === 'OGG' || codec === 'OPUS' ? `${codec} 128k` : '标准 128k' };
+      return { quality: '128', label: codec === 'OGG' || codec === 'OPUS' ? `${codec} 128k` : '標準 128k' };
     }
     return null;
   }
@@ -890,7 +890,7 @@ export const usePlayerStore = defineStore('player', () => {
     const clean = String(tag || '').trim();
     return (
       !clean ||
-      /^(?:Hi-Res|无损\s*(?:FLAC|WAV|ALAC|PCM)|高品\s*320k|标准\s*128k|OGG\s*(?:128|320)k|OPUS\s*(?:128|320)k)$/i.test(
+      /^(?:Hi-Res|无损\s*(?:FLAC|WAV|ALAC|PCM)|無損\s*(?:FLAC|WAV|ALAC|PCM)|高品\s*320k|标准\s*128k|標準\s*128k|OGG\s*(?:128|320)k|OPUS\s*(?:128|320)k)$/i.test(
         clean,
       )
     );
@@ -902,7 +902,7 @@ export const usePlayerStore = defineStore('player', () => {
     const song = currentSong.value;
     if (!song || trackSeq <= 0 || isResolving.value) return;
     if (activeSongEffectId.value !== 'off') {
-      useUiStore().showToast(`已设为优先${formatQualityShortName(nextQ)}（切回原声后生效）`);
+      useUiStore().showToast(`已設為優先${formatQualityShortName(nextQ)}（切回原聲後生效）`);
       return;
     }
     clearCachedResolvedStream(song);
@@ -921,11 +921,11 @@ export const usePlayerStore = defineStore('player', () => {
       if (actualRank < targetRank) {
         useUiStore().showToast(
           qualityCapReason.value ||
-            `偏好已设为${formatQualityShortName(nextQ)}，当前实播${sourceTag.value || formatQualityShortName(actualQ)}`,
+            `偏好已設為${formatQualityShortName(nextQ)}，當前實播${sourceTag.value || formatQualityShortName(actualQ)}`,
           3400,
         );
       } else {
-        useUiStore().showToast(`已切换音质：${sourceTag.value || formatQualityShortName(nextQ)}`);
+        useUiStore().showToast(`已切換音質：${sourceTag.value || formatQualityShortName(nextQ)}`);
       }
     });
   }
@@ -934,7 +934,7 @@ export const usePlayerStore = defineStore('player', () => {
     const avail = availableQualities.value;
     if (currentSong.value && avail.length > 0 && !avail.includes(nextQ)) {
       useUiStore().showToast(
-        qualityCapReason.value || `当前曲目/音源不支持${formatQualityShortName(nextQ)}`,
+        qualityCapReason.value || `當前曲目/音源不支援${formatQualityShortName(nextQ)}`,
         2600,
       );
       return false;
@@ -1089,7 +1089,7 @@ export const usePlayerStore = defineStore('player', () => {
         isPlaying.value = false;
       }
       clearSleepTimer(true);
-      useUiStore().showToast('睡眠定时已到，晚安');
+      useUiStore().showToast('睡眠定時已到，晚安');
       return;
     }
     sleepRemainingSec.value = Math.max(1, Math.ceil(remainingMs / 1000));
@@ -1126,7 +1126,7 @@ export const usePlayerStore = defineStore('player', () => {
     echoSystem.haptic('selection');
     const ui = useUiStore();
     if (mode === 'off') {
-      ui.showToast('已关闭睡眠定时');
+      ui.showToast('已關閉睡眠定時');
       return;
     }
     applySleepComfortIfNeeded();
@@ -1134,8 +1134,8 @@ export const usePlayerStore = defineStore('player', () => {
       void echoPlayer.setSleepTimer?.('track', 0);
       ui.showToast(
         settingsStore.sleepComfortEnabled
-          ? '已设定：本曲后停止 · 夜间 -18 LUFS 护耳已开启'
-          : '已设定：播完当前曲目后柔和停止',
+          ? '已設定：本曲後停止 · 夜間 -18 LUFS 護耳已開啟'
+          : '已設定：播完當前曲目後柔和停止',
       );
       return;
     }
@@ -1146,8 +1146,8 @@ export const usePlayerStore = defineStore('player', () => {
     void echoPlayer.setSleepTimer?.('countdown', durationMs);
     ui.showToast(
       settingsStore.sleepComfortEnabled
-        ? `睡眠定时 ${mins} 分钟 · 已开启 -18 LUFS 柔和防炸耳`
-        : `睡眠定时已开启：${mins} 分钟后柔和淡出暂停`,
+        ? `睡眠定時 ${mins} 分鐘 · 已開啟 -18 LUFS 柔和防炸耳`
+        : `睡眠定時已開啟：${mins} 分鐘後柔和淡出暫停`,
     );
     if (!sleepVisibilityBound && typeof document !== 'undefined') {
       sleepVisibilityBound = true;
@@ -1478,7 +1478,7 @@ export const usePlayerStore = defineStore('player', () => {
         attemptsSoFar: MAX_STREAM_RECOVERY_ATTEMPTS,
         enableUnblock: pluginRuntime.hasAudioResolvers(),
         alreadyUnblocked: activeTrackIsUnblocked,
-        songTitle: currentSong.value?.title || '当前歌曲',
+        songTitle: currentSong.value?.title || '當前歌曲',
         errorMessage: ev.message,
       });
       if (decision.action === 'stop_with_notice') {
@@ -1553,12 +1553,12 @@ export const usePlayerStore = defineStore('player', () => {
           needsRecoveryResumeOnPlay = true;
           playbackStalledReason.value = 'error';
           const nasMsg = /401|unauthorized/i.test(rawErr)
-            ? '电脑配对令牌已失效，请在「迷音接力」重新扫码配对'
+            ? '電腦配對令牌已失效，請在「迷音接力」重新掃碼配對'
             : /503/i.test(rawErr)
-              ? '电脑端已关闭「迷音接力」插件，请重新开启'
+              ? '電腦端已關閉「迷音接力」外掛，請重新開啟'
               : /404/i.test(rawErr)
-                ? '电脑本地文件已移动或尚未同步索引，请在电脑端刷新本地曲库'
-                : '电脑无损 NAS 连接中断，请确认与电脑处于同一 Wi-Fi';
+                ? '電腦本地檔案已移動或尚未同步索引，請在電腦端重新整理本地曲庫'
+                : '電腦無損 NAS 連線中斷，請確認與電腦處於同一 Wi-Fi';
           ui.showToast(nasMsg, 3600);
           return;
         }
@@ -1667,7 +1667,7 @@ export const usePlayerStore = defineStore('player', () => {
       await echoPlayer.onSleepTimerEnded(() => {
         isPlaying.value = false;
         clearSleepTimer(true, false);
-        useUiStore().showToast('睡眠定时已到，晚安');
+        useUiStore().showToast('睡眠定時已到，晚安');
       });
     }
 
@@ -1998,7 +1998,7 @@ export const usePlayerStore = defineStore('player', () => {
       let tag = customStream?.sourceTag || '';
       let headers = customStream?.headers;
       let resolvedQuality = resumeOptions?.overrideQuality || settingsStore.quality;
-      let resolvedUnblocked = Boolean(customStream && /解灰|酷狗异版/i.test(customStream.sourceTag || ''));
+      let resolvedUnblocked = Boolean(customStream && /解灰|酷狗异版|酷狗異版/i.test(customStream.sourceTag || ''));
       let cacheKey: string | undefined;
       let resolvedVariantId = '';
       let resolvedAudioTrackIndex = -1;
@@ -2151,7 +2151,7 @@ export const usePlayerStore = defineStore('player', () => {
           autoSkipStreak < Math.min(MAX_AUTO_SKIP_STREAK, queue.value.length - 1);
         if (canAutoSkip) {
           autoSkipStreak += 1;
-          ui.showToast(`「${song.title}」暂无可用音源，已自动切下一首`);
+          ui.showToast(`「${song.title}」暫無可用音源，已自動切下一首`);
           await next({ autoAdvance: true });
           return false;
         }
@@ -2161,24 +2161,24 @@ export const usePlayerStore = defineStore('player', () => {
         clearBufferingSlowTimer();
         needsRecoveryResumeOnPlay = true;
         const msg = String(err?.message || '');
-        const isTimeout = /超时|timeout|abort/i.test(msg);
+        const isTimeout = /超时|超時|逾時|timeout|abort/i.test(msg);
         playbackStalledReason.value = !useNetworkStore().isOnline ? 'offline' : isTimeout ? 'timeout' : 'error';
         if (pluginRuntime.hasAudioResolvers() && !isTimeout && useNetworkStore().isOnline) {
           if (song.isGray && accountsStore.isLoggedIn && !isSongFavorite(song)) {
-            ui.showToast('无版权曲目，点击 ❤️ 收藏后可尝试酷狗官方解锁，或使用换源', 3200);
+            ui.showToast('無版權曲目，點擊 ❤️ 收藏後可嘗試酷狗官方解鎖，或使用換源', 3200);
           } else {
-            ui.showToast(msg || '暂无官方直链，已为你打开扩展音源面板');
+            ui.showToast(msg || '暫無官方直鏈，已為你開啟擴充套件音源面板');
           }
           ui.unblockModalSong = song;
         } else if (song.isGray && accountsStore.isLoggedIn && !isSongFavorite(song) && useNetworkStore().isOnline) {
-          ui.showToast('无版权曲目，点击 ❤️ 收藏后可尝试酷狗官方解锁播放', 3200);
+          ui.showToast('無版權曲目，點擊 ❤️ 收藏後可嘗試酷狗官方解鎖播放', 3200);
         } else {
           ui.showToast(
             !useNetworkStore().isOnline
-              ? '当前无网络连接，联网后可一键重试'
+              ? '當前無網路連線，聯網後可一鍵重試'
               : isTimeout
-                ? '网络加载超时，请点击播放条重试'
-                : msg || '当前曲目暂无可用官方音源',
+                ? '網路載入超時，請點擊播放條重試'
+                : msg || '當前曲目暫無可用官方音源',
           );
         }
       }
@@ -2323,7 +2323,7 @@ export const usePlayerStore = defineStore('player', () => {
       const tracks = await fetchFmBatch('play');
       if (opSeq !== fmSwitchSeq) return;
       if (!tracks.length) {
-        ui.showToast('私人 FM 暂无推荐歌曲，请稍后重试');
+        ui.showToast('私人 FM 暫無推薦歌曲，請稍後重試');
         return;
       }
       activeFmMode.value = fmMode.value;
@@ -2331,11 +2331,11 @@ export const usePlayerStore = defineStore('player', () => {
       activeFmStationId.value = fmMode.value === 'radio' ? fmStation.value?.fmid || '' : '';
       await playQueue(tracks, 0, 'fm');
       if (opSeq === fmSwitchSeq) {
-        ui.showToast(`已切换：${fmSummaryLabel.value}`);
+        ui.showToast(`已切換：${fmSummaryLabel.value}`);
       }
     } catch {
       if (opSeq === fmSwitchSeq) {
-        ui.showToast('加载私人 FM 失败');
+        ui.showToast('載入私人 FM 失敗');
       }
     }
   }
@@ -2390,7 +2390,7 @@ export const usePlayerStore = defineStore('player', () => {
     if (sleepTimerMode.value === 'track') {
       clearSleepTimer();
       isPlaying.value = false;
-      useUiStore().showToast('当前曲目已播完，晚安');
+      useUiStore().showToast('當前曲目已播完，晚安');
       return;
     }
     if (playMode.value === 'repeat-one') {
@@ -2514,7 +2514,7 @@ export const usePlayerStore = defineStore('player', () => {
     }
     void persistQueue();
     if (trackSeq > 0) scheduleNextTrackPrefetch(trackSeq, 300);
-    ui.showToast('已添加到下一首播放');
+    ui.showToast('已新增到下一首播放');
   }
 
   function moveQueueItemNext(index: number) {
@@ -2528,7 +2528,7 @@ export const usePlayerStore = defineStore('player', () => {
     shuffleNextIndexCache = -1;
     void persistQueue();
     if (trackSeq > 0) scheduleNextTrackPrefetch(trackSeq, 300);
-    useUiStore().showToast(`已置顶「${item.title}」为下一首`);
+    useUiStore().showToast(`已置頂「${item.title}」為下一首`);
   }
 
   function reorderQueueItem(fromIndex: number, toIndex: number) {
@@ -2593,7 +2593,7 @@ export const usePlayerStore = defineStore('player', () => {
     const ui = useUiStore();
     const resolved = await pluginRuntime.resolveAudioCandidate(candidate, settingsStore.quality, song.duration);
     if (!resolved?.url) {
-      ui.showToast('该候选音源解析失败，请换一个试试');
+      ui.showToast('該候選音源解析失敗，請換一個試試');
       return false;
     }
     clearCachedResolvedStream(song);
@@ -2604,8 +2604,8 @@ export const usePlayerStore = defineStore('player', () => {
       resolved.sourceTag ||
       candidate.channelLabel ||
       (candidate.channel === 'kugou-alt'
-        ? '酷狗异版'
-        : `扩展 · ${(candidate.sourcePlatform || 'EXT').toUpperCase()}`);
+        ? '酷狗異版'
+        : `擴充套件 · ${(candidate.sourcePlatform || 'EXT').toUpperCase()}`);
 
     const isCurrent = currentSong.value && currentSong.value.hash === song.hash && currentSong.value.id === song.id;
     if (isCurrent) {
@@ -2616,13 +2616,13 @@ export const usePlayerStore = defineStore('player', () => {
         headers: resolved.headers,
         quality: capQ,
         availableQualities: qualitiesUpTo(capQ),
-        qualityCapReason: `当前为手动切源「${tag}」 · 最高支持 ${formatQualityShortName(capQ)}`,
+        qualityCapReason: `當前為手動切源「${tag}」 · 最高支援 ${formatQualityShortName(capQ)}`,
       });
     } else {
       await playSong(song);
     }
     echoSystem.haptic('success');
-    ui.showToast(pin ? `已切换并锁定：${tag}` : `正在试听：${tag}`);
+    ui.showToast(pin ? `已切換並鎖定：${tag}` : `正在試聽：${tag}`);
     return true;
   }
 
@@ -2718,13 +2718,13 @@ export const usePlayerStore = defineStore('player', () => {
         localFavorites.value = localFavorites.value.filter((_, idx) => idx !== existingIdx);
         void echoSystem.kvSetJson(LOCAL_FAVORITES_KEY, localFavorites.value);
         syncCarBrowseCollections();
-        ui.showToast('已从“我喜欢”移除本地歌曲');
+        ui.showToast('已從“我喜歡”移除本地歌曲');
       } else {
         echoSystem.haptic('success');
         localFavorites.value = [{ ...song, addedAt: Date.now() }, ...localFavorites.value];
         void echoSystem.kvSetJson(LOCAL_FAVORITES_KEY, localFavorites.value);
         syncCarBrowseCollections();
-        ui.showToast('已加入本地“我喜欢”');
+        ui.showToast('已加入本地“我喜歡”');
       }
       return;
     }
@@ -2732,12 +2732,12 @@ export const usePlayerStore = defineStore('player', () => {
     const key = song.hash?.toLowerCase();
     if (!key) return;
     if (accounts.sessionExpired) {
-      ui.showToast('登录状态已过期，请重新登录后再收藏', 2600);
+      ui.showToast('登入狀態已過期，請重新登入後再收藏', 2600);
       ui.loginModalOpen = true;
       return;
     }
     if (!accounts.isLoggedIn) {
-      ui.showToast('请先登录账号后再收藏歌曲');
+      ui.showToast('請先登入帳號後再收藏歌曲');
       ui.loginModalOpen = true;
       return;
     }
@@ -2745,12 +2745,12 @@ export const usePlayerStore = defineStore('player', () => {
       await ensureFavoriteListReady();
     }
     if (accounts.sessionExpired) {
-      ui.showToast('登录状态已过期，请重新登录后再收藏', 2600);
+      ui.showToast('登入狀態已過期，請重新登入後再收藏', 2600);
       ui.loginModalOpen = true;
       return;
     }
     if (!favoriteListId.value) {
-      ui.showToast('“我喜欢”歌单暂未同步成功，请稍后重试');
+      ui.showToast('“我喜歡”播放清單暫未同步成功，請稍後重試');
       return;
     }
     const favSnapKey = favoriteGlobalId.value || favoriteListId.value;
@@ -2766,7 +2766,7 @@ export const usePlayerStore = defineStore('player', () => {
         if (fileId) {
           const res = await kugouApi.removeTracksFromPlaylist(favoriteListId.value, [fileId]);
           if (accounts.sessionExpired || Number(res?.body?.status ?? 1) === 0) {
-            ui.showToast(accounts.sessionExpired ? '登录状态已过期，请重新登录' : '取消收藏失败，请稍后重试');
+            ui.showToast(accounts.sessionExpired ? '登入狀態已過期，請重新登入' : '取消收藏失敗，請稍後重試');
             if (accounts.sessionExpired) ui.loginModalOpen = true;
             return;
           }
@@ -2776,9 +2776,9 @@ export const usePlayerStore = defineStore('player', () => {
         favoriteHashes.value = new Set(favoriteHashes.value);
         await removeSongsFromPlaylistSnapshot(favSnapKey, [{ ...song, fileId }]);
         syncFavoriteSnapshotVersion(favSnapKey);
-        ui.showToast(fileId ? '已从“我喜欢”移除' : '已取消红心标记');
+        ui.showToast(fileId ? '已從“我喜歡”移除' : '已取消收藏標記');
       } catch {
-        ui.showToast('取消收藏失败，请检查网络');
+        ui.showToast('取消收藏失敗，請檢查網路');
       }
       return;
     }
@@ -2787,13 +2787,13 @@ export const usePlayerStore = defineStore('player', () => {
     try {
       const res = await kugouApi.addTracksToPlaylist(favoriteListId.value, [song]);
       if (accounts.sessionExpired) {
-        ui.showToast('登录状态已过期，请重新登录后再收藏', 2600);
+        ui.showToast('登入狀態已過期，請重新登入後再收藏', 2600);
         ui.loginModalOpen = true;
         return;
       }
       const b = res?.body;
       if (b && Number(b.status ?? 1) === 0 && Number(b.error_code ?? b.errcode ?? 0) !== 0) {
-        ui.showToast(String(b.error || b.errmsg || '收藏失败，请检查登录状态'));
+        ui.showToast(String(b.error || b.errmsg || '收藏失敗，請檢查登入狀態'));
         return;
       }
       favoriteHashes.value.add(key);
@@ -2811,17 +2811,17 @@ export const usePlayerStore = defineStore('player', () => {
       const shouldRetryUnlock =
         isCurrentTarget &&
         (Boolean(song.isGray) ||
-          sourceTag.value === '试听片段' ||
+          sourceTag.value === '试听片段' || sourceTag.value === '試聽片段' ||
           playbackStalledReason.value === 'error' ||
           needsRecoveryResumeOnPlay);
       if (shouldRetryUnlock) {
-        ui.showToast('已收藏到“我喜欢”，正在尝试酷狗官方解锁播放…');
+        ui.showToast('已收藏到“我喜歡”，正在嘗試酷狗官方解鎖播放…');
         void loadAndPlayCurrent(true, undefined, { bypassCache: true });
       } else {
-        ui.showToast('已收藏到“我喜欢”');
+        ui.showToast('已收藏到“我喜歡”');
       }
     } catch {
-      ui.showToast('收藏失败，请检查网络或登录状态');
+      ui.showToast('收藏失敗，請檢查網路或登入狀態');
     }
   }
 
@@ -2890,7 +2890,7 @@ export const usePlayerStore = defineStore('player', () => {
       activeSongEffectLabel.value = '';
       activeSongEffectUrl = '';
       songEffectFallbackForCurrent.value = true;
-      ui.showToast('本地音频暂不支持云端歌曲音效');
+      ui.showToast('本地音訊暫不支援雲端歌曲音效');
       return false;
     }
 
@@ -2980,7 +2980,7 @@ export const usePlayerStore = defineStore('player', () => {
         const isOffline = !useNetworkStore().isOnline;
         if (isOffline) {
           settingsStore.songEffectId = activeSongEffectId.value;
-          ui.showToast('当前无网络连接，请联网后重试切换音效');
+          ui.showToast('當前無網路連線，請聯網後重試切換音效');
           return false;
         }
         songEffectFallbackForCurrent.value = true;
@@ -3005,7 +3005,7 @@ export const usePlayerStore = defineStore('player', () => {
           }
         }
         scheduleNextTrackPrefetch(trackSeq, 0);
-        ui.showToast(`当前歌曲暂不支持「${label}」或网络超时，已保留原声`);
+        ui.showToast(`當前歌曲暫不支援「${label}」或網路超時，已保留原聲`);
         return false;
       }
 
@@ -3053,7 +3053,7 @@ export const usePlayerStore = defineStore('player', () => {
     if (settingsStore.songEffectId !== 'off' || activeSongEffectId.value !== 'off') {
       await applySongEffect('off');
     }
-    useUiStore().showToast('已恢复纯音原声');
+    useUiStore().showToast('已恢復純音原聲');
   }
 
   function getInterpolatedTimeMs(): number {

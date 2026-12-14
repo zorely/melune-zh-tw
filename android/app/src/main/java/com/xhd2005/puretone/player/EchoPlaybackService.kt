@@ -1134,7 +1134,7 @@ class EchoPlaybackService : MediaLibraryService() {
                             reason = "upcoming_refresh",
                             positionMs = pos,
                             errorCode = "UPCOMING_URL_STALE",
-                            message = "下一首播放地址临近过期，自动静默刷新",
+                            message = "下一首播放地址臨近過期，自動靜默重新整理",
                             trackSeq = currentTrackSeq,
                         )
                     }
@@ -1335,13 +1335,13 @@ class EchoPlaybackService : MediaLibraryService() {
             val safeSize = pageSize.coerceIn(1, 200)
             val allItems: List<MediaItem> = when (parentId) {
                 LIBRARY_ROOT_ID -> listOf(
-                    buildBrowsableFolderItem(LIBRARY_QUEUE_ID, "当前播放队列"),
-                    buildBrowsableFolderItem(LIBRARY_FAVORITES_ID, "我喜欢的音乐"),
-                    buildPlayableStationItem(LIBRARY_DAILY_ID, "每日推荐", "根据你的听歌品味精选 30 首"),
-                    buildPlayableStationItem(LIBRARY_FM_ID, "私人 FM", "一键开启随心漫游电台"),
-                    buildPlayableStationItem(LIBRARY_CLOUD_ID, "音乐云盘", "流式畅听酷狗私有云盘曲库"),
+                    buildBrowsableFolderItem(LIBRARY_QUEUE_ID, "當前播放佇列"),
+                    buildBrowsableFolderItem(LIBRARY_FAVORITES_ID, "我喜歡的音樂"),
+                    buildPlayableStationItem(LIBRARY_DAILY_ID, "每日推薦", "根據你的聽歌品味精選 30 首"),
+                    buildPlayableStationItem(LIBRARY_FM_ID, "私人 FM", "一鍵開啟隨心漫遊電台"),
+                    buildPlayableStationItem(LIBRARY_CLOUD_ID, "音樂雲端硬碟", "流式暢聽酷狗私有云盤曲庫"),
                     buildBrowsableFolderItem(LIBRARY_HISTORY_ID, "最近播放"),
-                    buildBrowsableFolderItem(LIBRARY_LOCAL_ID, "本地音乐"),
+                    buildBrowsableFolderItem(LIBRARY_LOCAL_ID, "本地音樂"),
                 )
                 LIBRARY_QUEUE_ID -> buildLibraryQueueItems()
                 LIBRARY_FAVORITES_ID -> buildLibraryCatalogItems(nativeFavoritesCatalog, LIBRARY_FAV_ITEM_PREFIX)
@@ -1363,13 +1363,13 @@ class EchoPlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<MediaItem>> {
             val found = when {
                 mediaId == LIBRARY_ROOT_ID -> buildBrowsableFolderItem(LIBRARY_ROOT_ID, getString(R.string.app_name))
-                mediaId == LIBRARY_QUEUE_ID -> buildBrowsableFolderItem(LIBRARY_QUEUE_ID, "当前播放队列")
-                mediaId == LIBRARY_FAVORITES_ID -> buildBrowsableFolderItem(LIBRARY_FAVORITES_ID, "我喜欢的音乐")
-                mediaId == LIBRARY_DAILY_ID -> buildPlayableStationItem(LIBRARY_DAILY_ID, "每日推荐", "根据你的听歌品味精选 30 首")
-                mediaId == LIBRARY_FM_ID -> buildPlayableStationItem(LIBRARY_FM_ID, "私人 FM", "一键开启随心漫游电台")
-                mediaId == LIBRARY_CLOUD_ID -> buildPlayableStationItem(LIBRARY_CLOUD_ID, "音乐云盘", "流式畅听酷狗私有云盘曲库")
+                mediaId == LIBRARY_QUEUE_ID -> buildBrowsableFolderItem(LIBRARY_QUEUE_ID, "當前播放佇列")
+                mediaId == LIBRARY_FAVORITES_ID -> buildBrowsableFolderItem(LIBRARY_FAVORITES_ID, "我喜歡的音樂")
+                mediaId == LIBRARY_DAILY_ID -> buildPlayableStationItem(LIBRARY_DAILY_ID, "每日推薦", "根據你的聽歌品味精選 30 首")
+                mediaId == LIBRARY_FM_ID -> buildPlayableStationItem(LIBRARY_FM_ID, "私人 FM", "一鍵開啟隨心漫遊電台")
+                mediaId == LIBRARY_CLOUD_ID -> buildPlayableStationItem(LIBRARY_CLOUD_ID, "音樂雲端硬碟", "流式暢聽酷狗私有云盤曲庫")
                 mediaId == LIBRARY_HISTORY_ID -> buildBrowsableFolderItem(LIBRARY_HISTORY_ID, "最近播放")
-                mediaId == LIBRARY_LOCAL_ID -> buildBrowsableFolderItem(LIBRARY_LOCAL_ID, "本地音乐")
+                mediaId == LIBRARY_LOCAL_ID -> buildBrowsableFolderItem(LIBRARY_LOCAL_ID, "本地音樂")
                 mediaId.startsWith(LIBRARY_QUEUE_ITEM_PREFIX) -> {
                     val idx = mediaId.removePrefix(LIBRARY_QUEUE_ITEM_PREFIX).toIntOrNull()
                     if (idx != null) buildLibraryQueueItems().getOrNull(idx) else null
@@ -1842,7 +1842,7 @@ class EchoPlaybackService : MediaLibraryService() {
                         reason = "premature_eof",
                         positionMs = resumePos,
                         errorCode = "PREMATURE_EOF",
-                        message = "音频流提前中断，正在原地续播",
+                        message = "音訊流提前中斷，正在原地續播",
                         trackSeq = expectedSeq,
                     )
                     // Deep-sleep safety net: try 1 native reload on Track A, then advance if recovery fails while screen-off
@@ -1865,7 +1865,7 @@ class EchoPlaybackService : MediaLibraryService() {
                             return@Runnable
                         }
                         player.pause()
-                        bridgeListener?.onError("PREMATURE_EOF", "音频流提前中断，已暂停在当前进度", expectedSeq)
+                        bridgeListener?.onError("PREMATURE_EOF", "音訊流提前中斷，已暫停在當前進度", expectedSeq)
                         syncWidgetState()
                     }
                     recoveryFallbackRunnable = fallback
@@ -1940,7 +1940,7 @@ class EchoPlaybackService : MediaLibraryService() {
                             reason = "premature_eof",
                             positionMs = resumePos,
                             errorCode = "PREMATURE_EOF",
-                            message = "音频流提前中断，正在原地续播",
+                            message = "音訊流提前中斷，正在原地續播",
                             trackSeq = expectedSeq,
                         )
                         val fallback = Runnable {
@@ -1951,7 +1951,7 @@ class EchoPlaybackService : MediaLibraryService() {
                                 isStartOfTrack = false,
                                 preferSkipOnFailure = false,
                                 errorCode = "PREMATURE_EOF",
-                                errMsg = "音频流提前中断，已暂停在当前进度",
+                                errMsg = "音訊流提前中斷，已暫停在當前進度",
                             )
                         }
                         recoveryFallbackRunnable = fallback
@@ -2048,7 +2048,7 @@ class EchoPlaybackService : MediaLibraryService() {
                                 reason = "short_trial_stream",
                                 positionMs = pos,
                                 errorCode = "TRIAL_SNIPPET",
-                                message = "检测到试听片段，自动切换完整音源",
+                                message = "檢測到試聽片段，自動切換完整音源",
                                 trackSeq = expectedSeq,
                             )
                             // Screen-off safety net: if WebView JS is frozen and doesn't unblock within 3.5s,
@@ -2065,7 +2065,7 @@ class EchoPlaybackService : MediaLibraryService() {
                                 launchNativeAutonomousNextFromCatalog(
                                     expectedSeq = expectedSeq,
                                     fallbackErrorCode = "TRIAL_SNIPPET",
-                                    fallbackErrMsg = "当前为试听片段且后台无法解灰，已尝试切下一首",
+                                    fallbackErrMsg = "當前為試聽片段且後臺無法解灰，已嘗試切下一首",
                                 )
                             }
                             recoveryFallbackRunnable = trialFallback
@@ -2114,7 +2114,7 @@ class EchoPlaybackService : MediaLibraryService() {
                                 reason = "upcoming_dropped",
                                 positionMs = lastPlayingPositionMs.coerceAtLeast(0L),
                                 errorCode = error.errorCodeName,
-                                message = error.message ?: "预加载曲目不可用，已自动顺延",
+                                message = error.message ?: "預載入曲目不可用，已自動順延",
                                 trackSeq = currentTrackSeq,
                             )
                         }
@@ -2167,7 +2167,7 @@ class EchoPlaybackService : MediaLibraryService() {
                         reason = "upcoming_dropped",
                         positionMs = savedPosMs,
                         errorCode = error.errorCodeName,
-                        message = error.message ?: "下一首预加载异常，已隔离保护当前曲目",
+                        message = error.message ?: "下一首預載入異常，已隔離保護當前曲目",
                         trackSeq = expectedSeq,
                     )
                     return
@@ -2191,7 +2191,7 @@ class EchoPlaybackService : MediaLibraryService() {
                     .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
                     .firstOrNull()
                 val errMsg = if (isLanNas && invalidCodeEx != null) {
-                    "PC NAS HTTP ${invalidCodeEx.responseCode}: ${invalidCodeEx.responseMessage ?: "连接异常"}"
+                    "PC NAS HTTP ${invalidCodeEx.responseCode}: ${invalidCodeEx.responseMessage ?: "連線異常"}"
                 } else if (error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
                     error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
                     error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
@@ -2201,7 +2201,7 @@ class EchoPlaybackService : MediaLibraryService() {
                     // no AC3/ALAC decoder, so say so honestly instead of a generic failure.
                     "此裝置不支援此音訊格式的解碼（AC3／E-AC3／ALAC 等需裝置內建解碼器），無法播放此曲目"
                 } else {
-                    error.message ?: "音频流加载中断"
+                    error.message ?: "音訊流載入中斷"
                 }
                 PlaybackFlightRecorder.record(
                     applicationContext,
@@ -2532,7 +2532,7 @@ class EchoPlaybackService : MediaLibraryService() {
             .setSlots(CommandButton.SLOT_BACK_SECONDARY)
             .build()
         val favButton = CommandButton.Builder(heartIcon)
-            .setDisplayName(if (isCurrentFavorite) "取消红心" else "收藏红心")
+            .setDisplayName(if (isCurrentFavorite) "取消收藏" else "收藏收藏")
             .setSessionCommand(CMD_TOGGLE_FAVORITE)
             .setSlots(CommandButton.SLOT_FORWARD_SECONDARY)
             .build()
@@ -2554,10 +2554,10 @@ class EchoPlaybackService : MediaLibraryService() {
             }
             val channel = NotificationChannel(
                 MEDIA_CHANNEL_ID,
-                "弥音 · MELUNE 音乐播控",
+                "迷音 · MIYIN 音樂播控",
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "用于在锁屏界面与通知中心展示播放曲目与快捷播控"
+                description = "用於在鎖屏介面與通知中心展示播放曲目與快捷播控"
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 setShowBadge(false)
                 setSound(null, null)
@@ -2906,11 +2906,11 @@ class EchoPlaybackService : MediaLibraryService() {
     private fun launchNativeAutonomousNextFromCatalog(
         expectedSeq: Int,
         fallbackErrorCode: String = "NATIVE_QUEUE_EXHAUSTED",
-        fallbackErrMsg: String = "后台自动切歌失败，请检查网络连接",
+        fallbackErrMsg: String = "後臺自動切歌失敗，請檢查網路連線",
     ) {
         if (consecutiveNativeSkips >= MAX_CONSECUTIVE_NATIVE_SKIPS) {
             scheduleDelayedLockRelease(BACKGROUND_LOCK_GRACE_MS)
-            bridgeListener?.onError(fallbackErrorCode, "连续多首曲目暂不可播，已自动暂停", expectedSeq)
+            bridgeListener?.onError(fallbackErrorCode, "連續多首曲目暫不可播，已自動暫停", expectedSeq)
             syncWidgetState()
             return
         }
@@ -4762,18 +4762,18 @@ class EchoPlaybackService : MediaLibraryService() {
         onComplete: (ok: Boolean, error: String?) -> Unit,
     ) = mainHandler.post {
         if (!isPlayerReady()) {
-            onComplete(false, "播放器尚未就绪")
+            onComplete(false, "播放器尚未就緒")
             return@post
         }
         val cleanUrl = url.trim()
         val cleanVariantId = variantId.trim().ifBlank { "accompany" }
         if (cleanUrl.isEmpty()) {
-            onComplete(false, "音轨地址无效")
+            onComplete(false, "音軌地址無效")
             return@post
         }
         val baseEntry = variantOriginalEntry ?: activeDeck.currentEntry ?: queuedTracks.firstOrNull()
         if (baseEntry == null) {
-            onComplete(false, "当前没有正在播放的曲目")
+            onComplete(false, "當前沒有正在播放的曲目")
             return@post
         }
 
@@ -5854,10 +5854,10 @@ class EchoPlaybackService : MediaLibraryService() {
 
         fun resolvePlayModeLabel(mode: String): String {
             return when (mode) {
-                "shuffle" -> "随机播放"
-                "repeat-one" -> "单曲循环"
-                "fm" -> "私人电台"
-                else -> "列表循环"
+                "shuffle" -> "隨機播放"
+                "repeat-one" -> "單曲循環"
+                "fm" -> "私人電台"
+                else -> "列表循環"
             }
         }
 
@@ -6367,7 +6367,7 @@ class EchoPlaybackService : MediaLibraryService() {
 
         /**
          * Resolves the desired audio track inside a multi-track Matroska container
-         * (KuGou `magic_acappella` sets Track 0 = "伴奏", Track 1 = "人声").
+         * (KuGou `magic_acappella` sets Track 0 = "伴奏", Track 1 = "人聲").
          * Prefers ExoPlayer `Format.label` matching before falling back to explicit track indices.
          */
         fun resolvePreferredAudioTrackIndex(
@@ -6395,7 +6395,7 @@ class EchoPlaybackService : MediaLibraryService() {
             if (cleanVariant == "vocal") {
                 val matched = labels.indexOfFirst { raw ->
                     val label = raw?.lowercase().orEmpty()
-                    label.contains("人声") ||
+                    label.contains("人聲") ||
                         label.contains("vocal") ||
                         label.contains("voice") ||
                         label.contains("vox") ||

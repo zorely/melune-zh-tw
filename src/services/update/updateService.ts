@@ -31,10 +31,10 @@ export interface MirrorNode {
 }
 
 export const BUILTIN_CHINA_MIRRORS: readonly MirrorNode[] = [
-  { id: 'ghfast', label: '国内加速 · ghfast', prefix: 'https://ghfast.top/' },
-  { id: 'ghproxy', label: '国内加速 · gh-proxy', prefix: 'https://gh-proxy.com/' },
-  { id: 'akams', label: '国内加速 · akams', prefix: 'https://github.akams.cn/' },
-  { id: 'ghproxynet', label: '国内加速 · ghproxy', prefix: 'https://ghproxy.net/' },
+  { id: 'ghfast', label: '國內加速 · ghfast', prefix: 'https://ghfast.top/' },
+  { id: 'ghproxy', label: '國內加速 · gh-proxy', prefix: 'https://gh-proxy.com/' },
+  { id: 'akams', label: '國內加速 · akams', prefix: 'https://github.akams.cn/' },
+  { id: 'ghproxynet', label: '國內加速 · ghproxy', prefix: 'https://ghproxy.net/' },
 ] as const;
 
 const JSDELIVR_STABLE_MANIFEST_NODES: readonly UpdateDownloadCandidate[] = [
@@ -197,7 +197,7 @@ export function pickReleaseApkAsset(
   const shaMatch = rawDigest.match(/^(?:sha256:)?([0-9a-f]{64})$/i);
   return {
     url: String(preferred.browser_download_url || ''),
-    fileName: String(preferred.name || 'MELUNE-update.apk'),
+    fileName: String(preferred.name || 'MIYIN-update.apk'),
     sizeBytes: Number(preferred.size || 0),
     sha256: shaMatch ? shaMatch[1].toLowerCase() : undefined,
   };
@@ -227,7 +227,7 @@ export function buildManifestCandidateUrls(
     if (customPrefix) {
       push(
         wrapWithMirrorPrefix(customPrefix, rawDesktopUrl),
-        isBeta ? '自定义加速节点 (Desktop Beta)' : '自定义加速节点 (Desktop)',
+        isBeta ? '自定義加速節點 (Desktop Beta)' : '自定義加速節點 (Desktop)',
         'manifest',
       );
     }
@@ -243,9 +243,9 @@ export function buildManifestCandidateUrls(
         push(cdn.url, cdn.label, 'manifest');
       }
     }
-    push(rawDesktopUrl, isBeta ? 'GitHub Raw 直连 (Desktop Beta)' : 'GitHub Raw 直连 (Desktop)', 'manifest');
+    push(rawDesktopUrl, isBeta ? 'GitHub Raw 直連 (Desktop Beta)' : 'GitHub Raw 直連 (Desktop)', 'manifest');
     if (isBeta) {
-      push(UPDATES_RAW_DESKTOP_STABLE_MANIFEST_URL, 'GitHub Raw 直连 (Desktop 稳定兜底)', 'manifest');
+      push(UPDATES_RAW_DESKTOP_STABLE_MANIFEST_URL, 'GitHub Raw 直連 (Desktop 穩定兜底)', 'manifest');
     }
     // Strictly NEVER fall back to Android latest.json / beta.json or GitHub .apk Releases API
     return out;
@@ -255,7 +255,7 @@ export function buildManifestCandidateUrls(
   const cdnNodes = isBeta ? JSDELIVR_BETA_MANIFEST_NODES : JSDELIVR_STABLE_MANIFEST_NODES;
 
   if (customPrefix) {
-    push(wrapWithMirrorPrefix(customPrefix, rawManifestUrl), isBeta ? '自定义加速节点 (Beta)' : '自定义加速节点', 'manifest');
+    push(wrapWithMirrorPrefix(customPrefix, rawManifestUrl), isBeta ? '自定義加速節點 (Beta)' : '自定義加速節點', 'manifest');
   }
 
   if (mode !== 'direct') {
@@ -267,13 +267,13 @@ export function buildManifestCandidateUrls(
     }
   }
 
-  push(rawManifestUrl, isBeta ? 'GitHub Raw 直连 (Beta)' : 'GitHub Raw 直连', 'manifest');
+  push(rawManifestUrl, isBeta ? 'GitHub Raw 直連 (Beta)' : 'GitHub Raw 直連', 'manifest');
   if (isBeta) {
-    push(GITHUB_RELEASES_LIST_API, 'GitHub Releases 直连 (Beta)', 'github-releases-list');
+    push(GITHUB_RELEASES_LIST_API, 'GitHub Releases 直連 (Beta)', 'github-releases-list');
     // Graceful fallback to stable latest.json when beta.json has not yet been seeded
-    push(UPDATES_RAW_STABLE_MANIFEST_URL, 'GitHub Raw 直连 (稳定兜底)', 'manifest');
+    push(UPDATES_RAW_STABLE_MANIFEST_URL, 'GitHub Raw 直連 (穩定兜底)', 'manifest');
   }
-  push(GITHUB_RELEASES_LATEST_API, 'GitHub API 直连', 'github-api');
+  push(GITHUB_RELEASES_LATEST_API, 'GitHub API 直連', 'github-api');
   return out;
 }
 
@@ -302,14 +302,14 @@ export function buildApkDownloadCandidates(
   const customPrefix = normalizeMirrorPrefix(customMirror);
 
   if (mirrorsAllowed && customPrefix && isGithubHost) {
-    push(wrapWithMirrorPrefix(customPrefix, cleanUrl), '自定义加速节点');
+    push(wrapWithMirrorPrefix(customPrefix, cleanUrl), '自定義加速節點');
   }
   if (mirrorsAllowed && mode !== 'direct' && isGithubHost) {
     for (const m of BUILTIN_CHINA_MIRRORS) {
       push(wrapWithMirrorPrefix(m.prefix, cleanUrl), m.label);
     }
   }
-  push(cleanUrl, 'GitHub 直连');
+  push(cleanUrl, 'GitHub 直連');
   return out;
 }
 
@@ -351,14 +351,14 @@ export function parseLatestManifestJson(
       const shaRaw = String(data.installerSha256 ?? data.sha256 ?? data.apkSha256 ?? '')
         .trim()
         .toLowerCase();
-      const resolvedFile = desktopFile || `MELUNE-v${version}-x64-setup.exe`;
+      const resolvedFile = desktopFile || `MIYIN-v${version}-x64-setup.exe`;
       return {
         version,
         tag: String(data.tag || `v${version}`).trim(),
         platform: 'desktop',
         channel: data.channel === 'beta' ? 'beta' : 'stable',
         prerelease: typeof data.prerelease === 'boolean' ? data.prerelease : isPrereleaseVersion(version),
-        title: String(data.title || `MELUNE Desktop v${version}`).trim(),
+        title: String(data.title || `MIYIN Desktop v${version}`).trim(),
         releaseNotes: String(data.releaseNotes ?? data.notes ?? '').trim(),
         publishedAt: String(data.publishedAt || '').slice(0, 10),
         htmlUrl: String(data.htmlUrl || `${APP_RELEASES_URL}/tag/v${version}`).trim(),
@@ -378,16 +378,16 @@ export function parseLatestManifestJson(
       platform: declaredPlatform || 'android',
       channel: data.channel === 'beta' ? 'beta' : 'stable',
       prerelease: typeof data.prerelease === 'boolean' ? data.prerelease : isPrereleaseVersion(version),
-      title: String(data.title || `MELUNE v${version}`).trim(),
+      title: String(data.title || `MIYIN v${version}`).trim(),
       releaseNotes: String(data.releaseNotes ?? data.notes ?? '').trim(),
       publishedAt: String(data.publishedAt || '').slice(0, 10),
       htmlUrl: String(data.htmlUrl || `${APP_RELEASES_URL}/tag/v${version}`).trim(),
-      apkFileName: String(data.apkFileName || `MELUNE-v${version}-release.apk`).trim(),
+      apkFileName: String(data.apkFileName || `MIYIN-v${version}-release.apk`).trim(),
       apkSizeBytes: Number(data.apkSizeBytes || 0) || 0,
       apkSha256: /^[0-9a-f]{64}$/.test(shaRaw) ? shaRaw : undefined,
       githubDownloadUrl: String(
         data.githubDownloadUrl ||
-          `${APP_REPO_URL}/releases/download/v${version}/${String(data.apkFileName || `MELUNE-v${version}-release.apk`).trim()}`,
+          `${APP_REPO_URL}/releases/download/v${version}/${String(data.apkFileName || `MIYIN-v${version}-release.apk`).trim()}`,
       ).trim(),
     };
   } catch {
@@ -479,14 +479,14 @@ export async function checkForAppUpdate(
           channel,
           platform,
           isPrerelease: isPre,
-          title: manifest.title || (platform === 'desktop' ? `MELUNE Desktop v${latestVersion}` : `MELUNE v${latestVersion}`),
-          releaseNotes: manifest.releaseNotes || '包含常规体验优化与问题修复。',
+          title: manifest.title || (platform === 'desktop' ? `MIYIN Desktop v${latestVersion}` : `MIYIN v${latestVersion}`),
+          releaseNotes: manifest.releaseNotes || '包含常規體驗最佳化與問題修復。',
           publishedAt: manifest.publishedAt || '',
           htmlUrl: manifest.htmlUrl || APP_RELEASES_URL,
           apkUrl: downloadCandidates[0]?.url || rawDownloadUrl,
           apkFileName:
             manifest.apkFileName ||
-            (platform === 'desktop' ? `MELUNE-v${latestVersion}-x64-setup.exe` : `MELUNE-v${latestVersion}-release.apk`),
+            (platform === 'desktop' ? `MIYIN-v${latestVersion}-x64-setup.exe` : `MIYIN-v${latestVersion}-release.apk`),
           apkSizeBytes: manifest.apkSizeBytes || 0,
           apkSha256: manifest.apkSha256,
           downloadCandidates,
@@ -521,12 +521,12 @@ export async function checkForAppUpdate(
           channel,
           platform: 'android',
           isPrerelease: isPre,
-          title: String(data?.name || `MELUNE v${latestVersion}`),
-          releaseNotes: String(data?.body || '包含常规体验优化与问题修复。').trim(),
+          title: String(data?.name || `MIYIN v${latestVersion}`),
+          releaseNotes: String(data?.body || '包含常規體驗最佳化與問題修復。').trim(),
           publishedAt: String(data?.published_at || '').slice(0, 10),
           htmlUrl: String(data?.html_url || APP_RELEASES_URL),
           apkUrl: downloadCandidates[0]?.url || rawApkUrl,
-          apkFileName: apk?.fileName || `MELUNE-v${latestVersion}-release.apk`,
+          apkFileName: apk?.fileName || `MIYIN-v${latestVersion}-release.apk`,
           apkSizeBytes: apk?.sizeBytes || 0,
           apkSha256: apk?.sha256,
           downloadCandidates,
@@ -552,22 +552,22 @@ export async function checkForAppUpdate(
         channel,
         platform: 'desktop',
         isPrerelease: isPrereleaseVersion(currentVersion),
-        title: `MELUNE Desktop v${currentVersion}`,
-        releaseNotes: '当前为最新本地桌面版本，PC 端更新通道已与 Android APK 独立隔离。',
+        title: `MIYIN Desktop v${currentVersion}`,
+        releaseNotes: '當前為最新本地桌面版本，PC 端更新通道已與 Android APK 獨立隔離。',
         publishedAt: '',
         htmlUrl: APP_RELEASES_URL,
         apkUrl: '',
         apkFileName: '',
         apkSizeBytes: 0,
         downloadCandidates: [],
-        checkedVia: '桌面端独立更新通道（本地模式）',
+        checkedVia: '桌面端獨立更新通道（本地模式）',
       };
     }
 
     throw new Error(
       lastStatus > 0
-        ? `全部更新节点暂不可达（HTTP ${lastStatus}），请稍后重试或配置自定义镜像`
-        : '网络连接超时，请在「偏好设置 → 更新线路」配置自定义镜像或稍后重试',
+        ? `全部更新節點暫不可達（HTTP ${lastStatus}），請稍後重試或配置自定義鏡像`
+        : '網路連線超時，請在「偏好設定 → 更新線路」配置自定義鏡像或稍後重試',
     );
   }
 

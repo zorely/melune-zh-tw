@@ -39,8 +39,8 @@ object LocalAudioTagParser {
         "unknown artist",
         "unknown album",
         "未知歌手",
-        "未知专辑",
-        "未知艺术家",
+        "未知專輯",
+        "未知藝術家",
         "null",
     )
 
@@ -843,7 +843,7 @@ object LocalAudioTagParser {
             !isUnknownTagValue(cleanMsTitle) && !msTitleLooksFilename -> cleanMsTitle
             inferredTitle.isNotEmpty() -> inferredTitle
             !isUnknownTagValue(cleanMsTitle) -> cleanMsTitle
-            else -> baseNoExt.ifEmpty { "本地音频" }
+            else -> baseNoExt.ifEmpty { "本地音訊" }
         }
 
         val finalArtist = when {

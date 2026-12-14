@@ -91,10 +91,10 @@ const loadingMarket = ref(false);
 
 const navItems = computed<Array<{ id: FxTab; label: string }>>(() => [
   { id: 'song', label: t('desktop.audioFx.tabSong') },
-  { id: 'eq', label: 'EQ & 响度' },
+  { id: 'eq', label: 'EQ & 響度' },
   { id: 'spatial', label: t('desktop.audioFx.tabSpatial') },
   { id: 'market', label: t('desktop.audioFx.tabMarket') },
-  { id: 'output', label: '音质与声卡' },
+  { id: 'output', label: '音質與音效卡' },
 ]);
 
 const qualityOptions = computed<Array<{ id: AudioQuality; label: string }>>(() => [
@@ -228,7 +228,7 @@ async function importLocalIr() {
   const res = await echoPlayer.importLocalSpatialEffect();
   if (res.ok && res.id) {
     await refreshLocal();
-    ui.showToast(`已导入本地空间脉冲：${res.name || '本地音效'}`);
+    ui.showToast(`已匯入本地空間脈衝：${res.name || '本地音效'}`);
   } else if (!res.cancelled && res.error) {
     ui.showToast(res.error);
   }
@@ -241,9 +241,9 @@ async function removeLocalIr(loc: LocalSpatialEffectItem) {
       await clearSpatial();
     }
     await refreshLocal();
-    ui.showToast(`已删除本地脉冲：${loc.name}`);
+    ui.showToast(`已刪除本地脈衝：${loc.name}`);
   } else {
-    ui.showToast('删除本地空间脉冲失败');
+    ui.showToast('刪除本地空間脈衝失敗');
   }
 }
 
@@ -288,7 +288,7 @@ async function applySpatial(payload: {
       await refreshLocal();
       ui.showToast(`${payload.name} 已生效`);
     } else {
-      ui.showToast(res.error || '音效文件加载失败');
+      ui.showToast(res.error || '音效檔案載入失敗');
     }
   } finally {
     applyingSpatialId.value = '';
@@ -478,9 +478,9 @@ onMounted(() => {
           <div class="pt-2 border-t border-[var(--hairline)] space-y-2">
             <div class="flex items-center justify-between gap-3">
               <div class="min-w-0">
-                <div class="text-[12px] font-semibold text-[var(--text-primary)]">响度均衡 (ReplayGain / EBU R128)</div>
+                <div class="text-[12px] font-semibold text-[var(--text-primary)]">響度均衡 (ReplayGain / EBU R128)</div>
                 <div class="text-[10.5px] text-[var(--text-tertiary)]">
-                  目标 {{ settings.volumeTargetLufs }} LUFS · 自动抹平不同曲目音量落差
+                  目標 {{ settings.volumeTargetLufs }} LUFS · 自動抹平不同曲目音量落差
                 </div>
               </div>
               <button
@@ -625,7 +625,7 @@ onMounted(() => {
 
           <div v-else key="mine" class="space-y-2.5">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-[11px] text-[var(--text-secondary)]">支持导入 Viper / DDC `.irs` 与 `.wav` 脉冲响应文件</span>
+              <span class="text-[11px] text-[var(--text-secondary)]">支援匯入 Viper / DDC `.irs` 與 `.wav` 脈衝響應檔案</span>
               <button
                 type="button"
                 class="h-7 px-2.5 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/12 am-accent-text text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 hover:bg-[var(--accent)]/20"
@@ -633,7 +633,7 @@ onMounted(() => {
                 @click="importLocalIr"
               >
                 <Icon :icon="iconPlus" class="w-3.5 h-3.5" />
-                <span>导入脉冲</span>
+                <span>匯入脈衝</span>
               </button>
             </div>
             <div class="grid grid-cols-2 gap-2">
@@ -657,14 +657,14 @@ onMounted(() => {
                 <button
                   type="button"
                   class="w-6 h-6 rounded-full border-0 bg-transparent hover:bg-rose-500/15 text-[var(--text-tertiary)] hover:text-rose-500 flex items-center justify-center cursor-pointer shrink-0"
-                  title="删除本地脉冲"
+                  title="刪除本地脈衝"
                   @click.stop="removeLocalIr(loc)"
                 >
                   <Icon :icon="iconTrash" class="w-3.5 h-3.5" />
                 </button>
               </div>
               <div v-if="!localEffects.length" class="col-span-2 py-6 text-center text-[12px] text-[var(--text-tertiary)]">
-                暂无本地脉冲文件，点击右上角「导入脉冲」添加
+                暫無本地脈衝檔案，點擊右上角「匯入脈衝」新增
               </div>
             </div>
           </div>
@@ -739,12 +739,12 @@ onMounted(() => {
           data-audiofx-output-pane
         >
           <div v-if="activeSpecLabel" class="px-3 py-2 rounded-[12px] bg-[var(--accent)]/12 border border-[var(--accent)]/25">
-            <div class="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-tertiary)]">当前实时解码规格</div>
+            <div class="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-tertiary)]">當前即時解碼規格</div>
             <div class="text-[12.5px] font-bold am-accent-text tabular-nums mt-0.5">{{ activeSpecLabel }}</div>
           </div>
 
           <div class="space-y-1.5">
-            <div class="text-[11.5px] font-bold text-[var(--text-secondary)]">当前曲目音质</div>
+            <div class="text-[11.5px] font-bold text-[var(--text-secondary)]">當前曲目音質</div>
             <div class="grid grid-cols-2 gap-1.5">
               <button
                 v-for="q in qualityOptions"
@@ -774,21 +774,21 @@ onMounted(() => {
             <div class="flex items-center justify-between">
               <span class="text-[11.5px] font-bold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
                 <Icon :icon="iconHeadphones" class="w-3.5 h-3.5 am-accent-text" />
-                <span>输出声卡 / 蓝牙设备</span>
+                <span>輸出音效卡 / 藍牙裝置</span>
               </span>
               <button
                 type="button"
                 class="h-6 px-2 rounded-full border-0 bg-[var(--bg-subtle)] text-[10.5px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                 @click="desktop.refreshOutputDevices()"
               >
-                刷新
+                重新整理
               </button>
             </div>
             <div v-if="desktop.loadingDevices" class="py-4 text-center text-[11.5px] text-[var(--text-tertiary)]">
-              扫描系统音频输出设备中…
+              掃描系統音訊輸出裝置中…
             </div>
             <div v-else-if="!desktop.outputDevices.length" class="py-3 text-center text-[11.5px] text-[var(--text-tertiary)]">
-              跟随系统默认输出（热插拔自动切换）
+              跟隨系統預設輸出（熱插拔自動切換）
             </div>
             <div v-else class="space-y-1 max-h-[126px] overflow-y-auto dt-scroll">
               <button

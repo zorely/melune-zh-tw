@@ -23,7 +23,7 @@ const loading = ref(true);
 const loadError = ref(false);
 const activeZone = ref('__ALL__');
 
-const ZONE_ORDER = ['热门榜', '地区榜', '特色榜', '全球榜', '曲风榜', '其他'];
+const ZONE_ORDER = ['熱門榜', '地區榜', '特色榜', '全球榜', '曲風榜', '其他'];
 
 const zones = computed(() => {
   const present = new Set<string>();

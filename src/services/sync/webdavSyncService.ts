@@ -21,7 +21,7 @@ export interface WebDavConfig {
 export const DEFAULT_WEBDAV_CONFIG: WebDavConfig = {
   enabled: false,
   preset: 'jianguoyun',
-  endpointUrl: 'https://dav.jianguoyun.com/dav/MELUNE/',
+  endpointUrl: 'https://dav.jianguoyun.com/dav/MIYIN/',
   username: '',
   password: '',
   autoSyncOnLaunch: true,
@@ -37,27 +37,27 @@ export const WEBDAV_PRESETS: ReadonlyArray<{
 }> = [
   {
     id: 'jianguoyun',
-    label: '坚果云',
-    placeholderUrl: 'https://dav.jianguoyun.com/dav/MELUNE/',
-    hint: '在坚果云网页版「安全选项 -> 第三方应用管理」添加应用密码即可',
+    label: '堅果雲',
+    placeholderUrl: 'https://dav.jianguoyun.com/dav/MIYIN/',
+    hint: '在堅果雲網頁版「安全選項 -> 第三方應用管理」新增應用密碼即可',
   },
   {
     id: 'alist',
     label: 'Alist / OpenList',
-    placeholderUrl: 'https://your-alist.example.com/dav/MELUNE/',
-    hint: '填您的 Alist WebDAV 地址与账号密码，支持全平台免费跨网同步',
+    placeholderUrl: 'https://your-alist.example.com/dav/MIYIN/',
+    hint: '填您的 Alist WebDAV 地址與帳號密碼，支援全平台免費跨網同步',
   },
   {
     id: 'nextcloud',
     label: 'Nextcloud / NAS',
-    placeholderUrl: 'https://your-nas.example.com/remote.php/dav/files/user/MELUNE/',
-    hint: '兼容群晖 / 威联通 / Nextcloud / OwnCloud 标准 WebDAV 接口',
+    placeholderUrl: 'https://your-nas.example.com/remote.php/dav/files/user/MIYIN/',
+    hint: '相容群暉 / 威聯通 / Nextcloud / OwnCloud 標準 WebDAV 介面',
   },
   {
     id: 'custom',
-    label: '自定义 WebDAV',
-    placeholderUrl: 'https://dav.example.com/MELUNE/',
-    hint: '任意标准 WebDAV HTTPS 目录，数据完全保存在您的自有云盘',
+    label: '自定義 WebDAV',
+    placeholderUrl: 'https://dav.example.com/MIYIN/',
+    hint: '任意標準 WebDAV HTTPS 目錄，資料完全儲存在您的自有云盤',
   },
 ];
 
@@ -273,7 +273,7 @@ export async function testWebDavConnection(
 ): Promise<{ ok: boolean; message: string }> {
   const baseUrl = normalizeBaseUrl(cfg.endpointUrl);
   if (!baseUrl || !/^https?:\/\//i.test(baseUrl)) {
-    return { ok: false, message: '请输入有效的 WebDAV 地址 (https://...)' };
+    return { ok: false, message: '請輸入有效的 WebDAV 地址 (https://...)' };
   }
   const auth = encodeBasicAuth(cfg.username, cfg.password);
   try {
@@ -287,7 +287,7 @@ export async function testWebDavConnection(
       callTimeoutMs: 12000,
     });
     if (res.status >= 200 && res.status < 300) {
-      return { ok: true, message: 'WebDAV 连接成功，目录可读写' };
+      return { ok: true, message: 'WebDAV 連線成功，目錄可讀寫' };
     }
     if (res.status === 404) {
       const mk = await nativeHttpRequest({
@@ -297,16 +297,16 @@ export async function testWebDavConnection(
         callTimeoutMs: 12000,
       });
       if (mk.status >= 200 && mk.status < 300) {
-        return { ok: true, message: '连接成功，已自动创建 MELUNE 同步目录' };
+        return { ok: true, message: '連線成功，已自動建立 MIYIN 同步目錄' };
       }
-      return { ok: false, message: `目录不存在且自动创建失败 (HTTP ${mk.status})` };
+      return { ok: false, message: `目錄不存在且自動建立失敗 (HTTP ${mk.status})` };
     }
     if (res.status === 401 || res.status === 403) {
-      return { ok: false, message: '认证失败：请检查账号与应用专用密码' };
+      return { ok: false, message: '認證失敗：請檢查帳號與應用專用密碼' };
     }
-    return { ok: false, message: `服务器返回状态码 HTTP ${res.status}` };
+    return { ok: false, message: `伺服器返回狀態碼 HTTP ${res.status}` };
   } catch (err: any) {
-    return { ok: false, message: err?.message || '无法连接 WebDAV 服务器' };
+    return { ok: false, message: err?.message || '無法連線 WebDAV 伺服器' };
   }
 }
 
@@ -320,7 +320,7 @@ export async function syncWebDavBidirectional(
 }> {
   const baseUrl = normalizeBaseUrl(cfg.endpointUrl);
   if (!baseUrl) {
-    return { ok: false, message: '尚未配置 WebDAV 服务器地址' };
+    return { ok: false, message: '尚未配置 WebDAV 伺服器地址' };
   }
   const auth = encodeBasicAuth(cfg.username, cfg.password);
   const fileUrl = `${baseUrl}${WEBDAV_FILE_NAME}`;
@@ -341,7 +341,7 @@ export async function syncWebDavBidirectional(
         callTimeoutMs: 12000,
       });
     } else if (probe.status === 401 || probe.status === 403) {
-      return { ok: false, message: 'WebDAV 认证失败，请检查应用密码' };
+      return { ok: false, message: 'WebDAV 認證失敗，請檢查應用密碼' };
     }
 
     // 2. Pull existing remote envelope if present
@@ -379,7 +379,7 @@ export async function syncWebDavBidirectional(
     });
 
     if (putRes.status < 200 || putRes.status >= 300) {
-      return { ok: false, message: `上传同步数据失败 (HTTP ${putRes.status})` };
+      return { ok: false, message: `上傳同步資料失敗 (HTTP ${putRes.status})` };
     }
 
     const agg = aggregateMergedListeningSec(merged);
@@ -387,9 +387,9 @@ export async function syncWebDavBidirectional(
     return {
       ok: true,
       merged,
-      message: `已双向合并 ${agg.deviceCount} 台设备 · 累计 ${mins} 分钟听歌档案`,
+      message: `已雙向合併 ${agg.deviceCount} 臺裝置 · 累計 ${mins} 分鐘聽歌檔案`,
     };
   } catch (err: any) {
-    return { ok: false, message: err?.message || 'WebDAV 同步遇到网络异常' };
+    return { ok: false, message: err?.message || 'WebDAV 同步遇到網路異常' };
   }
 }

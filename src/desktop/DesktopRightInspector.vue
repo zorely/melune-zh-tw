@@ -781,7 +781,7 @@ onUnmounted(() => {
                   ? 'bg-[var(--dt-selected-row)] am-accent-text border-[var(--accent)]/30'
                   : 'bg-transparent text-[var(--text-tertiary)] border-[var(--hairline)]'
               "
-              title="音译 / 罗马音"
+              title="音譯 / 羅馬音"
               data-inspector-romanization-btn
               @click="settings.showRomanization = !settings.showRomanization"
             >
@@ -856,7 +856,7 @@ onUnmounted(() => {
             class="mt-1 h-8 px-4 rounded-full border-0 bg-[var(--accent)] text-[var(--accent-fg)] text-[12px] font-semibold cursor-pointer hover:brightness-108 transition-all"
             @click="player.playPersonalFm()"
           >
-            开启私人 FM 漫游
+            開啟私人 FM 漫遊
           </button>
         </div>
         <div v-else class="flex-1 min-h-0 px-2 pb-3">
@@ -1080,7 +1080,7 @@ onUnmounted(() => {
             class="h-6.5 px-2.5 rounded-full border-0 bg-[var(--bg-card)] hover:bg-[var(--dt-hover-row)] text-[11px] font-semibold am-accent-text cursor-pointer shrink-0 shadow-2xs"
             @click="desktop.resetCommentsTarget()"
           >
-            回到当前播放
+            回到當前播放
           </button>
         </div>
 
@@ -1160,7 +1160,7 @@ onUnmounted(() => {
                   v-if="commentsMode === 'hot' && cIdx < 3"
                   class="px-1.5 py-[1px] rounded-full text-[9.5px] font-bold bg-[var(--accent)]/14 am-accent-text shrink-0 leading-tight"
                 >
-                  热评
+                  熱評
                 </span>
               </div>
               <button

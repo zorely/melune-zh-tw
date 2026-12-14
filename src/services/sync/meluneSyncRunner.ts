@@ -256,7 +256,7 @@ export async function executeLanStatsSync(): Promise<{ ok: boolean; message: str
     const totalMin = Math.round(stats.totalSeconds / 60);
     return {
       ok: true,
-      message: `双端档案已双向累加同步（合计 ${totalMin} 分钟 · ${stats.totalPlays} 次播放）`,
+      message: `雙端檔案已雙向累加同步（合計 ${totalMin} 分鐘 · ${stats.totalPlays} 次播放）`,
     };
   }
   return { ok: res.ok, message: res.message };

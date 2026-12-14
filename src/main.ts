@@ -4,6 +4,10 @@ import { createPinia } from 'pinia';
 import App from './App.vue';
 import router from './router';
 import './styles/apple-music.css';
+import { installZhDomConverter } from './utils/zhDomConvert';
+
+// Taiwan Traditional build: convert remote/plugin/server text at display layer.
+installZhDomConverter();
 
 const windowRole =
   typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('window') : null;

@@ -99,10 +99,10 @@ async function refreshAll() {
 async function selectPeer(peer: SelectableConnectPeer) {
   const ok = await connect.selectTargetHost(peer, accounts.activeAccount?.userid);
   if (ok) {
-    ui.showToast(`已切换控制「${peer.deviceName}」`);
+    ui.showToast(`已切換控制「${peer.deviceName}」`);
   } else {
     openFullConnectView();
-    ui.showToast(connect.lastActionError || `请在接力页输入「${peer.deviceName}」的 6 位配对码`, 2800);
+    ui.showToast(connect.lastActionError || `請在接力頁輸入「${peer.deviceName}」的 6 位配對碼`, 2800);
   }
 }
 
@@ -116,7 +116,7 @@ function onVolumeInput(e: Event) {
 
 async function quickPushToActivePeer() {
   if (!connect.activeRemoteHost || !player.queue.length) {
-    ui.showToast('当前电脑暂无可推送的播放队列');
+    ui.showToast('當前電腦暫無可推送的播放佇列');
     return;
   }
   const pos = Math.max(0, Math.round(player.getInterpolatedTimeMs()));
@@ -128,17 +128,17 @@ async function quickPushToActivePeer() {
     isPlaying: true,
     playMode: player.playMode,
   });
-  ui.showToast(ok ? `已推给「${connect.activeRemoteHost.deviceName}」继续播放` : connect.lastActionError || '推送失败');
+  ui.showToast(ok ? `已推給「${connect.activeRemoteHost.deviceName}」繼續播放` : connect.lastActionError || '推送失敗');
 }
 
 async function quickPullFromActivePeer() {
   const res = await connect.pullHandoffFromRemoteHost({ forceAutoPlay: true });
   if (!res.ok || !res.queue.length) {
-    ui.showToast(res.error || '对方暂无可拉回的播放队列');
+    ui.showToast(res.error || '對方暫無可拉回的播放佇列');
     return;
   }
   await player.applyHandoffState(res);
-  ui.showToast(`已从「${connect.activeRemoteHost?.deviceName || '远端设备'}」拉回电脑继续播放`);
+  ui.showToast(`已從「${connect.activeRemoteHost?.deviceName || '遠端裝置'}」拉回電腦繼續播放`);
 }
 
 const qr = computed(() =>
@@ -176,14 +176,14 @@ function openFullConnectView() {
           <div class="min-w-0">
             <div class="text-[13.5px] font-bold text-[var(--text-primary)] truncate">迷音接力 2.0</div>
             <div class="text-[11px] text-[var(--text-secondary)] truncate">
-              {{ connect.hostInfo.accountFp ? '同 Wi-Fi 同账号自动免密互联' : '同 Wi-Fi 扫码即刻接力与遥控' }}
+              {{ connect.hostInfo.accountFp ? '同 Wi-Fi 同帳號自動免密互聯' : '同 Wi-Fi 掃碼即刻接力與遙控' }}
             </div>
           </div>
         </div>
         <button
           type="button"
           class="w-7 h-7 rounded-full border-0 bg-[var(--bg-subtle)] hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] flex items-center justify-center cursor-pointer"
-          title="扫描与刷新设备"
+          title="掃描與重新整理裝置"
           @click="refreshAll"
         >
           <Icon :icon="iconRefresh" class="w-3.5 h-3.5" :class="{ 'animate-spin': scanning }" />
@@ -235,17 +235,17 @@ function openFullConnectView() {
           </div>
           <div class="min-w-0 flex-1">
             <div class="text-[12.5px] font-bold text-[var(--text-primary)] truncate">
-              {{ remotePb?.title || `${connect.activeRemoteHost.deviceName} · 待机` }}
+              {{ remotePb?.title || `${connect.activeRemoteHost.deviceName} · 待機` }}
             </div>
             <div class="text-[11px] text-[var(--text-secondary)] truncate">
-              {{ remotePb?.lyricLine || remotePb?.artist || `${formatDevicePlatformLabel(connect.activeRemoteHost.platform)}已互联` }}
+              {{ remotePb?.lyricLine || remotePb?.artist || `${formatDevicePlatformLabel(connect.activeRemoteHost.platform)}已互聯` }}
             </div>
           </div>
           <span
             class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
             :class="remotePb?.isPlaying ? 'pt-tone-success' : 'pt-tone-warning'"
           >
-            {{ remotePb?.isPlaying ? '播放中' : '已暂停' }}
+            {{ remotePb?.isPlaying ? '播放中' : '已暫停' }}
           </span>
         </div>
 
@@ -263,7 +263,7 @@ function openFullConnectView() {
             <button
               type="button"
               class="w-8.5 h-8.5 rounded-full border-0 bg-[var(--text-primary)] text-[var(--bg-canvas)] flex items-center justify-center cursor-pointer dt-spring-press"
-              title="播放 / 暂停"
+              title="播放 / 暫停"
               @click="connect.sendRemoteControl('toggle')"
             >
               <Icon :icon="remotePb?.isPlaying ? iconPlayerPauseFilled : iconPlayerPlayFilled" class="w-4 h-4" />
@@ -285,7 +285,7 @@ function openFullConnectView() {
               min="0"
               max="100"
               :value="localVolPct"
-              aria-label="远端音量"
+              aria-label="遠端音量"
               class="flex-1 h-1 accent-[var(--accent)] cursor-pointer"
               @input="onVolumeInput"
             />
@@ -303,7 +303,7 @@ function openFullConnectView() {
             @click="quickPushToActivePeer"
           >
             <Icon :icon="iconArrowUpRight" class="w-3.5 h-3.5" />
-            <span>推给{{ formatDevicePlatformLabel(connect.activeRemoteHost.platform) }}</span>
+            <span>推給{{ formatDevicePlatformLabel(connect.activeRemoteHost.platform) }}</span>
           </button>
           <button
             type="button"
@@ -311,7 +311,7 @@ function openFullConnectView() {
             @click="quickPullFromActivePeer"
           >
             <Icon :icon="iconArrowDownLeft" class="w-3.5 h-3.5" />
-            <span>拉回电脑听</span>
+            <span>拉回電腦聽</span>
           </button>
         </div>
       </div>
@@ -336,13 +336,13 @@ function openFullConnectView() {
             <div class="text-[11px] text-[var(--text-secondary)] truncate">
               {{
                 primaryOnlineClient.playbackHint?.title
-                  ? `${primaryOnlineClient.playbackHint.isPlaying ? '正在播放' : '刚刚暂停'} · ${primaryOnlineClient.playbackHint.title}`
-                  : `${formatDevicePlatformLabel(primaryOnlineClient.platform)}已互联 · ${primaryOnlineClient.hostIp}`
+                  ? `${primaryOnlineClient.playbackHint.isPlaying ? '正在播放' : '剛剛暫停'} · ${primaryOnlineClient.playbackHint.title}`
+                  : `${formatDevicePlatformLabel(primaryOnlineClient.platform)}已互聯 · ${primaryOnlineClient.hostIp}`
               }}
             </div>
           </div>
           <span class="px-2 py-0.5 rounded-full text-[10px] font-bold pt-tone-success shrink-0">
-            已互联{{ onlineClients.length > 1 ? ` · ${onlineClients.length}台` : '' }}
+            已互聯{{ onlineClients.length > 1 ? ` · ${onlineClients.length}臺` : '' }}
           </span>
         </div>
 
@@ -353,7 +353,7 @@ function openFullConnectView() {
             @click="refreshAll"
           >
             <Icon :icon="iconRefresh" class="w-3.5 h-3.5" :class="{ 'animate-spin': scanning }" />
-            <span>{{ scanning ? '正在建立反向遥控…' : '同步反向遥控与续播' }}</span>
+            <span>{{ scanning ? '正在建立反向遙控…' : '同步反向遙控與續播' }}</span>
           </button>
         </div>
       </div>
@@ -374,12 +374,12 @@ function openFullConnectView() {
           </svg>
         </div>
         <div class="min-w-0 flex-1 space-y-1">
-          <div class="text-[12px] font-semibold text-[var(--text-primary)]">同 Wi-Fi 自动发现三端</div>
+          <div class="text-[12px] font-semibold text-[var(--text-primary)]">同 Wi-Fi 自動發現三端</div>
           <div class="text-[11px] text-[var(--text-secondary)] leading-snug">
-            打开手机/平板迷音自动免密互认，或直接扫码配对
+            開啟手機/平板迷音自動免密互認，或直接掃碼配對
           </div>
           <div class="text-[11px] font-mono font-bold am-accent-text">
-            配对码：{{ formattedPin }}
+            配對碼：{{ formattedPin }}
           </div>
         </div>
       </div>
@@ -393,7 +393,7 @@ function openFullConnectView() {
         @click="showQrWhenConnected = !showQrWhenConnected"
       >
         <Icon :icon="iconQrcode" class="w-3.5 h-3.5" />
-        <span>{{ showQrWhenConnected ? '收起配对二维码' : '扫码配对更多设备' }}</span>
+        <span>{{ showQrWhenConnected ? '收起配對二維碼' : '掃碼配對更多裝置' }}</span>
       </button>
 
       <!-- Open Full Workbench -->
@@ -405,9 +405,9 @@ function openFullConnectView() {
         <div class="flex items-center gap-2 min-w-0">
           <Icon :icon="iconCloud" class="w-4 h-4 am-accent-text shrink-0" />
           <div class="min-w-0 text-left">
-            <div class="text-[12px] font-semibold text-[var(--text-primary)] truncate">打开完整接力工作台（队列 / 无线传歌 / NAS）</div>
+            <div class="text-[12px] font-semibold text-[var(--text-primary)] truncate">開啟完整接力工作臺（佇列 / 無線傳歌 / NAS）</div>
             <div class="text-[10.5px] text-[var(--text-secondary)] truncate">
-              {{ connect.webdavConfig.lastSyncSummary || '远端队列点播 · 局域网无损传歌 · WebDAV 跨网同步' }}
+              {{ connect.webdavConfig.lastSyncSummary || '遠端佇列點播 · 區域網無損傳歌 · WebDAV 跨網同步' }}
             </div>
           </div>
         </div>

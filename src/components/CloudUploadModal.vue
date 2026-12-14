@@ -94,7 +94,7 @@ async function handleUploadSongsClick() {
     if (picked.cancelled || !picked.paths.length) return;
     const count = uploadStore.enqueueNativePaths(picked.paths);
     if (count > 0) {
-      ui.showToast(`已将 ${count} 首歌曲加入云盘上传队列`);
+      ui.showToast(`已將 ${count} 首歌曲加入雲端硬碟上傳佇列`);
       panelMode.value = 'queue';
     }
     return;
@@ -108,23 +108,23 @@ async function handleUploadFolderClick() {
     const picked = await echoSystem.pickLocalAudioFolder();
     const target = picked.path || picked.treeUri || '';
     if (picked.cancelled || !target) return;
-    ui.showToast('正在扫描文件夹内音频文件…');
+    ui.showToast('正在掃描資料夾內音訊檔案…');
     try {
       const scanned = await echoSystem.scanUploadFolderPaths(target);
       if (!scanned.paths.length) {
         ui.showToast(
           scanned.skippedTooLarge > 0
-            ? `文件夹内音频均超过 100MB 限制（跳过 ${scanned.skippedTooLarge} 个）`
-            : '该文件夹内未找到可上传音频（MP3/FLAC/WAV/M4A 等）',
+            ? `資料夾內音訊均超過 100MB 限制（跳過 ${scanned.skippedTooLarge} 個）`
+            : '該資料夾內未找到可上傳音訊（MP3/FLAC/WAV/M4A 等）',
         );
         return;
       }
       const count = uploadStore.enqueueNativePaths(scanned.paths);
-      const skipHint = scanned.skippedTooLarge > 0 ? `，已跳过 ${scanned.skippedTooLarge} 个超 100MB 文件` : '';
-      ui.showToast(`已加入 ${count} 首文件夹音频至上传队列${skipHint}`);
+      const skipHint = scanned.skippedTooLarge > 0 ? `，已跳過 ${scanned.skippedTooLarge} 個超 100MB 檔案` : '';
+      ui.showToast(`已加入 ${count} 首資料夾音訊至上傳佇列${skipHint}`);
       panelMode.value = 'queue';
     } catch (err: any) {
-      ui.showToast(err?.message || '扫描文件夹失败');
+      ui.showToast(err?.message || '掃描資料夾失敗');
     }
     return;
   }
@@ -143,8 +143,8 @@ function enqueueDroppedOrPickedFiles(list: File[]) {
   if (!list.length) return;
   const { added, rejected } = uploadStore.enqueueWebFiles(list);
   if (added > 0) {
-    const skipText = rejected.length ? `（跳过 ${rejected.length} 个不兼容/超限文件）` : '';
-    ui.showToast(`已添加 ${added} 首到上传队列${skipText}`);
+    const skipText = rejected.length ? `（跳過 ${rejected.length} 個不相容/超限檔案）` : '';
+    ui.showToast(`已新增 ${added} 首到上傳佇列${skipText}`);
     panelMode.value = 'queue';
   } else if (rejected.length) {
     ui.showToast(rejected[0].reason);
@@ -189,12 +189,12 @@ async function pickMatchAudioFile() {
     try {
       const probe = await echoSystem.probeUploadAudioFile(first);
       if (!probe.supported) {
-        ui.showToast(`不支持的格式 .${probe.ext}`);
+        ui.showToast(`不支援的格式 .${probe.ext}`);
         matchNativePath.value = '';
         return;
       }
       if (probe.tooLarge) {
-        ui.showToast('单文件超过 100MB 云盘上限');
+        ui.showToast('單檔案超過 100MB 雲端硬碟上限');
         matchNativePath.value = '';
         return;
       }
@@ -219,7 +219,7 @@ function handleMatchWebFileSelected(ev: Event) {
   if (!file) return;
   const check = validateCloudUploadCandidate(file.name, file.size);
   if (!check.valid) {
-    ui.showToast(check.reason || '不支持的文件');
+    ui.showToast(check.reason || '不支援的檔案');
     return;
   }
   matchWebFile.value = file;
@@ -249,7 +249,7 @@ function selectMatchSong(song: Song) {
 
 function submitManualMatchUpload() {
   if (!matchNativePath.value && !matchWebFile.value) {
-    ui.showToast('请先选择需要上传的本地音频文件');
+    ui.showToast('請先選擇需要上傳的本地音訊檔案');
     return;
   }
   const match = selectedMatch.value || undefined;
@@ -263,7 +263,7 @@ function submitManualMatchUpload() {
   } else if (matchWebFile.value) {
     uploadStore.enqueueWebFiles([matchWebFile.value], { manualMatch: match });
   }
-  ui.showToast(match ? `已绑定「${match.trackName}」并开始上传` : '已加入上传队列');
+  ui.showToast(match ? `已繫結「${match.trackName}」並開始上傳` : '已加入上傳佇列');
   panelMode.value = 'queue';
 }
 
@@ -313,7 +313,7 @@ function submitSelectedLocalTracks() {
     }
   }
   uploadStore.enqueueNativePaths(uris, { hints });
-  ui.showToast(`已将 ${uris.length} 首本地音乐加入云盘上传队列`);
+  ui.showToast(`已將 ${uris.length} 首本地音樂加入雲端硬碟上傳佇列`);
   panelMode.value = 'queue';
 }
 </script>
@@ -333,7 +333,7 @@ function submitSelectedLocalTracks() {
           :class="variant === 'mobile' ? 'is-mobile' : 'is-desktop'"
           role="dialog"
           aria-modal="true"
-          aria-label="上传到云盘"
+          aria-label="上傳到雲端硬碟"
         >
           <!-- Hidden file inputs for Web / Browser preview fallback -->
           <input
@@ -384,14 +384,14 @@ function submitSelectedLocalTracks() {
                 <h2 class="text-[16.5px] font-bold text-[var(--text-primary)] m-0 leading-tight truncate tracking-tight">
                   {{
                     panelMode === 'match'
-                      ? '匹配上传'
+                      ? '匹配上傳'
                       : panelMode === 'local-library'
-                        ? '从本机曲库挑选'
-                        : '上传到云盘'
+                        ? '從本機曲庫挑選'
+                        : '上傳到雲端硬碟'
                   }}
                 </h2>
                 <p class="text-[11.5px] text-[var(--text-secondary)] m-0 mt-0.5 truncate">
-                  云端秒传 · 流式分片 · 单文件 ≤ 100MB
+                  雲端秒傳 · 流式分片 · 單檔案 ≤ 100MB
                 </p>
               </div>
             </div>
@@ -399,7 +399,7 @@ function submitSelectedLocalTracks() {
             <button
               type="button"
               class="w-8 h-8 rounded-full border-0 bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer shrink-0 am-tap"
-              aria-label="关闭"
+              aria-label="關閉"
               @click="emit('close')"
             >
               <Icon :icon="iconX" class="w-4 h-4" />
@@ -419,7 +419,7 @@ function submitSelectedLocalTracks() {
                 "
                 @click="panelMode = 'choose'"
               >
-                上传方式
+                上傳方式
               </button>
               <button
                 type="button"
@@ -431,7 +431,7 @@ function submitSelectedLocalTracks() {
                 "
                 @click="panelMode = 'queue'"
               >
-                <span>传输队列</span>
+                <span>傳輸佇列</span>
                 <span
                   class="px-1.5 py-0.2 rounded-full text-[10.5px] tabular-nums font-bold"
                   :class="
@@ -446,7 +446,7 @@ function submitSelectedLocalTracks() {
             </div>
           </div>
 
-          <!-- BODY: Native MELUNE Apple Grouped Inset List -->
+          <!-- BODY: Native MIYIN Apple Grouped Inset List -->
           <Transition name="cloud-panel-swap" mode="out-in">
           <div v-if="panelMode === 'choose'" key="choose" class="cloud-upload-body space-y-3">
             <!-- PC-Only Sleek Drag-and-Drop Dropzone -->
@@ -465,10 +465,10 @@ function submitSelectedLocalTracks() {
               </span>
               <div class="min-w-0 flex-1 text-left">
                 <div class="text-[13.5px] font-semibold text-[var(--text-primary)] leading-snug">
-                  拖入音频文件至此，或点击快速选择
+                  拖入音訊檔案至此，或點擊快速選擇
                 </div>
                 <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5 truncate">
-                  支持 FLAC / MP3 / WAV / M4A / AAC / APE · 自动云端秒传
+                  支援 FLAC / MP3 / WAV / M4A / AAC / APE · 自動雲端秒傳
                 </div>
               </div>
             </div>
@@ -488,10 +488,10 @@ function submitSelectedLocalTracks() {
                 </span>
                 <span class="flex-1 min-w-0 text-left">
                   <span class="block text-[14.5px] font-semibold text-[var(--text-primary)] leading-snug">
-                    从本机已扫描曲库挑选
+                    從本機已掃描曲庫挑選
                   </span>
                   <span class="block text-[12px] text-[var(--text-secondary)] mt-0.5 leading-snug">
-                    直接勾选本地无损 / MP3 曲目一键同步云盘
+                    直接勾選本地無損 / MP3 曲目一鍵同步雲端硬碟
                   </span>
                 </span>
                 <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
@@ -508,10 +508,10 @@ function submitSelectedLocalTracks() {
                 </span>
                 <span class="flex-1 min-w-0 text-left">
                   <span class="block text-[14.5px] font-semibold text-[var(--text-primary)] leading-snug">
-                    选择音频文件
+                    選擇音訊檔案
                   </span>
                   <span class="block text-[12px] text-[var(--text-secondary)] mt-0.5 leading-snug">
-                    支持多选并自动匹配正版曲库信息与秒传
+                    支援多選並自動匹配正版曲庫資訊與秒傳
                   </span>
                 </span>
                 <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
@@ -528,10 +528,10 @@ function submitSelectedLocalTracks() {
                 </span>
                 <span class="flex-1 min-w-0 text-left">
                   <span class="block text-[14.5px] font-semibold text-[var(--text-primary)] leading-snug">
-                    上传整个文件夹
+                    上傳整個資料夾
                   </span>
                   <span class="block text-[12px] text-[var(--text-secondary)] mt-0.5 leading-snug">
-                    批量扫描目录内 MP3 / FLAC / WAV / M4A 音频
+                    批次掃描目錄內 MP3 / FLAC / WAV / M4A 音訊
                   </span>
                 </span>
                 <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
@@ -548,10 +548,10 @@ function submitSelectedLocalTracks() {
                 </span>
                 <span class="flex-1 min-w-0 text-left">
                   <span class="block text-[14.5px] font-semibold text-[var(--text-primary)] leading-snug">
-                    手动匹配曲库信息上传
+                    手動匹配曲庫資訊上傳
                   </span>
                   <span class="block text-[12px] text-[var(--text-secondary)] mt-0.5 leading-snug">
-                    指定曲库歌曲以绑定正版封面与逐字歌词
+                    指定曲庫歌曲以繫結正版封面與逐字歌詞
                   </span>
                 </span>
                 <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
@@ -563,9 +563,9 @@ function submitSelectedLocalTracks() {
           <div v-else-if="panelMode === 'match'" key="match" class="cloud-upload-body space-y-3">
             <div class="rounded-[14px] bg-[var(--bg-subtle)] border border-[var(--hairline)] p-3.5 flex items-center justify-between gap-3">
               <div class="min-w-0 flex-1">
-                <div class="text-[12px] text-[var(--text-secondary)]">第 1 步 · 选择本地音频文件</div>
+                <div class="text-[12px] text-[var(--text-secondary)]">第 1 步 · 選擇本地音訊檔案</div>
                 <div class="text-[14px] font-semibold text-[var(--text-primary)] truncate mt-0.5">
-                  {{ matchFileName || '尚未选择音频文件' }}
+                  {{ matchFileName || '尚未選擇音訊檔案' }}
                 </div>
               </div>
               <button
@@ -573,19 +573,19 @@ function submitSelectedLocalTracks() {
                 class="h-8.5 px-3.5 rounded-[10px] border-0 am-accent-bg text-[12.5px] font-semibold cursor-pointer shrink-0"
                 @click="pickMatchAudioFile"
               >
-                {{ matchFileName ? '重新选择' : '选择文件' }}
+                {{ matchFileName ? '重新選擇' : '選擇檔案' }}
               </button>
             </div>
 
             <div class="space-y-2">
-              <div class="text-[12px] text-[var(--text-secondary)]">第 2 步 · 搜索酷狗曲库并绑定歌曲元数据</div>
+              <div class="text-[12px] text-[var(--text-secondary)]">第 2 步 · 搜尋酷狗曲庫並繫結歌曲後設資料</div>
               <form class="flex items-center gap-2" @submit.prevent="runMatchCatalogSearch">
                 <div class="flex-1 h-9.5 px-3 rounded-[10px] bg-[var(--bg-subtle)] border border-[var(--hairline)] flex items-center gap-2">
                   <Icon :icon="iconSearch" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
                   <input
                     v-model="matchQuery"
                     type="text"
-                    placeholder="输入歌名或歌手搜索匹配项…"
+                    placeholder="輸入歌名或歌手搜尋匹配項…"
                     class="flex-1 min-w-0 bg-transparent border-0 outline-none text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
                   />
                 </div>
@@ -594,7 +594,7 @@ function submitSelectedLocalTracks() {
                   class="h-9.5 px-4 rounded-[10px] border border-[var(--hairline)] bg-[var(--bg-card)] text-[13px] font-semibold text-[var(--text-primary)] cursor-pointer shrink-0"
                   :disabled="matchSearching"
                 >
-                  {{ matchSearching ? '搜索中…' : '搜索' }}
+                  {{ matchSearching ? '搜尋中…' : '搜尋' }}
                 </button>
               </form>
 
@@ -637,7 +637,7 @@ function submitSelectedLocalTracks() {
                   v-if="!matchSearching && !matchCandidates.length"
                   class="py-6 text-center text-[12.5px] text-[var(--text-tertiary)]"
                 >
-                  选择本地文件或输入歌名，点选目标曲库歌曲即可精准绑定封面与歌词
+                  選擇本地檔案或輸入歌名，點擊目標曲庫歌曲即可精準繫結封面與歌詞
                 </div>
               </div>
             </div>
@@ -656,7 +656,7 @@ function submitSelectedLocalTracks() {
                 :disabled="!matchNativePath && !matchWebFile"
                 @click="submitManualMatchUpload"
               >
-                {{ selectedMatch ? '绑定匹配并上传' : '直接上传' }}
+                {{ selectedMatch ? '繫結匹配並上傳' : '直接上傳' }}
               </button>
             </div>
           </div>
@@ -668,16 +668,16 @@ function submitSelectedLocalTracks() {
               <input
                 v-model="localFilter"
                 type="text"
-                placeholder="筛选本机音频（仅展示 ≤ 100MB 兼容格式）…"
+                placeholder="篩選本機音訊（僅展示 ≤ 100MB 相容格式）…"
                 class="flex-1 min-w-0 bg-transparent border-0 outline-none text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
               />
             </div>
 
             <div v-if="localLoading" class="py-10 text-center text-[13px] text-[var(--text-secondary)]">
-              正在扫描本机音频曲库…
+              正在掃描本機音訊曲庫…
             </div>
             <div v-else-if="!filteredLocalTracks.length" class="py-10 text-center text-[13px] text-[var(--text-tertiary)]">
-              未找到可上传的本机音频文件
+              未找到可上傳的本機音訊檔案
             </div>
             <div v-else class="max-h-[260px] overflow-y-auto space-y-1.5 pr-0.5">
               <button
@@ -709,7 +709,7 @@ function submitSelectedLocalTracks() {
                 <span class="flex-1 min-w-0">
                   <span class="block text-[13.5px] font-semibold text-[var(--text-primary)] truncate">{{ t.title }}</span>
                   <span class="block text-[11.5px] text-[var(--text-secondary)] truncate">
-                    {{ t.artist || '本地音频' }} · {{ t.format }} · {{ formatCloudFileSize(t.sizeBytes) }}
+                    {{ t.artist || '本地音訊' }} · {{ t.format }} · {{ formatCloudFileSize(t.sizeBytes) }}
                   </span>
                 </span>
               </button>
@@ -717,7 +717,7 @@ function submitSelectedLocalTracks() {
 
             <div class="pt-1 flex items-center justify-between gap-2">
               <span class="text-[12.5px] text-[var(--text-secondary)] tabular-nums">
-                已勾选 {{ selectedLocalUris.size }} 首
+                已勾選 {{ selectedLocalUris.size }} 首
               </span>
               <button
                 type="button"
@@ -725,7 +725,7 @@ function submitSelectedLocalTracks() {
                 :disabled="selectedLocalUris.size === 0"
                 @click="submitSelectedLocalTracks"
               >
-                上传所选歌曲
+                上傳所選歌曲
               </button>
             </div>
           </div>
@@ -734,8 +734,8 @@ function submitSelectedLocalTracks() {
           <div v-else key="queue" class="cloud-upload-body space-y-2.5">
             <div class="flex items-center justify-between text-[12px] text-[var(--text-secondary)]">
               <span>
-                进行中 {{ uploadStore.activeCount }} · 已完成 {{ uploadStore.doneCount }}
-                <template v-if="uploadStore.failedCount > 0"> · 失败 {{ uploadStore.failedCount }}</template>
+                進行中 {{ uploadStore.activeCount }} · 已完成 {{ uploadStore.doneCount }}
+                <template v-if="uploadStore.failedCount > 0"> · 失敗 {{ uploadStore.failedCount }}</template>
               </span>
               <button
                 v-if="uploadStore.doneCount > 0 || uploadStore.failedCount > 0"
@@ -744,12 +744,12 @@ function submitSelectedLocalTracks() {
                 @click="uploadStore.clearFinished()"
               >
                 <Icon :icon="iconTrash" class="w-3.5 h-3.5" />
-                <span>清理已结束</span>
+                <span>清理已結束</span>
               </button>
             </div>
 
             <div v-if="!uploadStore.tasks.length" class="py-10 text-center text-[13px] text-[var(--text-tertiary)]">
-              当前暂无上传任务
+              當前暫無上傳任務
             </div>
             <div v-else class="max-h-[300px] overflow-y-auto space-y-2 pr-0.5">
               <div
@@ -766,7 +766,7 @@ function submitSelectedLocalTracks() {
                         class="px-1.5 py-0.5 rounded-full bg-emerald-500/18 text-emerald-500 text-[10.5px] font-semibold inline-flex items-center gap-0.5 shrink-0"
                       >
                         <Icon :icon="iconBolt" class="w-3 h-3" />
-                        <span>秒传</span>
+                        <span>秒傳</span>
                       </span>
                     </div>
                     <div class="text-[11.5px] text-[var(--text-secondary)] truncate mt-0.5">
@@ -782,7 +782,7 @@ function submitSelectedLocalTracks() {
                       v-if="task.status === 'error' || task.status === 'cancelled'"
                       type="button"
                       class="w-7 h-7 rounded-lg border-0 bg-[var(--bg-card)] text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
-                      aria-label="重试"
+                      aria-label="重試"
                       @click="uploadStore.retryTask(task.id)"
                     >
                       <Icon :icon="iconRefresh" class="w-3.5 h-3.5" />
@@ -791,7 +791,7 @@ function submitSelectedLocalTracks() {
                       v-if="task.status === 'queued' || task.status === 'probing' || task.status === 'matching' || task.status === 'uploading' || task.status === 'committing'"
                       type="button"
                       class="w-7 h-7 rounded-lg border-0 bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-rose-500 flex items-center justify-center cursor-pointer"
-                      aria-label="取消上传"
+                      aria-label="取消上傳"
                       @click="uploadStore.cancelTask(task.id)"
                     >
                       <Icon :icon="iconX" class="w-3.5 h-3.5" />
@@ -839,7 +839,7 @@ function submitSelectedLocalTracks() {
               class="w-full h-10 rounded-full border-0 bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--text-primary)] cursor-pointer am-tap"
               @click="emit('close')"
             >
-              后台继续上传
+              後臺繼續上傳
             </button>
           </footer>
         </div>

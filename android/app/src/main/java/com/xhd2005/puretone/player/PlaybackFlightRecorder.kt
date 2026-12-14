@@ -157,23 +157,23 @@ object PlaybackFlightRecorder {
 
     fun describeExitReason(reason: Int): String {
         return when (reason) {
-            ApplicationExitInfo.REASON_EXIT_SELF -> "EXIT_SELF（应用正常退出）"
-            ApplicationExitInfo.REASON_SIGNALED -> "SIGNALED（系统信号终止）"
-            ApplicationExitInfo.REASON_LOW_MEMORY -> "LMK_LOW_MEMORY（系统低内存回收）"
-            ApplicationExitInfo.REASON_CRASH -> "CRASH（Java/Kotlin 异常崩溃）"
-            ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH_NATIVE（原生底层崩溃）"
-            ApplicationExitInfo.REASON_ANR -> "ANR（主线程无响应）"
-            ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "INIT_FAILURE（初始化失败）"
-            ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "PERMISSION_CHANGE（权限变更重启）"
-            ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "EXCESSIVE_RESOURCE（系统判定后台高耗电强杀）"
-            ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED（用户手动划掉/强行停止）"
-            ApplicationExitInfo.REASON_USER_STOPPED -> "USER_STOPPED（多用户切换停止）"
-            ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "DEPENDENCY_DIED（依赖进程终止）"
-            ApplicationExitInfo.REASON_OTHER -> "OTHER（系统策略终止）"
-            14 -> "OS_FREEZER（厂商后台冻结器终止）"
-            15 -> "PACKAGE_STATE_CHANGE（应用更新/状态变更）"
-            16 -> "PACKAGE_UPDATED（应用覆盖升级重启）"
-            else -> "REASON_$reason（系统原因码 $reason）"
+            ApplicationExitInfo.REASON_EXIT_SELF -> "EXIT_SELF（應用正常退出）"
+            ApplicationExitInfo.REASON_SIGNALED -> "SIGNALED（系統訊號終止）"
+            ApplicationExitInfo.REASON_LOW_MEMORY -> "LMK_LOW_MEMORY（系統低記憶體回收）"
+            ApplicationExitInfo.REASON_CRASH -> "CRASH（Java/Kotlin 異常崩潰）"
+            ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH_NATIVE（原生底層崩潰）"
+            ApplicationExitInfo.REASON_ANR -> "ANR（主執行緒無響應）"
+            ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "INIT_FAILURE（初始化失敗）"
+            ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "PERMISSION_CHANGE（權限變更重啟）"
+            ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "EXCESSIVE_RESOURCE（系統判定後臺高耗電強殺）"
+            ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED（使用者手動劃掉/強行停止）"
+            ApplicationExitInfo.REASON_USER_STOPPED -> "USER_STOPPED（多使用者切換停止）"
+            ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "DEPENDENCY_DIED（依賴程式終止）"
+            ApplicationExitInfo.REASON_OTHER -> "OTHER（系統策略終止）"
+            14 -> "OS_FREEZER（廠商後臺凍結器終止）"
+            15 -> "PACKAGE_STATE_CHANGE（應用更新/狀態變更）"
+            16 -> "PACKAGE_UPDATED（應用覆蓋升級重啟）"
+            else -> "REASON_$reason（系統原因碼 $reason）"
         }
     }
 
@@ -192,9 +192,9 @@ object PlaybackFlightRecorder {
         maxEventsToInclude: Int = 20,
     ): String {
         val sb = StringBuilder()
-        sb.appendLine("=== 系统进程历史退出记录 (Android 11+) ===")
+        sb.appendLine("=== 系統程序歷史退出記錄 (Android 11+) ===")
         if (processExits.isEmpty()) {
-            sb.appendLine("暂无系统杀进程记录")
+            sb.appendLine("暫無系統殺程式記錄")
         } else {
             for (ex in processExits.take(5)) {
                 sb.append('[')
@@ -207,9 +207,9 @@ object PlaybackFlightRecorder {
                 sb.appendLine()
             }
         }
-        sb.appendLine("=== 最近播放生命周期事件 ===")
+        sb.appendLine("=== 最近播放生命週期事件 ===")
         if (events.isEmpty()) {
-            sb.appendLine("暂无记录")
+            sb.appendLine("暫無記錄")
         } else {
             for (ev in events.takeLast(maxEventsToInclude.coerceAtLeast(1))) {
                 sb.append('[')

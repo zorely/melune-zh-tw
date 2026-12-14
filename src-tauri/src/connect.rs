@@ -428,9 +428,9 @@ fn detect_default_device_name() -> String {
         .unwrap_or_else(|_| "Windows PC".to_string());
     let clean = host.trim();
     if clean.is_empty() {
-        "MELUNE PC".to_string()
+        "MIYIN PC".to_string()
     } else {
-        format!("{clean} · 弥音 PC")
+        format!("{clean} · 迷音 PC")
     }
 }
 
@@ -442,7 +442,7 @@ impl ConnectState {
             .unwrap_or_else(|_| {
                 dirs::data_local_dir()
                     .unwrap_or_else(std::env::temp_dir)
-                    .join("MELUNE")
+                    .join("MIYIN")
             })
             .join("melune_connect_state.json");
 
@@ -467,7 +467,7 @@ impl ConnectState {
         let transfer_dir = dirs::audio_dir()
             .or_else(dirs::download_dir)
             .unwrap_or_else(std::env::temp_dir)
-            .join("MELUNE")
+            .join("MIYIN")
             .join("Connect");
         let _ = fs::create_dir_all(&transfer_dir);
 
@@ -524,7 +524,7 @@ impl ConnectState {
                 .device_name
                 .lock()
                 .map(|g| g.clone())
-                .unwrap_or_else(|_| "MELUNE PC".to_string()),
+                .unwrap_or_else(|_| "MIYIN PC".to_string()),
             pin: self.pin.lock().map(|g| g.clone()).unwrap_or_default(),
             authorized_tokens: tokens,
         };
@@ -542,7 +542,7 @@ impl ConnectState {
     }
 
     fn start_background_services(state: Arc<Self>) {
-        // 1. Lightweight Tokio HTTP server for MELUNE Connect + Zero-Install Web Remote
+        // 1. Lightweight Tokio HTTP server for MIYIN Connect + Zero-Install Web Remote
         let srv_state = state.clone();
         tauri::async_runtime::spawn(async move {
             let listener = match TcpListener::bind("0.0.0.0:43828").await {
@@ -550,7 +550,7 @@ impl ConnectState {
                 Err(_) => match TcpListener::bind("0.0.0.0:0").await {
                     Ok(l) => l,
                     Err(e) => {
-                        eprintln!("[MELUNE Connect] TCP bind failed: {e}");
+                        eprintln!("[MIYIN Connect] TCP bind failed: {e}");
                         return;
                     }
                 },
@@ -631,7 +631,7 @@ impl ConnectState {
                         .device_name
                         .lock()
                         .map(|g| g.clone())
-                        .unwrap_or_else(|_| "MELUNE PC".to_string()),
+                        .unwrap_or_else(|_| "MIYIN PC".to_string()),
                     platform: if cfg!(target_os = "macos") {
                         "macos".to_string()
                     } else {
@@ -648,7 +648,7 @@ impl ConnectState {
             }
         });
 
-        // 3. Lightweight UDP LAN listener to auto-discover nearby MELUNE Mobile apps
+        // 3. Lightweight UDP LAN listener to auto-discover nearby MIYIN Mobile apps
         let listen_state = state.clone();
         std::thread::spawn(move || {
             let Ok(sock) = UdpSocket::bind(("0.0.0.0", CONNECT_DISCOVERY_PORT)) else {
@@ -974,7 +974,7 @@ impl ConnectState {
                 .device_name
                 .lock()
                 .map(|g| g.clone())
-                .unwrap_or_else(|_| "MELUNE PC".to_string()),
+                .unwrap_or_else(|_| "MIYIN PC".to_string()),
             host_ip,
             port,
             pin,
@@ -1060,7 +1060,7 @@ impl ConnectState {
                 client_device_id.trim().to_string()
             },
             device_name: if client_device_name.trim().is_empty() {
-                "弥音手机端".to_string()
+                "迷音手機端".to_string()
             } else {
                 client_device_name.trim().to_string()
             },
@@ -1216,7 +1216,7 @@ pub fn parse_client_reverse_presence(
                 .filter(|s| !s.is_empty())
         })
         .or_else(|| fallback_peer.map(|p| p.device_name.clone()))
-        .unwrap_or_else(|| "弥音手机端".to_string());
+        .unwrap_or_else(|| "迷音手機端".to_string());
 
     let host_platform = headers
         .get("x-melune-host-platform")
@@ -1358,7 +1358,7 @@ async fn handle_http_connection(
         return send_json(
             &mut stream,
             503,
-            &serde_json::json!({ "ok": false, "error": "弥音接力插件当前未启用" }),
+            &serde_json::json!({ "ok": false, "error": "迷音接力外掛當前未啟用" }),
         )
         .await;
     }
@@ -1393,7 +1393,7 @@ async fn handle_http_connection(
         let cname = parsed
             .get("clientDeviceName")
             .and_then(|v| v.as_str())
-            .unwrap_or("弥音手机端");
+            .unwrap_or("迷音手機端");
         let cplat = parsed
             .get("platform")
             .and_then(|v| v.as_str())
@@ -1427,7 +1427,7 @@ async fn handle_http_connection(
         return send_json(
             &mut stream,
             403,
-            &serde_json::json!({ "ok": false, "error": "账号指纹或自动握手校验失败" }),
+            &serde_json::json!({ "ok": false, "error": "帳號指紋或自動握手校驗失敗" }),
         )
         .await;
     }
@@ -1442,7 +1442,7 @@ async fn handle_http_connection(
         let cname = parsed
             .get("clientDeviceName")
             .and_then(|v| v.as_str())
-            .unwrap_or("移动遥控端");
+            .unwrap_or("移動遙控端");
         let cplat = parsed
             .get("platform")
             .and_then(|v| v.as_str())
@@ -1475,7 +1475,7 @@ async fn handle_http_connection(
         return send_json(
             &mut stream,
             403,
-            &serde_json::json!({ "ok": false, "error": "配对码错误或已过期" }),
+            &serde_json::json!({ "ok": false, "error": "配對碼錯誤或已過期" }),
         )
         .await;
     }
@@ -1492,7 +1492,7 @@ async fn handle_http_connection(
         return send_json(
             &mut stream,
             401,
-            &serde_json::json!({ "ok": false, "error": "未授权，请重新配对" }),
+            &serde_json::json!({ "ok": false, "error": "未授權，請重新配對" }),
         )
         .await;
     };
@@ -1660,7 +1660,7 @@ async fn handle_http_connection(
             return send_json(
                 &mut stream,
                 404,
-                &serde_json::json!({ "ok": false, "error": "电脑本地音频文件已被移动或删除" }),
+                &serde_json::json!({ "ok": false, "error": "電腦本地音訊檔案已被移動或刪除" }),
             )
             .await;
         }
@@ -1736,7 +1736,7 @@ async fn handle_http_connection(
         return send_json(
             &mut stream,
             500,
-            &serde_json::json!({ "ok": false, "error": "写入音频文件失败" }),
+            &serde_json::json!({ "ok": false, "error": "寫入音訊檔案失敗" }),
         )
         .await;
     }
@@ -1811,18 +1811,18 @@ fn build_web_remote_html(state: &ConnectState) -> String {
         .device_name
         .lock()
         .map(|g| g.clone())
-        .unwrap_or_else(|_| "MELUNE PC".to_string());
+        .unwrap_or_else(|_| "MIYIN PC".to_string());
     format!(
         r##"<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-TW">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
-<title>弥音接力 · {dev_name}</title>
+<title>迷音接力 · {dev_name}</title>
 <style>
 :root{{--bg:#08090d;--card:rgba(255,255,255,.07);--border:rgba(255,255,255,.11);--accent:#6b96ff;--fg:#fff;--sub:rgba(255,255,255,.62)}}
 *{{box-sizing:border-box;-webkit-tap-highlight-color:transparent}}
-body{{margin:0;min-height:100vh;background:radial-gradient(circle at 20% 0%,#1c2e6b 0%,#08090d 55%);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC",sans-serif;display:flex;justify-content:center;padding:20px}}
+body{{margin:0;min-height:100vh;background:radial-gradient(circle at 20% 0%,#1c2e6b 0%,#08090d 55%);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang TC",sans-serif;display:flex;justify-content:center;padding:20px}}
 .app{{width:100%;max-width:420px;display:flex;flex-direction:column;gap:16px}}
 .card{{background:var(--card);border:1px solid var(--border);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border-radius:24px;padding:18px}}
 .top{{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--sub)}}
@@ -1848,21 +1848,21 @@ input[type=range]{{width:100%;accent-color:var(--accent);margin-top:10px}}
 <div class="app">
   <div class="top">
     <span><i class="dot"></i>{dev_name}</span>
-    <span id="qBadge">MELUNE Connect</span>
+    <span id="qBadge">MIYIN Connect</span>
   </div>
   <div id="pairCard" class="card" style="display:none">
-    <div style="font-weight:700;font-size:16px">输入 6 位配对码连接电脑</div>
-    <div style="font-size:12px;color:var(--sub);margin-top:4px">配对一次后本机浏览器自动记住</div>
+    <div style="font-weight:700;font-size:16px">輸入 6 位配對碼連線電腦</div>
+    <div style="font-size:12px;color:var(--sub);margin-top:4px">配對一次後本機瀏覽器自動記住</div>
     <div class="pin-box">
-      <input id="pinInput" maxlength="6" placeholder="6 位数字"/>
-      <button onclick="pairNow()">连接</button>
+      <input id="pinInput" maxlength="6" placeholder="6 位數字"/>
+      <button onclick="pairNow()">連線</button>
     </div>
     <div id="pairErr" style="color:#ff5c7c;font-size:12px;margin-top:8px"></div>
   </div>
   <div id="remoteCard" class="card" style="display:none">
     <div class="cover-wrap"><img id="cover" referrerpolicy="no-referrer" alt=""/></div>
     <div class="title" id="title">等待播放</div>
-    <div class="artist" id="artist">弥音 · MELUNE</div>
+    <div class="artist" id="artist">迷音 · MIYIN</div>
     <div class="lyric" id="lyric"></div>
     <input id="seek" type="range" min="0" max="1000" value="0" onchange="doSeek(this.value)"/>
     <div class="row"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
@@ -1872,7 +1872,7 @@ input[type=range]{{width:100%;accent-color:var(--accent);margin-top:10px}}
       <button class="btn-sm" onclick="sendCmd('next')">⏭</button>
       <button class="btn-sm" id="favBtn" onclick="sendCmd('favorite')">♡</button>
     </div>
-    <div class="row" style="margin-top:16px"><span>电脑音量</span><span id="volTxt">100%</span></div>
+    <div class="row" style="margin-top:16px"><span>電腦音量</span><span id="volTxt">100%</span></div>
     <input id="vol" type="range" min="0" max="100" value="100" oninput="setVol(this.value)"/>
   </div>
 </div>
@@ -1883,9 +1883,9 @@ let durMs=0;
 async function pairNow(autoPin){{
   const pin=(autoPin||document.getElementById('pinInput').value||'').trim();
   if(!pin)return;
-  const r=await fetch('/api/v1/auth/pair',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{pin,clientDeviceId:'web-'+navigator.userAgent.slice(0,16),clientDeviceName:'手机网页遥控',platform:'web'}})}}).then(x=>x.json()).catch(()=>({{ok:false}}));
+  const r=await fetch('/api/v1/auth/pair',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{pin,clientDeviceId:'web-'+navigator.userAgent.slice(0,16),clientDeviceName:'手機網頁遙控',platform:'web'}})}}).then(x=>x.json()).catch(()=>({{ok:false}}));
   if(r.ok&&r.token){{token=r.token;localStorage.setItem('melune_remote_token',token);showRemote();}}
-  else{{document.getElementById('pairCard').style.display='block';document.getElementById('pairErr').textContent=r.error||'配对失败';}}
+  else{{document.getElementById('pairCard').style.display='block';document.getElementById('pairErr').textContent=r.error||'配對失敗';}}
 }}
 function showRemote(){{document.getElementById('pairCard').style.display='none';document.getElementById('remoteCard').style.display='block';poll();}}
 function fmt(ms){{const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}}
@@ -1895,9 +1895,9 @@ async function poll(){{
   if(r.status===401){{token='';localStorage.removeItem('melune_remote_token');document.getElementById('remoteCard').style.display='none';document.getElementById('pairCard').style.display='block';return;}}
   const d=await r.json();const p=d.playback||{{}};
   document.getElementById('title').textContent=p.title||'等待播放';
-  document.getElementById('artist').textContent=p.artist||'弥音 · MELUNE';
+  document.getElementById('artist').textContent=p.artist||'迷音 · MIYIN';
   document.getElementById('lyric').textContent=p.lyricLine||'';
-  document.getElementById('qBadge').textContent=p.qualityLabel||'MELUNE Connect';
+  document.getElementById('qBadge').textContent=p.qualityLabel||'MIYIN Connect';
   if(p.coverUrl)document.getElementById('cover').src=p.coverUrl;
   document.getElementById('playBtn').textContent=p.isPlaying?'⏸':'▶';
   document.getElementById('favBtn').textContent=p.isFavorite?'♥':'♡';
@@ -1982,7 +1982,7 @@ pub fn echo_connect_disconnect_client(
     connect.info()
 }
 
-/// Streams a local audio file (FLAC/DSD/MP3/etc.) directly from disk to a peer MELUNE device
+/// Streams a local audio file (FLAC/DSD/MP3/etc.) directly from disk to a peer MIYIN device
 /// over raw HTTP/1.1 TCP in 64 KB chunks (zero WebView Base64 overhead, constant memory).
 #[tauri::command]
 pub async fn echo_connect_send_local_track(
@@ -1995,7 +1995,7 @@ pub async fn echo_connect_send_local_track(
 ) -> Result<serde_json::Value, String> {
     let path = normalize_local_audio_path(&file_path);
     if !path.is_file() {
-        return Err("本地音频文件不存在或无法读取".to_string());
+        return Err("本地音訊檔案不存在或無法讀取".to_string());
     }
     let safe_name = sanitize_file_name(
         if file_name.trim().is_empty() {
@@ -2008,21 +2008,21 @@ pub async fn echo_connect_send_local_track(
     );
     let mut file = tokio::fs::File::open(&path)
         .await
-        .map_err(|e| format!("打开本地音频失败: {e}"))?;
+        .map_err(|e| format!("開啟本地音訊失敗: {e}"))?;
     let file_size = file
         .metadata()
         .await
         .map_err(|e| e.to_string())?
         .len();
     if file_size == 0 || file_size > 256 * 1024 * 1024 {
-        return Err("音频文件为空或超过 256 MB 局域网传输上限".to_string());
+        return Err("音訊檔案為空或超過 256 MB 區域網傳輸上限".to_string());
     }
 
     let addr = format!("{}:{}", host_ip.trim(), port);
     let mut stream = tokio::time::timeout(Duration::from_secs(8), TcpStream::connect(&addr))
         .await
-        .map_err(|_| "连接远端设备超时".to_string())?
-        .map_err(|e| format!("无法连接到远端设备 ({addr}): {e}"))?;
+        .map_err(|_| "連線遠端裝置超時".to_string())?
+        .map_err(|e| format!("無法連線到遠端裝置 ({addr}): {e}"))?;
 
     let encoded_name = percent_encode_query(&safe_name);
     let auto_flag = if auto_play.unwrap_or(false) { "1" } else { "0" };
@@ -2039,21 +2039,21 @@ pub async fn echo_connect_send_local_track(
     stream
         .write_all(head.as_bytes())
         .await
-        .map_err(|e| format!("发送请求头失败: {e}"))?;
+        .map_err(|e| format!("傳送請求頭失敗: {e}"))?;
 
     let mut buf = vec![0u8; 64 * 1024];
     loop {
         let n = file
             .read(&mut buf)
             .await
-            .map_err(|e| format!("读取本地文件失败: {e}"))?;
+            .map_err(|e| format!("讀取本地檔案失敗: {e}"))?;
         if n == 0 {
             break;
         }
         stream
             .write_all(&buf[..n])
             .await
-            .map_err(|e| format!("写入远端设备失败: {e}"))?;
+            .map_err(|e| format!("寫入遠端裝置失敗: {e}"))?;
     }
     let _ = stream.flush().await;
 
@@ -2079,7 +2079,7 @@ pub async fn echo_connect_send_local_track(
         let err_msg = serde_json::from_str::<serde_json::Value>(body_part)
             .ok()
             .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(|s| s.to_string()))
-            .unwrap_or_else(|| format!("远端接收失败 (HTTP {status_code})"));
+            .unwrap_or_else(|| format!("遠端接收失敗 (HTTP {status_code})"));
         Err(err_msg)
     }
 }
@@ -2200,7 +2200,7 @@ async fn stream_local_audio_file(
 ) -> Result<(), String> {
     let mut file = tokio::fs::File::open(file_path)
         .await
-        .map_err(|e| format!("无法打开本地音频文件: {e}"))?;
+        .map_err(|e| format!("無法開啟本地音訊檔案: {e}"))?;
     let file_size = file
         .metadata()
         .await
@@ -2354,8 +2354,8 @@ mod tests {
             PathBuf::from("D:/Audio/My Track.dsf")
         );
         assert_eq!(
-            normalize_local_audio_path(r"C:\Music\Beyond\旧日的足迹.flac"),
-            PathBuf::from(r"C:\Music\Beyond\旧日的足迹.flac")
+            normalize_local_audio_path(r"C:\Music\Beyond\舊日的足跡.flac"),
+            PathBuf::from(r"C:\Music\Beyond\舊日的足跡.flac")
         );
     }
 
@@ -2367,7 +2367,7 @@ mod tests {
             "tok_abc123".to_string(),
             ConnectPeerInfo {
                 device_id: "mobile-01".to_string(),
-                device_name: "弥音手机版".to_string(),
+                device_name: "迷音手機版".to_string(),
                 platform: "android".to_string(),
                 host_ip: "10.70.161.100".to_string(),
                 port: 0,
@@ -2381,7 +2381,7 @@ mod tests {
         );
         let store = PersistedConnectStore {
             device_id: "pc-fixed-001".to_string(),
-            device_name: "HAYDEN · 弥音 PC".to_string(),
+            device_name: "HAYDEN · 迷音 PC".to_string(),
             pin: "654321".to_string(),
             authorized_tokens: tokens,
         };
@@ -2398,7 +2398,7 @@ mod tests {
     fn tcp_reverse_presence_parses_host_port_pin_and_base64_playback_hint() {
         let hint = ConnectClientPlaybackHint {
             title: "晴天".to_string(),
-            artist: "周杰伦".to_string(),
+            artist: "周杰倫".to_string(),
             cover_url: "https://img.example/cover.jpg".to_string(),
             is_playing: false,
             position_ms: 82_000,
@@ -2426,14 +2426,14 @@ mod tests {
         );
         let b = beacon.expect("expected reverse beacon");
         assert_eq!(b.device_id, "phone-99aabbcc");
-        assert_eq!(b.device_name, "弥音手机");
+        assert_eq!(b.device_name, "迷音手機");
         assert_eq!(b.host_ip, "192.168.1.42");
         assert_eq!(b.port, 43828);
         assert_eq!(b.account_fp, "fp_abcdef123456");
         assert_eq!(rev_pin.as_deref(), Some("246810"));
         let ph = parsed_hint.expect("expected playback hint");
         assert_eq!(ph.title, "晴天");
-        assert_eq!(ph.artist, "周杰伦");
+        assert_eq!(ph.artist, "周杰倫");
         assert_eq!(ph.position_ms, 82_000);
     }
 }

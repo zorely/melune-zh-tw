@@ -13,7 +13,7 @@ impl SystemMediaControls {
     pub fn new(app: AppHandle, hwnd: Option<*mut std::ffi::c_void>) -> Self {
         let config = PlatformConfig {
             dbus_name: "com.xhd2005.puretone",
-            display_name: "弥音 MELUNE",
+            display_name: "迷音 MIYIN",
             hwnd,
         };
 

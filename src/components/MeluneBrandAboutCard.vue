@@ -49,10 +49,10 @@ async function handleCheckUpdate() {
       ui.availableUpdateVersion = info.latestVersion;
       ui.updateReleaseInfo = info;
     } else {
-      ui.showToast(`当前已是最新${settings.updateChannel === 'beta' ? '测试版' : '稳定版'} v${appVersion.value}`);
+      ui.showToast(`當前已是最新${settings.updateChannel === 'beta' ? '測試版' : '穩定版'} v${appVersion.value}`);
     }
   } catch {
-    ui.showToast('检查更新失败，请检查网络后重试');
+    ui.showToast('檢查更新失敗，請檢查網路後重試');
   } finally {
     checking.value = false;
   }
@@ -83,7 +83,7 @@ function openGithub() {
           <span class="ml-brand-ver">v{{ appVersion }} · GPL-3.0</span>
         </div>
         <p class="ml-brand-slogan">
-          流光入耳，纯粹如初 · 跨手机 / 平板 / PC / TV / 车机五端一体化原生无损音乐播放器
+          流光入耳，純粹如初 · 跨手機 / 平板 / PC / TV / 車機五端一體化原生無損音樂播放器
         </p>
       </div>
     </div>
@@ -95,7 +95,7 @@ function openGithub() {
       </div>
       <div class="ml-phil-item">
         <span class="ml-phil-char">音</span>
-        <span>纯端侧直连零广告，还原 Hi-Res / FLAC 母带质感</span>
+        <span>純端側直連零廣告，還原 Hi-Res / FLAC 母帶質感</span>
       </div>
     </div>
 
@@ -105,7 +105,7 @@ function openGithub() {
         <div class="ml-author-name-row">
           <span class="ml-author-name">{{ APP_AUTHOR }}</span>
           <span class="ml-author-handle">@HaydenXue</span>
-          <span class="ml-author-role">独立作者 · 开源维护</span>
+          <span class="ml-author-role">獨立作者 · 開源維護</span>
         </div>
         <div class="ml-author-repo">基於上游 github.com/HaydenXue/puretone（彌音 · MELUNE）· GPL-3.0 修改版，可與原版共存</div>
       </div>
@@ -122,7 +122,7 @@ function openGithub() {
         @click="handleCheckUpdate"
       >
         <Icon :icon="iconRefresh" class="w-4 h-4 shrink-0" :class="{ 'animate-spin': checking }" />
-        <span>{{ checking ? '检查中…' : '检查应用更新' }}</span>
+        <span>{{ checking ? '檢查中…' : '檢查應用更新' }}</span>
       </button>
 
       <button
@@ -134,7 +134,7 @@ function openGithub() {
         @click="openCompliance"
       >
         <Icon :icon="iconShieldCheck" class="w-4 h-4 shrink-0" />
-        <span>开源合规声明</span>
+        <span>開源合規聲明</span>
       </button>
 
       <button
@@ -146,7 +146,7 @@ function openGithub() {
         @click="openGithub"
       >
         <Icon :icon="iconBrandGithub" class="w-4 h-4 shrink-0" />
-        <span>GitHub 仓库</span>
+        <span>GitHub 倉庫</span>
       </button>
     </div>
   </section>

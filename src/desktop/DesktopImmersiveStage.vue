@@ -169,7 +169,7 @@ onUnmounted(() => {
 const stageModes = computed<Array<{ id: DesktopImmersiveMode; label: string }>>(() => [
   { id: 'studio', label: t('desktop.stage.modeStudio') },
   { id: 'centered', label: t('desktop.stage.modeCentered') },
-  { id: 'vinyl', label: '黑胶舞台' },
+  { id: 'vinyl', label: '黑膠舞台' },
 ]);
 
 const currentTrackOffsetKey = computed(() => {
@@ -190,13 +190,13 @@ const currentLyricOffsetLabel = computed(() => {
 function nudgeLyricOffset(deltaMs: number) {
   if (!currentTrackOffsetKey.value) return;
   const next = settings.adjustLyricOffset(currentTrackOffsetKey.value, deltaMs);
-  ui.showToast(`歌词偏移已调整为 ${next >= 0 ? '+' : ''}${(next / 1000).toFixed(1)}s`);
+  ui.showToast(`歌詞偏移已調整為 ${next >= 0 ? '+' : ''}${(next / 1000).toFixed(1)}s`);
 }
 
 function resetCurrentLyricOffset() {
   if (!currentTrackOffsetKey.value) return;
   settings.resetLyricOffset(currentTrackOffsetKey.value);
-  ui.showToast('已重置本曲歌词偏移');
+  ui.showToast('已重置本曲歌詞偏移');
 }
 
 const stageCoverSlotRef = ref<HTMLElement | null>(null);
@@ -570,7 +570,7 @@ function onScrubCancel() {
           <div
             v-if="player.currentSong"
             class="h-9 px-1.5 rounded-full border border-white/16 bg-white/10 backdrop-blur-xl inline-flex items-center gap-0.5 text-[11px] font-semibold text-white/90"
-            title="单曲歌词时间轴微调（点击中间重置）"
+            title="單曲歌詞時間軸微調（點擊中間重置）"
             data-stage-lyric-offset-pill
           >
             <button
@@ -616,7 +616,7 @@ function onScrubCancel() {
                 ? 'border-white/30 bg-white/22 text-white'
                 : 'border-white/16 bg-white/10 hover:bg-white/18 text-white/70'
             "
-            title="音译 / 罗马音"
+            title="音譯 / 羅馬音"
             data-stage-romanization-btn
             @click="settings.showRomanization = !settings.showRomanization"
           >

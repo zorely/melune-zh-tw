@@ -158,20 +158,20 @@ describe('v2.6.1 Local Audio Fast-Path, media.local Sandbox, Declarative UI & Sn
       coverUrl: 'https://img.example/cover.jpg',
       resolvedUrl: 'content://media/external/audio/media/42',
       resolvedQuality: 'flac',
-      sourceTag: '本地无损 FLAC',
+      sourceTag: '本地無損 FLAC',
     };
 
     const resolved = await resolvePlayableStream(localFlac, '320');
     expect(resolved.url).toBe('content://media/external/audio/media/42');
     expect(resolved.quality).toBe('flac');
-    expect(resolved.sourceTag).toBe('本地无损 FLAC');
+    expect(resolved.sourceTag).toBe('本地無損 FLAC');
     expect(resolved.cacheKey).toBeUndefined();
     expect(resolved.isUnblocked).toBe(false);
   });
 
   it('enforces media.local permission gate in sandbox runtime and registers permission metadata', async () => {
     expect(ALL_MELUNE_PERMISSIONS).toContain('media.local');
-    expect(PLUGIN_PERMISSION_META['media.local'].label).toContain('本机音频');
+    expect(PLUGIN_PERMISSION_META['media.local'].label).toContain('本機音訊');
 
     const scanSpy = vi.fn(async () => ({
       granted: true,

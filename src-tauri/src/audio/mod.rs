@@ -469,13 +469,13 @@ impl AudioEngineState {
         let (tx, rx) = mpsc::channel();
         self.output_tx
             .lock()
-            .map_err(|_| "音频输出线程锁异常".to_string())?
+            .map_err(|_| "音訊輸出執行緒鎖異常".to_string())?
             .send(OutputThreadMsg::Ensure {
                 preferred_device: pref,
                 reply: tx,
             })
-            .map_err(|_| "音频输出线程已停止".to_string())?;
-        rx.recv().map_err(|_| "音频输出响应超时".to_string())?
+            .map_err(|_| "音訊輸出執行緒已停止".to_string())?;
+        rx.recv().map_err(|_| "音訊輸出響應超時".to_string())?
     }
 
     fn rebuild_output_stream(&self) -> Result<u32, String> {
@@ -483,13 +483,13 @@ impl AudioEngineState {
         let (tx, rx) = mpsc::channel();
         self.output_tx
             .lock()
-            .map_err(|_| "音频输出线程锁异常".to_string())?
+            .map_err(|_| "音訊輸出執行緒鎖異常".to_string())?
             .send(OutputThreadMsg::Rebuild {
                 preferred_device: pref,
                 reply: tx,
             })
-            .map_err(|_| "音频输出线程已停止".to_string())?;
-        rx.recv().map_err(|_| "音频输出响应超时".to_string())?
+            .map_err(|_| "音訊輸出執行緒已停止".to_string())?;
+        rx.recv().map_err(|_| "音訊輸出響應超時".to_string())?
     }
 
     pub fn spawn_time_ticker(engine: Arc<Self>) {
@@ -1244,7 +1244,7 @@ impl AudioEngineState {
                             reason: "short_trial_stream".to_string(),
                             position_ms: start_pos,
                             error_code: "TRIAL_CLIP_DETECTED".to_string(),
-                            message: "检测到疑似试听片段，尝试自动切换完整音源".to_string(),
+                            message: "檢測到疑似試聽片段，嘗試自動切換完整音源".to_string(),
                             track_seq: seq,
                         },
                     );
@@ -1569,7 +1569,7 @@ impl AudioEngineState {
     ) -> Result<SpatialApplyResult, String> {
         let trimmed = url_or_path.trim().to_string();
         if trimmed.is_empty() {
-            return Err("空间音效脉冲源为空".to_string());
+            return Err("空間音效脈衝源為空".to_string());
         }
 
         let impulse = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
@@ -1579,14 +1579,14 @@ impl AudioEngineState {
                 .timeout(Duration::from_secs(20))
                 .send()
                 .await
-                .map_err(|e| format!("下载空间脉冲文件失败: {e}"))?;
+                .map_err(|e| format!("下載空間脈衝檔案失敗: {e}"))?;
             if !resp.status().is_success() {
-                return Err(format!("空间脉冲下载返回 HTTP {}", resp.status()));
+                return Err(format!("空間脈衝下載返回 HTTP {}", resp.status()));
             }
             let bytes = resp
                 .bytes()
                 .await
-                .map_err(|e| format!("读取空间脉冲响应失败: {e}"))?
+                .map_err(|e| format!("讀取空間脈衝響應失敗: {e}"))?
                 .to_vec();
             let ext = trimmed
                 .split('?')
@@ -1598,7 +1598,7 @@ impl AudioEngineState {
                 decode_impulse_bytes(bytes, ext.as_deref())
             })
             .await
-            .map_err(|e| format!("解码空间脉冲异常: {e}"))??
+            .map_err(|e| format!("解碼空間脈衝異常: {e}"))??
         } else {
             let local_path = if let Some(stripped) = trimmed.strip_prefix("local:") {
                 self.spatial_ir_dir.join(stripped)
@@ -1612,7 +1612,7 @@ impl AudioEngineState {
             };
             tauri::async_runtime::spawn_blocking(move || decode_impulse_file(&local_path))
                 .await
-                .map_err(|e| format!("解码本地空间脉冲异常: {e}"))??
+                .map_err(|e| format!("解碼本地空間脈衝異常: {e}"))??
         };
 
         let clean_wet = wet_mix.clamp(0.0, 1.0);
@@ -1626,7 +1626,7 @@ impl AudioEngineState {
                 wet_mix: wet,
             });
         }
-        Err("空间卷积器锁异常".to_string())
+        Err("空間卷積器鎖異常".to_string())
     }
 
     pub fn set_spatial_wet_mix(&self, wet_mix: f32) {
@@ -1652,9 +1652,9 @@ impl AudioEngineState {
     pub fn update_metadata(&self, meta: PlayerTrackMetadata) {
         if let Some(tray) = self.app.tray_by_id("melune-tray") {
             let tip = if meta.artist.trim().is_empty() {
-                format!("弥音 · MELUNE — {}", meta.title)
+                format!("迷音 · MIYIN — {}", meta.title)
             } else {
-                format!("弥音 · MELUNE — {} · {}", meta.title, meta.artist)
+                format!("迷音 · MIYIN — {} · {}", meta.title, meta.artist)
             };
             let _ = tray.set_tooltip(Some(tip));
         }
@@ -1879,7 +1879,7 @@ pub async fn echo_player_list_local_spatial_effects(
     let eng = Arc::clone(&audio);
     tauri::async_runtime::spawn_blocking(move || eng.list_local_spatial_effects())
         .await
-        .map_err(|e| format!("读取本地空间脉冲列表失败: {e}"))
+        .map_err(|e| format!("讀取本地空間脈衝列表失敗: {e}"))
 }
 
 #[tauri::command]
@@ -1894,7 +1894,7 @@ pub async fn echo_player_import_local_spatial_effect(
         .pick_file(move |picked| {
             let _ = tx.send(picked);
         });
-    let picked = rx.await.map_err(|_| "文件选择框已关闭".to_string())?;
+    let picked = rx.await.map_err(|_| "檔案選擇框已關閉".to_string())?;
     let Some(file_path) = picked else {
         return Ok(None);
     };
@@ -1910,7 +1910,7 @@ pub async fn echo_player_import_local_spatial_effect(
     let store_dir = audio.spatial_ir_dir.clone();
     let entry = tauri::async_runtime::spawn_blocking(move || import_local_spatial_ir(&src, &store_dir))
         .await
-        .map_err(|e| format!("导入空间脉冲异常: {e}"))??;
+        .map_err(|e| format!("匯入空間脈衝異常: {e}"))??;
     Ok(Some(entry))
 }
 
@@ -1922,7 +1922,7 @@ pub async fn echo_player_delete_local_spatial_effect(
     let eng = Arc::clone(&audio);
     tauri::async_runtime::spawn_blocking(move || eng.delete_local_spatial_effect(&id))
         .await
-        .map_err(|e| format!("删除空间脉冲异常: {e}"))?
+        .map_err(|e| format!("刪除空間脈衝異常: {e}"))?
 }
 
 #[tauri::command]

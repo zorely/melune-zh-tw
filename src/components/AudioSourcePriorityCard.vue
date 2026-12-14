@@ -32,7 +32,7 @@ const activePluginIds = computed(() => plugins.audioSourcePlugins.map((p) => p.p
 
 const orderedSources = computed(() => {
   const labelMap = new Map<string, string>();
-  labelMap.set('kugou', '酷狗曲库');
+  labelMap.set('kugou', '酷狗曲庫');
   for (const p of plugins.audioSourcePlugins) {
     labelMap.set(p.pluginId, p.label);
   }
@@ -50,11 +50,11 @@ const isCustomOrder = computed(() => {
 });
 
 const summaryBadgeText = computed(() => {
-  const first = orderedSources.value[0]?.label || '酷狗曲库';
+  const first = orderedSources.value[0]?.label || '酷狗曲庫';
   const shortFirst = first
-    .replace(/曲库|扩展源|音乐源|音乐/g, '')
+    .replace(/曲庫|擴充套件源|音樂源|音樂/g, '')
     .trim() || first.slice(0, 2);
-  return `${shortFirst}优先 · ${orderedSources.value.length} 源`;
+  return `${shortFirst}優先 · ${orderedSources.value.length} 源`;
 });
 
 function toggleExpanded() {
@@ -95,18 +95,18 @@ function reset() {
           class="font-medium text-[var(--text-primary)] leading-snug"
           :class="props.variant === 'desktop' ? 'text-[13.5px]' : 'text-[14px]'"
         >
-          多音源优先级
+          多音源優先順序
         </div>
         <div
           class="text-[var(--text-secondary)] leading-snug truncate mt-0.5"
           :class="props.variant === 'desktop' ? 'text-[11.5px]' : 'text-[11px]'"
         >
-          当前仅酷狗曲库 · 安装网易云 / QQ / 汽水或解灰后可自由排序
+          當前僅酷狗曲庫 · 安裝網易雲 / QQ / 汽水或解灰後可自由排序
         </div>
       </div>
     </div>
     <span class="text-[12px] font-semibold am-accent-text shrink-0 inline-flex items-center gap-0.5">
-      <span>扩展中心</span>
+      <span>擴充套件中心</span>
       <Icon :icon="iconChevronRight" class="w-3.5 h-3.5" />
     </span>
   </button>
@@ -130,13 +130,13 @@ function reset() {
             class="font-medium text-[var(--text-primary)] leading-snug truncate"
             :class="props.variant === 'desktop' ? 'text-[13.5px]' : 'text-[14px]'"
           >
-            多音源优先级
+            多音源優先順序
           </div>
           <div
             class="text-[var(--text-secondary)] leading-snug truncate mt-0.5"
             :class="props.variant === 'desktop' ? 'text-[11.5px]' : 'text-[11px]'"
           >
-            点击展开调整默认播放与自动补位顺位
+            點擊展開調整預設播放與自動補位順位
           </div>
         </div>
       </div>
@@ -163,7 +163,7 @@ function reset() {
       >
         <div class="flex items-center justify-between gap-2 px-0.5">
           <span class="text-[11px] text-[var(--text-secondary)] leading-snug">
-            在指定平台搜索或歌单点播时优先走来源平台，其余按下方顺位自动匹配
+            在指定平台搜尋或播放清單點播時優先走來源平台，其餘按下方順位自動匹配
           </span>
           <button
             v-if="isCustomOrder"
@@ -173,7 +173,7 @@ function reset() {
             @click="reset"
           >
             <Icon :icon="iconRefresh" class="w-3 h-3" />
-            <span>恢复默认</span>
+            <span>恢復預設</span>
           </button>
         </div>
 
@@ -202,7 +202,7 @@ function reset() {
                 v-if="idx === 0"
                 class="px-1.5 py-0.5 rounded-md bg-[var(--accent)]/14 am-accent-text text-[10px] font-bold shrink-0"
               >
-                首选
+                首選
               </span>
             </div>
 

@@ -72,13 +72,13 @@ const capabilitySummary = computed(() => {
   const tags: string[] = [];
   if (d.hasPanel) tags.push('面板');
   if (d.hasAudioResolver) tags.push('音源');
-  if (d.hasVocalRemover) tags.push('人声消除 DSP');
-  if (d.hasMediaDownloader) tags.push('歌曲下载');
-  if (d.hasLandscapeStage) tags.push('横屏舞台');
-  if (d.hasLyricStyle) tags.push('歌词样式');
-  if (d.hasLyricFilter) tags.push('歌词');
-  if (d.hasLaunchHook) tags.push('生命周期');
-  return tags.length ? tags.join(' · ') : '已就绪';
+  if (d.hasVocalRemover) tags.push('人聲消除 DSP');
+  if (d.hasMediaDownloader) tags.push('歌曲下載');
+  if (d.hasLandscapeStage) tags.push('橫屏舞台');
+  if (d.hasLyricStyle) tags.push('歌詞樣式');
+  if (d.hasLyricFilter) tags.push('歌詞');
+  if (d.hasLaunchHook) tags.push('生命週期');
+  return tags.length ? tags.join(' · ') : '已就緒';
 });
 
 const dragSheet = useDraggableSheet({
@@ -109,14 +109,14 @@ async function handleTogglePin() {
   if (!plugin.value) return;
   echoSystem.haptic('selection');
   const next = await plugins.togglePinPlugin(plugin.value.manifest.id);
-  ui.showToast(next ? '已固定到首页快捷直达' : '已从首页快捷区移除');
+  ui.showToast(next ? '已固定到首頁快捷直達' : '已從首頁快捷區移除');
 }
 
 async function handleToggleLibraryPin() {
   if (!plugin.value) return;
   echoSystem.haptic('selection');
   const next = await plugins.toggleLibraryPinPlugin(plugin.value.manifest.id);
-  ui.showToast(next ? '已在资料库显示快捷胶囊' : '已从资料库隐藏');
+  ui.showToast(next ? '已在資料庫顯示快捷膠囊' : '已從資料庫隱藏');
 }
 
 function handleOpenManageFromPanel() {
@@ -157,7 +157,7 @@ async function handleSingleUpdateAction() {
       ui.showToast(`「${plugin.value.manifest.name}」已是最新版本`);
     }
   } catch (err: any) {
-    ui.showToast(err?.message || '检查插件更新失败', 3000);
+    ui.showToast(err?.message || '檢查外掛更新失敗', 3000);
   }
 }
 
@@ -174,7 +174,7 @@ async function handleClearData() {
     confirmClear.value = false;
     diagTick.value += 1;
     echoSystem.haptic('success');
-    ui.showToast(`已清空 ${removed} 条插件独立数据`);
+    ui.showToast(`已清空 ${removed} 條外掛獨立資料`);
   } finally {
     clearingData.value = false;
   }
@@ -185,7 +185,7 @@ async function handleUninstall() {
   echoSystem.haptic('medium');
   const name = plugin.value.manifest.name;
   await plugins.uninstallPlugin(plugin.value.manifest.id);
-  ui.showToast(`已卸载「${name}」`);
+  ui.showToast(`已解除安裝「${name}」`);
 }
 </script>
 
@@ -263,7 +263,7 @@ async function handleUninstall() {
                 <button
                   type="button"
                   class="w-9 h-9 rounded-full bg-[var(--bg-subtle)] border-0 flex items-center justify-center text-[var(--text-secondary)] shrink-0 am-tap"
-                  aria-label="插件管理"
+                  aria-label="外掛管理"
                   data-plugin-sheet-manage-btn
                   @click="handleOpenManageFromPanel"
                 >
@@ -299,10 +299,10 @@ async function handleUninstall() {
             >
               <div class="min-w-0">
                 <div class="text-[12.5px] font-bold text-[var(--text-primary)]">
-                  {{ availableUpdate.isHotfixSameVersion ? '发现热修复更新' : `发现新版 v${availableUpdate.manifest.version}` }}
+                  {{ availableUpdate.isHotfixSameVersion ? '發現熱修復更新' : `發現新版 v${availableUpdate.manifest.version}` }}
                 </div>
                 <div class="text-[11px] text-[var(--text-secondary)] truncate">
-                  独立热更新 · 无需升级软件，数据无损保留
+                  獨立熱更新 · 無需升級軟體，資料無損保留
                 </div>
               </div>
               <button
@@ -353,7 +353,7 @@ async function handleUninstall() {
                 {{ plugins.safeMode ? t('plugins.pausedSafeMode') : t('plugins.disabledState') }}
               </div>
               <p class="text-[12.5px] text-[var(--text-secondary)] m-0">
-                点击右上角「···」即可启用或管理本插件。
+                點擊右上角「···」即可啟用或管理本外掛。
               </p>
             </div>
             <PluginPanelRenderer v-else :plugin-id="plugin.manifest.id" />
@@ -432,7 +432,7 @@ async function handleUninstall() {
                   <span>
                     {{
                       checkingThis
-                        ? '检查中…'
+                        ? '檢查中…'
                         : availableUpdate
                           ? t('plugins.installUpdateNow')
                           : t('plugins.checkSingleUpdate')
@@ -461,28 +461,28 @@ async function handleUninstall() {
                 <div class="rounded-[22px] bg-[var(--bg-card)] p-4 shadow-xs space-y-3">
                   <div class="grid grid-cols-2 gap-2">
                     <div class="rounded-2xl bg-[var(--bg-subtle)] px-3 py-2.5">
-                      <div class="text-[11px] text-[var(--text-secondary)]">运行状态</div>
+                      <div class="text-[11px] text-[var(--text-secondary)]">執行狀態</div>
                       <div
                         class="text-[13.5px] font-bold mt-0.5"
                         :class="diagnostics.loaded ? 'text-[var(--tone-success-fg)]' : 'text-[var(--text-secondary)]'"
                       >
-                        {{ diagnostics.loaded ? '沙箱运行中' : plugins.safeMode ? '安全模式暂停' : '未启用' }}
+                        {{ diagnostics.loaded ? '沙箱執行中' : plugins.safeMode ? '安全模式暫停' : '未啟用' }}
                       </div>
                     </div>
                     <div class="rounded-2xl bg-[var(--bg-subtle)] px-3 py-2.5">
-                      <div class="text-[11px] text-[var(--text-secondary)]">初始化耗时</div>
+                      <div class="text-[11px] text-[var(--text-secondary)]">初始化耗時</div>
                       <div class="text-[13.5px] font-bold text-[var(--text-primary)] mt-0.5 tabular-nums">
                         {{ diagnostics.loadDurationMs }} ms
                       </div>
                     </div>
                     <div class="rounded-2xl bg-[var(--bg-subtle)] px-3 py-2.5">
-                      <div class="text-[11px] text-[var(--text-secondary)]">已挂载能力</div>
+                      <div class="text-[11px] text-[var(--text-secondary)]">已掛載能力</div>
                       <div class="text-[13px] font-bold text-[var(--text-primary)] mt-0.5 truncate">
                         {{ capabilitySummary }}
                       </div>
                     </div>
                     <div class="rounded-2xl bg-[var(--bg-subtle)] px-3 py-2.5">
-                      <div class="text-[11px] text-[var(--text-secondary)]">SHA-256 指纹</div>
+                      <div class="text-[11px] text-[var(--text-secondary)]">SHA-256 指紋</div>
                       <div class="text-[12px] font-mono font-semibold text-[var(--text-primary)] mt-0.5 truncate">
                         {{ plugin.manifest.sha256.slice(0, 12) }}…
                       </div>
@@ -503,7 +503,7 @@ async function handleUninstall() {
                     @click="echoSystem.haptic('light'); diagTick += 1"
                   >
                     <Icon :icon="iconRefresh" class="w-3.5 h-3.5" />
-                    <span>刷新</span>
+                    <span>重新整理</span>
                   </button>
                 </div>
 
@@ -532,7 +532,7 @@ async function handleUninstall() {
                     </div>
                   </div>
                   <div v-else class="py-4 text-center text-[12px] text-[var(--text-tertiary)]">
-                    暂无运行日志
+                    暫無執行日誌
                   </div>
                 </div>
               </section>

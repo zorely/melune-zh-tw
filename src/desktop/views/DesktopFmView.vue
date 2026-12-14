@@ -147,16 +147,16 @@ function stationVisualFor(cat?: string, idx = 0) {
   if (clean.includes('DJ')) {
     return { icon: iconDisc, bg: 'linear-gradient(135deg, #f97316 0%, #ef4444 100%)' };
   }
-  if (clean.includes('语言')) {
+  if (clean.includes('語言')) {
     return { icon: iconWorld, bg: 'linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%)' };
   }
   if (clean.includes('人群')) {
     return { icon: iconUsers, bg: 'linear-gradient(135deg, #ec4899 0%, #a855f7 100%)' };
   }
-  if (clean.includes('风格')) {
+  if (clean.includes('風格')) {
     return { icon: iconMusic, bg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' };
   }
-  if (clean.includes('主题')) {
+  if (clean.includes('主題')) {
     return { icon: iconFlame, bg: 'linear-gradient(135deg, #fa2d48 0%, #f59e0b 100%)' };
   }
   const fallbacks = [
@@ -429,7 +429,7 @@ onBeforeUnmount(() => clearStartSlowTimer());
                 type="button"
                 class="w-10 h-10 rounded-full border border-[var(--hairline)] bg-[var(--bg-card)] hover:bg-[var(--dt-hover-row)] flex items-center justify-center cursor-pointer transition-colors"
                 :class="isCurrentFavorite ? 'text-[#ff2d55]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
-                title="红心喜欢"
+                title="收藏喜歡"
                 @click="player.toggleFavorite(player.currentSong)"
               >
                 <Icon :icon="isCurrentFavorite ? iconHeartFilled : iconHeart" class="w-4.5 h-4.5" />
@@ -439,7 +439,7 @@ onBeforeUnmount(() => clearStartSlowTimer());
                 v-if="isFmLive && player.currentSong"
                 type="button"
                 class="w-10 h-10 rounded-full border border-[var(--hairline)] bg-[var(--bg-card)] hover:bg-[var(--dt-hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
-                title="不喜欢并换一首"
+                title="不喜歡並換一首"
                 @click="player.dislikeCurrentFmTrack()"
               >
                 <Icon :icon="iconHeartOff" class="w-4.5 h-4.5" />

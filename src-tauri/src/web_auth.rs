@@ -148,7 +148,7 @@ pub async fn echo_web_auth_open(
         Some(u) => u,
         None => {
             return Ok(err_result(
-                "目标登录地址不在官方音源白名单域名内，已拦截",
+                "目標登入地址不在官方音源白名單域名內，已攔截",
                 false,
             ));
         }
@@ -178,7 +178,7 @@ pub async fn echo_web_auth_open(
         .filter(|g| !g.is_empty())
         .collect();
     if required_groups.is_empty() {
-        return Ok(err_result("未指定登录检测凭证字段", false));
+        return Ok(err_result("未指定登入檢測憑證欄位", false));
     }
 
     // Close any stale auth window before creating a fresh one
@@ -192,10 +192,10 @@ pub async fn echo_web_auth_open(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or("官方网页授权登录")
+        .unwrap_or("官方網頁授權登入")
         .to_string();
 
-    // Isolated profile directory so clearing auth cookies NEVER affects MELUNE's main WebView storage!
+    // Isolated profile directory so clearing auth cookies NEVER affects MIYIN's main WebView storage!
     let auth_profile_dir = app
         .path()
         .app_cache_dir()
@@ -208,7 +208,7 @@ pub async fn echo_web_auth_open(
         AUTH_WINDOW_LABEL,
         WebviewUrl::External(target_url.clone()),
     )
-    .title(format!("{window_title} · 弥音"))
+    .title(format!("{window_title} · 迷音"))
     .inner_size(560.0, 760.0)
     .min_inner_size(420.0, 560.0)
     .center()
@@ -224,7 +224,7 @@ pub async fn echo_web_auth_open(
         Ok(w) => w,
         Err(e) => {
             return Ok(err_result(
-                format!("无法创建官方网页登录窗口：{e}"),
+                format!("無法建立官方網頁登入視窗：{e}"),
                 false,
             ));
         }
@@ -267,7 +267,7 @@ pub async fn echo_web_auth_open(
 
         if started.elapsed() >= timeout {
             let _ = win.destroy();
-            return Ok(err_result("网页授权登录超时，请重新打开尝试", false));
+            return Ok(err_result("網頁授權登入超時，請重新開啟嘗試", false));
         }
 
         let win_clone = win.clone();

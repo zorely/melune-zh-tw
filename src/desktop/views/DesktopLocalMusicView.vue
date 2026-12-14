@@ -23,6 +23,9 @@ import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import { useConnectStore } from '@/services/sync/meluneConnectService';
 import DesktopSongTable from '../DesktopSongTable.vue';
+import AlbumStackView from '@/components/AlbumStackView.vue';
+import AlbumDisplayToggle from '@/components/AlbumDisplayToggle.vue';
+import { useSettingsStore } from '@/stores/settings';
 import DesktopSegmentedGlider from '../components/DesktopSegmentedGlider.vue';
 import {
   hydrateLocalTrackCovers,
@@ -38,6 +41,7 @@ const player = usePlayerStore();
 const connect = useConnectStore();
 const ui = useUiStore();
 const { t } = useI18n();
+const settings = useSettingsStore();
 
 type LocalViewMode = 'songs' | 'albums' | 'artists' | 'folders';
 
@@ -572,11 +576,14 @@ onUnmounted(() => {
       </section>
 
       <!-- View 2: Albums Cover Grid -->
-      <section
-        v-else-if="viewMode === 'albums' && !drillGroup"
-        class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4"
-        data-local-albums-grid
-      >
+      <section v-else-if="viewMode === 'albums' && !drillGroup" data-local-albums-grid>
+        <div class="flex justify-end pb-3"><AlbumDisplayToggle /></div>
+        <AlbumStackView
+          v-if="settings.albumDisplayMode === 'stack'"
+          :items="albumGroups.map((a) => ({ id: a.name, name: a.name, artist: a.subtitle, coverUrl: a.coverUrl }))"
+          @select="(item) => openGroup('album', item.id)"
+        />
+        <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
         <div
           v-for="alb in albumGroups"
           :key="alb.name"
@@ -600,6 +607,7 @@ onUnmounted(() => {
           <div class="text-[11.5px] text-[var(--text-secondary)] truncate mt-0.5">
             {{ alb.subtitle }} · {{ t('common.totalSongs', { count: alb.count }) }}
           </div>
+        </div>
         </div>
       </section>
 

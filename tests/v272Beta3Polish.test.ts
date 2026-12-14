@@ -71,8 +71,8 @@ describe('MELUNE v2.7.2-beta.3 UX Refinement, Audio Split & /fm Page', () => {
   it('fixes Rankings classify mapping, moves Toast to top safe area, makes Home cards compact & symmetric, and adds /fm page without accidental auto-play', () => {
     const engine = read('src/services/kugou/kugouEngine.ts');
     expect(engine).toContain('const classifyNum = Number(row.classify || 0)');
-    expect(engine).toContain("'热门榜'");
-    expect(engine).toContain("'曲风榜'");
+    expect(engine).toContain("'熱門榜'");
+    expect(engine).toContain("'曲風榜'");
     expect(engine).not.toContain("row.zone || '官方榜'");
 
     const appVue = read('src/App.vue');

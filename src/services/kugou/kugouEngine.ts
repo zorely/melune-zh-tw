@@ -820,7 +820,7 @@ export function extractKugouErrorInfo(resOrErr: any): { code: number; message: s
         ? `${rawMsg} (${code})`
         : rawMsg
       : code > 0
-        ? `酷狗接口返回错误 (${code})`
+        ? `酷狗介面返回錯誤 (${code})`
         : rawMsg;
   return { code, message, body };
 }
@@ -1509,7 +1509,7 @@ export function parseStructuredIntro(raw: unknown): { plainText: string; section
     const clean = raw.replace(/\r\n/g, '\n').trim();
     return {
       plainText: clean,
-      sections: clean ? [{ title: '简介', content: clean }] : [],
+      sections: clean ? [{ title: '簡介', content: clean }] : [],
     };
   }
   const list = Array.isArray(raw) ? raw : typeof raw === 'object' ? [raw] : [];
@@ -1517,12 +1517,12 @@ export function parseStructuredIntro(raw: unknown): { plainText: string; section
   for (const item of list) {
     if (typeof item === 'string') {
       const clean = item.replace(/\r\n/g, '\n').trim();
-      if (clean) sections.push({ title: '简介', content: clean });
+      if (clean) sections.push({ title: '簡介', content: clean });
       continue;
     }
     if (!item || typeof item !== 'object') continue;
     const obj = item as Record<string, any>;
-    const title = String(obj.title ?? obj.name ?? obj.label ?? '').trim() || '简介';
+    const title = String(obj.title ?? obj.name ?? obj.label ?? '').trim() || '簡介';
     const content = String(obj.content ?? obj.text ?? obj.desc ?? obj.intro ?? '')
       .replace(/\r\n/g, '\n')
       .trim();
@@ -1543,14 +1543,14 @@ export function formatCompactCount(count: number, locale: 'zh-CN' | 'zh-TW' | 'e
     if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
     return String(n);
   }
-  const unitW = locale === 'zh-TW' ? '萬' : '万';
-  const unitY = locale === 'zh-TW' ? '億' : '亿';
+  const unitW = locale === 'zh-TW' ? '萬' : '萬';
+  const unitY = locale === 'zh-TW' ? '億' : '億';
   if (n >= 100_000_000) return `${(n / 100_000_000).toFixed(1).replace(/\.0$/, '')}${unitY}`;
   if (n >= 10_000) return `${(n / 10_000).toFixed(1).replace(/\.0$/, '')}${unitW}`;
   return String(n);
 }
 
-export function parseHotSearchTabs(body: Record<string, any> | null | undefined, fallbackTitle = '热搜榜'): HotSearchTab[] {
+export function parseHotSearchTabs(body: Record<string, any> | null | undefined, fallbackTitle = '熱搜榜'): HotSearchTab[] {
   const data = body?.data ?? body ?? {};
   const rawList = data.list ?? data.info ?? [];
   if (!Array.isArray(rawList) || !rawList.length) return [];
@@ -1631,7 +1631,7 @@ export function normalizeCommentItem(raw: Record<string, any>, fallbackSpecialId
   const likeCount = Number(likeObj?.likenum ?? likeObj?.count ?? raw.like_num ?? raw.likenum ?? raw.praise_num ?? 0) || 0;
   const liked = Boolean(likeObj?.haslike ?? likeObj?.islike ?? likeObj?.is_like ?? raw.haslike ?? raw.is_like);
   const replyCount = Number(raw.reply_num ?? raw.replynum ?? raw.reply_count ?? 0) || 0;
-  const userName = String(raw.user_name ?? raw.username ?? raw.nickname ?? '匿名乐迷').trim() || '匿名乐迷';
+  const userName = String(raw.user_name ?? raw.username ?? raw.nickname ?? '匿名樂迷').trim() || '匿名樂迷';
   const rawAvatar = String(raw.user_pic ?? raw.userpic ?? raw.avatar ?? '').trim();
   const vipRaw = raw.vip_type ?? raw.vipType ?? raw.vip?.vip_type ?? 0;
   const isVip = Number(vipRaw) > 0 || Boolean(raw.is_vip);
@@ -1710,7 +1710,7 @@ export const kugouApi = {
     const keyRes = await callKugouRoute('/login/qr/key', {}, { skipAuth: true });
     const data = keyRes?.body?.data;
     const qrcode = data?.qrcode;
-    if (!qrcode) throw new Error('获取酷狗登录二维码失败');
+    if (!qrcode) throw new Error('獲取酷狗登入二維碼失敗');
     let qrImg = String(data?.qrcode_img || '').trim();
     if (!qrImg) {
       const imgRes = await callKugouRoute('/login/qr/create', { key: qrcode, qrimg: true }, { skipAuth: true });
@@ -1738,7 +1738,7 @@ export const kugouApi = {
     const uuid = String(body?.uuid || '').trim();
     const rawBase64 = String(body?.qrcode?.qrcodebase64 || '').trim();
     if (!uuid || !rawBase64) {
-      throw new Error('获取微信登录凭证失败，请检查网络后重试');
+      throw new Error('獲取微信登入憑證失敗，請檢查網路後重試');
     }
     const qrImg = rawBase64.startsWith('data:') ? rawBase64 : `data:image/jpeg;base64,${rawBase64}`;
     return {
@@ -1821,7 +1821,7 @@ export const kugouApi = {
         fmid,
         fmtype: Number(item.fmtype || 2) || 2,
         name,
-        category: String(item.classname || '精选').trim() || '精选',
+        category: String(item.classname || '精選').trim() || '精選',
         coverUrl: fixCoverUrl(String(item.imgurl || item.imgUrl || item.banner || ''), 240) || undefined,
       });
     }
@@ -1872,15 +1872,15 @@ export const kugouApi = {
       const classifyNum = Number(row.classify || 0);
       const zoneLabel =
         classifyNum === 1
-          ? '热门榜'
+          ? '熱門榜'
           : classifyNum === 2
-            ? '地区榜'
+            ? '地區榜'
             : classifyNum === 3
               ? '特色榜'
               : classifyNum === 4
                 ? '全球榜'
                 : classifyNum === 5
-                  ? '曲风榜'
+                  ? '曲風榜'
                   : '其他';
       out.push({
         rankId,
@@ -1993,7 +1993,7 @@ export const kugouApi = {
     return list.map((item: any) => ({
       id: String(item.gid ?? item.specialid ?? ''),
       globalCollectionId: String(item.gid ?? item.global_collection_id ?? ''),
-      name: String(item.specialname ?? item.name ?? '未命名歌单'),
+      name: String(item.specialname ?? item.name ?? '未命名播放清單'),
       coverUrl: fixCoverUrl(item.img ?? item.pic, 400),
       trackCount: Number(item.song_count ?? item.songcount ?? 0),
       creator: String(item.nickname ?? ''),
@@ -2182,7 +2182,7 @@ export const kugouApi = {
     const rawAuthorId = String(firstAuthor?.author_id ?? '').trim();
     return {
       id: String(meta?.album_id ?? albumId),
-      name: String(meta?.album_name ?? songs[0]?.album ?? '未知专辑').trim(),
+      name: String(meta?.album_name ?? songs[0]?.album ?? '未知專輯').trim(),
       artist: String(meta?.author_name ?? firstAuthor?.author_name ?? songs[0]?.artist ?? '未知歌手').trim(),
       artistId: rawAuthorId && rawAuthorId !== '0' ? rawAuthorId : undefined,
       coverUrl: fixCoverUrl(meta?.sizable_cover ?? songs[0]?.coverUrl ?? '', 480),
@@ -2220,9 +2220,9 @@ export const kugouApi = {
       const labelMap: Record<string, string> = {
         '128': '128K',
         '320': '320K HQ',
-        flac: 'FLAC 无损',
+        flac: 'FLAC 無損',
         high: 'Hi-Res',
-        viper_atmos: '全景声',
+        viper_atmos: '全景聲',
       };
       const qualities: SongQualitySpec[] = Array.isArray(qv?.qualities)
         ? qv.qualities
@@ -2469,12 +2469,12 @@ export const kugouApi = {
   }): Promise<{ ok: boolean; isLiked?: boolean; message?: string }> {
     const auth = activeAuth;
     if (!auth?.token || !auth?.userid) {
-      return { ok: false, message: '请先登录酷狗账号' };
+      return { ok: false, message: '請先登入酷狗帳號' };
     }
     const specialId = String(options.specialId || '').trim();
     const commentId = String(options.commentId || '').trim();
     if (!specialId || !commentId) {
-      return { ok: false, message: '评论参数缺失' };
+      return { ok: false, message: '評論引數缺失' };
     }
     const dev = await initKugouEngine();
     const callOnce = async (): Promise<Record<string, any> | null> => {
@@ -2519,7 +2519,7 @@ export const kugouApi = {
       if (!json || Number(json.status) !== 1 || Number(json.err_code ?? 0) !== 0) {
         return {
           ok: false,
-          message: String(json?.msg ?? json?.message ?? '').trim() || '点赞失败',
+          message: String(json?.msg ?? json?.message ?? '').trim() || '點贊失敗',
         };
       }
       let isLiked = Number(json.islike) === 1;
@@ -2531,7 +2531,7 @@ export const kugouApi = {
       }
       return { ok: true, isLiked, message: String(json?.msg ?? '').trim() || undefined };
     } catch (e: any) {
-      return { ok: false, message: e?.message || '点赞失败' };
+      return { ok: false, message: e?.message || '點贊失敗' };
     }
   },
 
@@ -2574,7 +2574,7 @@ export const kugouApi = {
             id: String(item.listid ?? item.global_collection_id ?? ''),
             listId: item.listid ? String(item.listid) : undefined,
             globalCollectionId: String(item.global_collection_id ?? ''),
-            name: String(item.name || '未命名歌单'),
+            name: String(item.name || '未命名播放清單'),
             coverUrl: fixCoverUrl(item.pic || item.img, 400),
             trackCount: Number(item.count ?? 0),
             creator: String(item.list_create_username ?? ''),
@@ -2598,7 +2598,7 @@ export const kugouApi = {
       return parseRows(fallbackRes);
     } catch (err: any) {
       const info = extractKugouErrorInfo(err);
-      throw new Error(info.message || '同步云端歌单失败');
+      throw new Error(info.message || '同步雲端播放清單失敗');
     }
   },
 
@@ -2607,7 +2607,7 @@ export const kugouApi = {
     isPrivate = false,
   ): Promise<{ ok: boolean; listId?: string; globalCollectionId?: string; message?: string }> {
     const cleanName = name.trim();
-    if (!cleanName) return { ok: false, message: '歌单名称不能为空' };
+    if (!cleanName) return { ok: false, message: '播放清單名稱不能為空' };
     try {
       const res = await callCloudlistWithSelfHeal('/playlist/add', {
         name: cleanName,
@@ -2628,7 +2628,7 @@ export const kugouApi = {
       const info = extractKugouErrorInfo(err);
       return {
         ok: false,
-        message: info.message || '创建歌单失败，请重新登录后重试',
+        message: info.message || '建立播放清單失敗，請重新登入後重試',
       };
     }
   },
@@ -2641,7 +2641,7 @@ export const kugouApi = {
   }): Promise<{ ok: boolean; listId?: string; message?: string }> {
     let createUserId = options.createUserId || '';
     let createListId = options.createListId || '';
-    let name = options.name.trim() || '收藏歌单';
+    let name = options.name.trim() || '收藏播放清單';
 
     // Fallback to /playlist/detail when creator metadata wasn't supplied in route query
     if ((!createUserId || !createListId) && options.globalCollectionId) {
@@ -2652,7 +2652,7 @@ export const kugouApi = {
         if (info && typeof info === 'object') {
           if (!createUserId && info.list_create_userid) createUserId = String(info.list_create_userid);
           if (!createListId && info.list_create_listid) createListId = String(info.list_create_listid);
-          if ((!options.name || options.name === '歌单') && info.name) name = String(info.name);
+          if ((!options.name || options.name === '歌单' || options.name === '播放清單') && info.name) name = String(info.name);
         }
       } catch {
         // continue with available params
@@ -3035,11 +3035,11 @@ export const kugouApi = {
       }
     > = {
       accompany: { apiEffect: 'acappella', kind: 'magic_mkv', audioTrackIndex: 0, label: '伴奏' },
-      vocal: { apiEffect: 'acappella', kind: 'magic_mkv', audioTrackIndex: 1, label: '人声' },
-      piano: { apiEffect: 'piano', kind: 'magic_stream', audioTrackIndex: -1, label: '钢琴' },
+      vocal: { apiEffect: 'acappella', kind: 'magic_mkv', audioTrackIndex: 1, label: '人聲' },
+      piano: { apiEffect: 'piano', kind: 'magic_stream', audioTrackIndex: -1, label: '鋼琴' },
       subwoofer: { apiEffect: 'subwoofer', kind: 'magic_stream', audioTrackIndex: -1, label: '骨笛' },
-      ancient: { apiEffect: 'ancient', kind: 'magic_stream', audioTrackIndex: -1, label: '尤克里里' },
-      surnay: { apiEffect: 'surnay', kind: 'magic_stream', audioTrackIndex: -1, label: '唢呐' },
+      ancient: { apiEffect: 'ancient', kind: 'magic_stream', audioTrackIndex: -1, label: '尤克里裡' },
+      surnay: { apiEffect: 'surnay', kind: 'magic_stream', audioTrackIndex: -1, label: '嗩吶' },
       dj: { apiEffect: 'dj', kind: 'magic_stream', audioTrackIndex: -1, label: 'DJ' },
     };
 
@@ -3161,7 +3161,7 @@ export const kugouApi = {
       out.push({
         id: `artist_${String(row.id)}`,
         name: String(row.name || '歌手音效').trim(),
-        creator: String(row.singername || row.author || '官方调音').trim() || '官方调音',
+        creator: String(row.singername || row.author || '官方調音').trim() || '官方調音',
         userCount: Number(row.user_count || 0),
         irsUrl: urls[0],
         irsUrls: urls,
@@ -3194,8 +3194,8 @@ export const kugouApi = {
         : [];
       items.push({
         id: `market_${String(row.id)}`,
-        name: String(row.name || '空间音效').trim(),
-        creator: String(row.author || '调音创作者').trim() || '调音创作者',
+        name: String(row.name || '空間音效').trim(),
+        creator: String(row.author || '調音創作者').trim() || '調音創作者',
         userCount: Number(row.user_count || 0),
         irsUrl: urls[0],
         irsUrls: urls,
@@ -3216,8 +3216,8 @@ export const kugouApi = {
     if (!urls.length) return null;
     return {
       id: `hp_common_${String(sound.id)}`,
-      name: String(sound.name || '通用耳机增强').trim(),
-      creator: '通用适配',
+      name: String(sound.name || '通用耳機增強').trim(),
+      creator: '通用適配',
       userCount: Number(sound.vpf || 0),
       irsUrl: urls[0],
       irsUrls: urls,
@@ -3257,7 +3257,7 @@ export const kugouApi = {
               ? {
                   id: `hp_${String(r.model_id)}_${String(sound.id || '0')}`,
                   name: String(sound.name || `${r.brand_name || ''} ${r.model || ''}`).trim(),
-                  creator: String(r.brand_name || '耳机定制').trim(),
+                  creator: String(r.brand_name || '耳機定製').trim(),
                   userCount: Number(sound.vpf || 0),
                   irsUrl: urls[0],
                   irsUrls: urls,
@@ -3373,13 +3373,13 @@ export const kugouApi = {
           item.songname ||
           item.base?.songname ||
           item.filename ||
-          '未知云盘音轨',
+          '未知雲端硬碟音軌',
         singername:
           item.singer ||
           item.singername ||
           item.author_name ||
           item.base?.author_name ||
-          '我的云盘',
+          '我的雲端硬碟',
         hash: item.hash || item.file_hash || item.audio_info?.hash || '',
         timelen: item.timelength ?? item.timelen ?? item.duration ?? item.audio_info?.timelength ?? 0,
         album_audio_id:
@@ -3394,7 +3394,7 @@ export const kugouApi = {
       return {
         ...base,
         isCloudTrack: true,
-        sourceTag: '音乐云盘',
+        sourceTag: '音樂雲端硬碟',
         cloudKvId: kvId || undefined,
         cloudFileId: cloudFileId || undefined,
         cloudHash: base.hash || undefined,
@@ -3563,11 +3563,11 @@ export const kugouApi = {
   ): Promise<CloudUploadTrackResult> {
     const auth = activeAuth;
     if (!auth?.token || !auth?.userid) {
-      throw new Error('请先登录酷狗账号后再上传到音乐云盘');
+      throw new Error('請先登入酷狗帳號後再上傳到音樂雲端硬碟');
     }
     const assertNotAborted = () => {
       if (signal?.aborted) {
-        const err = new Error('上传已取消');
+        const err = new Error('上傳已取消');
         err.name = 'AbortError';
         throw err;
       }
@@ -3589,10 +3589,10 @@ export const kugouApi = {
     const totalBytes = Math.max(1, Number(input.fileSizeBytes) || 0);
 
     if (!filename || filename.length !== 32) {
-      throw new Error('文件 MD5 校验失败');
+      throw new Error('檔案 MD5 校驗失敗');
     }
     if (totalBytes > 100 * 1024 * 1024) {
-      throw new Error('单文件不能超过 100MB');
+      throw new Error('單檔案不能超過 100MB');
     }
 
     assertNotAborted();
@@ -3724,7 +3724,7 @@ export const kugouApi = {
     const authJson = parseJsonSafe(authRes.body);
     const authorization = String(authJson?.data?.authorization || '').trim();
     if (!authorization) {
-      throw new Error(String(authJson?.msg || authJson?.error || '获取酷狗云盘上传授权失败'));
+      throw new Error(String(authJson?.msg || authJson?.error || '獲取酷狗雲端硬碟上傳授權失敗'));
     }
 
     assertNotAborted();
@@ -3763,7 +3763,7 @@ export const kugouApi = {
 
     if (uploadId) {
       if (!externalHost) {
-        throw new Error(String(initJson?.msg || '云盘分片初始化失败，未返回上传节点'));
+        throw new Error(String(initJson?.msg || '雲端硬碟分片初始化失敗，未返回上傳節點'));
       }
       // ========== Step 3: Stream 1MB Parts directly from native filesystem (Zero-OOM!) ==========
       const PART_SIZE = 1024 * 1024;
@@ -3777,7 +3777,7 @@ export const kugouApi = {
         const want = Math.min(PART_SIZE, totalBytes - offset);
         const slice = await input.readSliceBase64(offset, want);
         if (!slice.base64 || slice.bytesRead <= 0) {
-          throw new Error(`读取文件第 ${i + 1} 分片失败`);
+          throw new Error(`讀取檔案第 ${i + 1} 分片失敗`);
         }
 
         let partOk = false;
@@ -3819,11 +3819,11 @@ export const kugouApi = {
             }
             lastErr = String(partJson?.msg || partJson?.error || `HTTP ${partRes.status}`);
           } catch (e: any) {
-            lastErr = e?.message || '分片上传网络异常';
+            lastErr = e?.message || '分片上傳網路異常';
           }
         }
         if (!partOk) {
-          throw new Error(`分片 ${i + 1}/${totalParts} 上传失败：${lastErr}`);
+          throw new Error(`分片 ${i + 1}/${totalParts} 上傳失敗：${lastErr}`);
         }
 
         uploadedBytes = Math.min(totalBytes, uploadedBytes + slice.bytesRead);
@@ -3869,7 +3869,7 @@ export const kugouApi = {
       });
       const completeJson = parseJsonSafe(completeRes.body);
       if (Number(completeJson?.status) !== 1) {
-        throw new Error(String(completeJson?.msg || completeJson?.error || '云盘文件合并校验失败'));
+        throw new Error(String(completeJson?.msg || completeJson?.error || '雲端硬碟檔案合併校驗失敗'));
       }
       bssFileHash = String(completeJson?.data?.['x-bss-filename'] || bssFileHash).trim();
     } else {
@@ -3941,7 +3941,7 @@ export const kugouApi = {
       (addRes.status >= 200 && addRes.status < 300 && addBody?.status !== 0 && !addBody?.errcode);
 
     if (!statusOk) {
-      throw new Error(String(addBody?.msg || addBody?.errmsg || addBody?.error || '写入云盘目录失败'));
+      throw new Error(String(addBody?.msg || addBody?.errmsg || addBody?.error || '寫入雲端硬碟目錄失敗'));
     }
 
     return {
@@ -3952,7 +3952,7 @@ export const kugouApi = {
       hashStd,
       albumAudioId,
       audioId,
-      message: instantUpload ? '云端秒传成功' : '上传并入库成功',
+      message: instantUpload ? '雲端秒傳成功' : '上傳併入庫成功',
     };
   },
 
@@ -4045,7 +4045,7 @@ export const kugouApi = {
   }): Promise<PlaylistImportTaskResult> {
     const cleanUrl = (payload.url || '').trim();
     if (!cleanUrl) {
-      return { ok: false, message: '请输入外部歌单分享链接' };
+      return { ok: false, message: '請輸入外部播放清單分享連結' };
     }
     const res = await callKugouRoute('/playlist/import', {
       operation: 'add_task',
@@ -4061,7 +4061,7 @@ export const kugouApi = {
       taskId: data.task_id || data.id ? String(data.task_id ?? data.id) : undefined,
       listId: data.listid ? String(data.listid) : undefined,
       status: Number(data.status ?? body.status ?? 0),
-      message: String(body.error_msg || body.msg || (statusOk ? '已提交歌单导入任务' : '导入任务提交失败')),
+      message: String(body.error_msg || body.msg || (statusOk ? '已提交播放清單匯入任務' : '匯入任務提交失敗')),
     };
   },
 
@@ -4088,7 +4088,7 @@ export const kugouApi = {
       .map((item: any) => ({
         id: String(item.global_collection_id ?? item.specialid ?? item.id ?? ''),
         globalCollectionId: String(item.global_collection_id ?? item.gid ?? item.specialid ?? ''),
-        name: String(item.specialname ?? item.name ?? '精选歌单'),
+        name: String(item.specialname ?? item.name ?? '精選播放清單'),
         coverUrl: fixCoverUrl(item.imgurl ?? item.flexible_cover ?? item.pic ?? '', 400),
         trackCount: Number(item.songcount ?? item.song_count ?? 0),
         creator: String(item.nickname ?? item.username ?? ''),
@@ -4177,10 +4177,10 @@ export const kugouApi = {
       }
     };
     pushUrl('超清 1080P', mvData?.sq?.downurl || mvData?.hd?.downurl, 1080);
-    pushUrl('高清 720P', mvData?.rq?.downurl || mvData?.sd?.downurl, 720);
-    pushUrl('标清', mvData?.le?.downurl || mvData?.ld?.downurl, 480);
+    pushUrl('高畫質 720P', mvData?.rq?.downurl || mvData?.sd?.downurl, 720);
+    pushUrl('標清', mvData?.le?.downurl || mvData?.ld?.downurl, 480);
     for (const u of extractUrlsFromPayload(data)) {
-      pushUrl('标准 MP4', u);
+      pushUrl('標準 MP4', u);
     }
     if (!streamUrls.length) return null;
     return {
@@ -4253,7 +4253,7 @@ export const kugouApi = {
       };
     } catch (err: any) {
       const info = extractKugouErrorInfo(err);
-      return { ok: false, message: info.message || '下线设备失败' };
+      return { ok: false, message: info.message || '下線裝置失敗' };
     }
   },
 };
@@ -4276,13 +4276,13 @@ export interface KugouLoginDeviceItem {
 }
 
 const KUGOU_LOGIN_TYPE_LABELS: Record<string, string> = {
-  '0': '账号密码',
-  '1': '手机',
+  '0': '帳號密碼',
+  '1': '手機',
   '2': '微信',
   '3': 'QQ',
-  '4': '苹果',
+  '4': '蘋果',
   '5': '微博',
-  '6': '扫码',
+  '6': '掃碼',
 };
 
 function formatKugouDeviceTime(raw: unknown): { text: string; ms: number } {
@@ -4320,7 +4320,7 @@ export function parseKugouLoginDevicesResponse(
     (status === undefined || status === null || Number(status) === 1);
 
   if (!ok) {
-    const msg = String(b.error ?? b.errmsg ?? b.msg ?? '').trim() || '获取登录设备失败，登录状态可能已失效';
+    const msg = String(b.error ?? b.errmsg ?? b.msg ?? '').trim() || '獲取登入裝置失敗，登入狀態可能已失效';
     return { ok: false, errorMessage: msg, devices: [] };
   }
 
@@ -4355,16 +4355,16 @@ export function parseKugouLoginDevicesResponse(
         rawModel ||
         (rawPlatform
           ? /安卓|android/i.test(rawPlatform)
-            ? '酷狗 Android 客户端'
+            ? '酷狗 Android 客戶端'
             : rawPlatform
           : appId === '3116'
-            ? '酷狗概念版设备'
+            ? '酷狗概念版裝置'
             : appId === '1001'
-              ? '酷狗电脑端'
-              : `登录设备 ${idx + 1}`);
+              ? '酷狗電腦端'
+              : `登入裝置 ${idx + 1}`);
       const platform =
         rawPlatform ||
-        (appId === '3116' ? '酷狗概念版' : appId === '1001' ? 'Windows PC' : appId === '1014' ? '网页端' : '在线客户端');
+        (appId === '3116' ? '酷狗概念版' : appId === '1001' ? 'Windows PC' : appId === '1014' ? '網頁端' : '線上客戶端');
       const loginTypeCode = String(item.login_type ?? '').trim();
       const loginTypeLabel = KUGOU_LOGIN_TYPE_LABELS[loginTypeCode] || '';
       const rawLoc = String(item.loc ?? item.ip ?? item.city ?? item.location ?? '').trim();
@@ -4484,7 +4484,7 @@ export function extractAccountFromLogin(body: Record<string, any>): AccountProfi
     token,
     t1: data?.t1 ? String(data.t1) : undefined,
     vipToken: data?.vip_token ? String(data.vip_token).trim() || undefined : body?.vip_token ? String(body.vip_token).trim() || undefined : undefined,
-    nickname: String(data?.nickname || data?.username || `用户 ${userid}`),
+    nickname: String(data?.nickname || data?.username || `使用者 ${userid}`),
     avatar: fixCoverUrl(data?.pic || data?.avatar || '', 240),
     vipType: Number(data?.vip_type ?? 0),
     isVip: Number(data?.is_vip ?? 0) === 1,

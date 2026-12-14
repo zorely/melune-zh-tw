@@ -54,7 +54,7 @@ const filterInputRef = ref<HTMLInputElement | null>(null);
 const tableRef = ref<InstanceType<typeof DesktopSongTable> | null>(null);
 
 const id = computed(() => decodeURIComponent(String(route.params.id || '')));
-const queryName = computed(() => String(route.query.name || '歌单'));
+const queryName = computed(() => String(route.query.name || '播放清單'));
 const queryCover = computed(() => String(route.query.cover || ''));
 const queryListId = computed(() => String(route.query.listId || ''));
 const queryIsFavorite = computed(() => route.query.favorite === '1');
@@ -146,13 +146,13 @@ async function handleRemoveAllDuplicates() {
     );
     if (removed > 0) {
       applyRemovedTracksLocally(dupes);
-      ui.showToast(`已清理 ${removed} 首重复歌曲`);
+      ui.showToast(`已清理 ${removed} 首重複歌曲`);
       dedupeModalOpen.value = false;
     } else {
-      ui.showToast('未发现可清理的重复曲目');
+      ui.showToast('未發現可清理的重複曲目');
     }
   } catch (e: any) {
-    ui.showToast(e?.message || '去重失败，请稍后重试');
+    ui.showToast(e?.message || '去重失敗，請稍後重試');
   } finally {
     deduping.value = false;
   }
@@ -411,14 +411,14 @@ async function exportPlaylistJson() {
   );
   if (isDesktopRuntime()) {
     const res = await tauriSystemBridge.saveTextFile(`${name.value || 'playlist'}.json`, payload).catch(() => null);
-    if (res?.saved) ui.showToast('歌单已导出为 JSON 文件');
+    if (res?.saved) ui.showToast('播放清單已匯出為 JSON 檔案');
   } else {
     const blob = new Blob([payload], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `${name.value || 'playlist'}.json`;
     a.click();
-    ui.showToast('歌单已导出');
+    ui.showToast('播放清單已匯出');
   }
 }
 
@@ -480,7 +480,7 @@ onUnmounted(() => {
             ref="filterInputRef"
             v-model="searchQuery"
             type="text"
-            placeholder="搜索歌名、歌手或专辑…"
+            placeholder="搜尋歌名、歌手或專輯…"
             class="flex-1 min-w-0 bg-transparent border-0 outline-none text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
           />
           <button
@@ -509,23 +509,23 @@ onUnmounted(() => {
                 ? 'text-[var(--text-primary)] border-[var(--accent)]/45 hover:border-[var(--accent)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             "
-            title="扫描歌单中的重复曲目并一键去重"
+            title="掃描播放清單中的重複曲目並一鍵去重"
             data-desktop-playlist-dedupe-btn
             @click="dedupeModalOpen = true"
           >
             <Icon :icon="iconChecks" class="w-4 h-4" :class="duplicateReport.duplicateSongs.length > 0 ? 'am-accent-text' : ''" />
-            <span>{{ duplicateReport.duplicateSongs.length > 0 ? `查重 (${duplicateReport.duplicateSongs.length})` : '歌单查重' }}</span>
+            <span>{{ duplicateReport.duplicateSongs.length > 0 ? `查重 (${duplicateReport.duplicateSongs.length})` : '播放清單查重' }}</span>
           </button>
 
           <button
             v-if="filteredSongs.length > 0"
             type="button"
             class="dt-liquid-pill h-9 px-3.5 rounded-full text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            title="导出歌单曲目 JSON"
+            title="匯出播放清單曲目 JSON"
             @click="exportPlaylistJson"
           >
             <Icon :icon="iconFileExport" class="w-4 h-4 text-[var(--text-secondary)]" />
-            <span>导出歌单</span>
+            <span>匯出播放清單</span>
           </button>
 
           <button
@@ -568,12 +568,12 @@ onUnmounted(() => {
         <div class="dt-popover w-[480px] max-w-full max-h-[75vh] rounded-[22px] p-5 flex flex-col gap-3.5">
           <div class="flex items-center justify-between gap-2">
             <div>
-              <h3 class="m-0 text-[16px] font-bold text-[var(--text-primary)]">歌单重复曲目扫描</h3>
+              <h3 class="m-0 text-[16px] font-bold text-[var(--text-primary)]">播放清單重複曲目掃描</h3>
               <p class="m-0 mt-0.5 text-[12px] text-[var(--text-secondary)]">
                 {{
                   duplicateReport.groups.length > 0
-                    ? `发现 ${duplicateReport.groups.length} 组重复，共 ${duplicateReport.duplicateSongs.length} 首多余副本（自动保留最高音质版本）`
-                    : '太干净了！当前歌单未发现重复曲目'
+                    ? `發現 ${duplicateReport.groups.length} 組重複，共 ${duplicateReport.duplicateSongs.length} 首多餘副本（自動保留最高音質版本）`
+                    : '太乾淨了！當前播放清單未發現重複曲目'
                 }}
               </p>
             </div>
@@ -601,7 +601,7 @@ onUnmounted(() => {
                 </div>
               </div>
               <span class="px-2 py-0.5 rounded-full text-[11px] font-bold pt-tone-warning shrink-0 tabular-nums">
-                重复 ×{{ group.duplicates.length + 1 }}
+                重複 ×{{ group.duplicates.length + 1 }}
               </span>
             </div>
           </div>
@@ -612,7 +612,7 @@ onUnmounted(() => {
               class="h-9 px-4 rounded-full border-0 bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[12.5px] font-semibold cursor-pointer"
               @click="dedupeModalOpen = false"
             >
-              关闭
+              關閉
             </button>
             <button
               v-if="duplicateReport.duplicateSongs.length > 0 && isOwner"
@@ -623,7 +623,7 @@ onUnmounted(() => {
               @click="handleRemoveAllDuplicates"
             >
               <Icon :icon="iconTrash" class="w-4 h-4" />
-              <span>{{ deduping ? '正在清理…' : `一键移除 ${duplicateReport.duplicateSongs.length} 首重复` }}</span>
+              <span>{{ deduping ? '正在清理…' : `一鍵移除 ${duplicateReport.duplicateSongs.length} 首重複` }}</span>
             </button>
           </div>
         </div>

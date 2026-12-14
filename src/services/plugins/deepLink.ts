@@ -52,7 +52,7 @@ export function normalizeRegistryUrl(rawInput: string): string {
 }
 
 /**
- * Parses a MELUNE extension deep link:
+ * Parses a MIYIN extension deep link:
  * - `melune://ext/install?registry=<httpsUrl>&id=<pluginId>`
  * - `melune://ext/registry?url=<httpsUrl>`
  * Rejects any unsafe or non-HTTPS target URL.

@@ -39,8 +39,8 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Lightweight, zero-dependency symmetric MELUNE Connect 2.0 LAN Host Server for Android Phones & Tablets.
- * Speaks the exact same `/api/v1/...` HTTP/1.1 + UDP 43827 discovery protocol as MELUNE PC `connect.rs`,
+ * Lightweight, zero-dependency symmetric MIYIN Connect 2.0 LAN Host Server for Android Phones & Tablets.
+ * Speaks the exact same `/api/v1/...` HTTP/1.1 + UDP 43827 discovery protocol as MIYIN PC `connect.rs`,
  * enabling full 3-device Phone <-> Tablet <-> PC remote control, queue handoff, Push-Next,
  * live lyrics/scrubber sync, stats merge, and reverse local lossless NAS streaming (`content://` & `file://`).
  */
@@ -268,7 +268,7 @@ class MeluneLanHostServer(
                 id = id,
                 path = path,
                 title = item.optString("title", "未知歌曲"),
-                artist = item.optString("artist", "本地音乐"),
+                artist = item.optString("artist", "本地音樂"),
                 album = item.optString("album", deviceName),
                 duration = item.optLong("duration", 0L).coerceAtLeast(0L),
                 sizeBytes = item.optLong("sizeBytes", 0L).coerceAtLeast(0L),
@@ -479,7 +479,7 @@ class MeluneLanHostServer(
             }
 
             if (!discoveryEnabled.get()) {
-                sendJson(out, 503, JSONObject().put("ok", false).put("error", "设备当前未开启被控接力"))
+                sendJson(out, 503, JSONObject().put("ok", false).put("error", "裝置當前未開啟被控接力"))
                 return
             }
 
@@ -493,12 +493,12 @@ class MeluneLanHostServer(
                 }
                 val peer = lookupToken(bearer)
                 if (peer == null) {
-                    sendJson(out, 401, JSONObject().put("ok", false).put("error", "未授权，请重新配对"))
+                    sendJson(out, 401, JSONObject().put("ok", false).put("error", "未授權，請重新配對"))
                     return
                 }
                 val streamLen = (headers["content-length"]?.toLongOrNull() ?: 0L).coerceIn(0L, 256L * 1024L * 1024L)
                 if (streamLen <= 0L) {
-                    sendJson(out, 400, JSONObject().put("ok", false).put("error", "传输音频内容为空"))
+                    sendJson(out, 400, JSONObject().put("ok", false).put("error", "傳輸音訊內容為空"))
                     return
                 }
                 socket.soTimeout = 60_000
@@ -542,7 +542,7 @@ class MeluneLanHostServer(
                 val parsed = runCatching { JSONObject(bodyStr) }.getOrDefault(JSONObject())
                 val nonce = parsed.optString("nonce")
                 val cid = parsed.optString("clientDeviceId")
-                val cname = parsed.optString("clientDeviceName", "弥音设备")
+                val cname = parsed.optString("clientDeviceName", "迷音裝置")
                 val cplat = parsed.optString("platform", "windows")
                 val proof = parsed.optString("proof")
                 val issued = verifyAutoAuth(nonce, cid, cname, cplat, peerIp, proof)
@@ -560,7 +560,7 @@ class MeluneLanHostServer(
                         },
                     )
                 } else {
-                    sendJson(out, 403, JSONObject().put("ok", false).put("error", "账号指纹或自动握手校验失败"))
+                    sendJson(out, 403, JSONObject().put("ok", false).put("error", "帳號指紋或自動握手校驗失敗"))
                 }
                 return
             }
@@ -569,7 +569,7 @@ class MeluneLanHostServer(
                 val parsed = runCatching { JSONObject(bodyStr) }.getOrDefault(JSONObject())
                 val inputPin = parsed.optString("pin").trim()
                 val cid = parsed.optString("clientDeviceId").ifEmpty { "peer-${randomHex(4)}" }
-                val cname = parsed.optString("clientDeviceName", "弥音设备")
+                val cname = parsed.optString("clientDeviceName", "迷音裝置")
                 val cplat = parsed.optString("platform", "windows")
                 if (inputPin.isNotEmpty() && constantTimeEquals(inputPin, pin)) {
                     val token = issueTokenForClient(cid, cname, cplat, peerIp)
@@ -586,7 +586,7 @@ class MeluneLanHostServer(
                         },
                     )
                 } else {
-                    sendJson(out, 403, JSONObject().put("ok", false).put("error", "配对码错误或已过期"))
+                    sendJson(out, 403, JSONObject().put("ok", false).put("error", "配對碼錯誤或已過期"))
                 }
                 return
             }
@@ -598,7 +598,7 @@ class MeluneLanHostServer(
             }
             val peer = lookupToken(bearer)
             if (peer == null) {
-                sendJson(out, 401, JSONObject().put("ok", false).put("error", "未授权，请重新配对"))
+                sendJson(out, 401, JSONObject().put("ok", false).put("error", "未授權，請重新配對"))
                 return
             }
 
@@ -804,7 +804,7 @@ class MeluneLanHostServer(
         }
         val peer = PeerClient(
             deviceId = cid,
-            deviceName = cname.ifEmpty { "弥音设备" },
+            deviceName = cname.ifEmpty { "迷音裝置" },
             platform = cplat.ifEmpty { "windows" },
             hostIp = peerIp,
             port = 0,
@@ -869,12 +869,12 @@ class MeluneLanHostServer(
                 val values = ContentValues().apply {
                     put(MediaStore.Audio.Media.DISPLAY_NAME, safeName)
                     put(MediaStore.Audio.Media.MIME_TYPE, mime)
-                    put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/MELUNE")
+                    put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/MIYIN")
                     put(MediaStore.Audio.Media.IS_PENDING, 1)
                 }
                 val resolver = appContext.contentResolver
                 val itemUri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: throw IllegalStateException("无法写入系统音乐目录")
+                    ?: throw IllegalStateException("無法寫入系統音樂目錄")
                 try {
                     resolver.openOutputStream(itemUri)?.use { dst ->
                         val buf = ByteArray(64 * 1024)
@@ -888,7 +888,7 @@ class MeluneLanHostServer(
                             remaining -= n.toLong()
                         }
                         dst.flush()
-                    } ?: throw IllegalStateException("无法打开写入流")
+                    } ?: throw IllegalStateException("無法開啟寫入流")
                     val doneVals = ContentValues().apply {
                         put(MediaStore.Audio.Media.IS_PENDING, 0)
                     }
@@ -901,7 +901,7 @@ class MeluneLanHostServer(
             } else {
                 val baseDir = appContext.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
                     ?: File(appContext.filesDir, "Music")
-                val targetDir = File(baseDir, "MELUNE").apply { mkdirs() }
+                val targetDir = File(baseDir, "MIYIN").apply { mkdirs() }
                 val targetFile = File(targetDir, safeName)
                 FileOutputStream(targetFile).use { dst ->
                     val buf = ByteArray(64 * 1024)
@@ -943,7 +943,7 @@ class MeluneLanHostServer(
                 },
             )
         } catch (e: Exception) {
-            sendJson(out, 500, JSONObject().put("ok", false).put("error", e.message ?: "保存音频失败"))
+            sendJson(out, 500, JSONObject().put("ok", false).put("error", e.message ?: "儲存音訊失敗"))
         }
     }
 
@@ -1016,7 +1016,7 @@ class MeluneLanHostServer(
             } else {
                 val f = resolveLocalFile(entry.path)
                 if (!f.isFile) {
-                    sendJson(out, 404, JSONObject().put("ok", false).put("error", "本地音频文件不存在"))
+                    sendJson(out, 404, JSONObject().put("ok", false).put("error", "本地音訊檔案不存在"))
                     return
                 }
                 totalLen = f.length()
@@ -1024,7 +1024,7 @@ class MeluneLanHostServer(
             }
 
             if (totalLen <= 0L) {
-                sendJson(out, 404, JSONObject().put("ok", false).put("error", "无法读取音频文件长度"))
+                sendJson(out, 404, JSONObject().put("ok", false).put("error", "無法讀取音訊檔案長度"))
                 return
             }
 
@@ -1131,7 +1131,7 @@ class MeluneLanHostServer(
                 if (token.isEmpty() || cid.isEmpty()) continue
                 authorizedTokens[token] = PeerClient(
                     deviceId = cid,
-                    deviceName = obj.optString("deviceName", "弥音设备"),
+                    deviceName = obj.optString("deviceName", "迷音裝置"),
                     platform = obj.optString("platform", "windows"),
                     hostIp = obj.optString("hostIp", ""),
                     port = 0,
@@ -1203,7 +1203,7 @@ class MeluneLanHostServer(
 
     private fun buildDefaultDeviceName(plat: String): String {
         val model = Build.MODEL?.trim().orEmpty()
-        val suffix = if (plat == "android-tablet") "弥音平板" else "弥音手机"
+        val suffix = if (plat == "android-tablet") "迷音平板" else "迷音手機"
         return if (model.isNotEmpty()) "$model · $suffix" else suffix
     }
 

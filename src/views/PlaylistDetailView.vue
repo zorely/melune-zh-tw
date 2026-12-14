@@ -100,7 +100,7 @@ const syncProgressCount = ref(0);
 const scrollTop = ref(0);
 const scrollContainerRef = ref<HTMLElement | null>(null);
 
-// Persistent per-playlist sort mode with global default fallback ("我喜欢" defaults to 'newest')
+// Persistent per-playlist sort mode with global default fallback ("我喜歡" defaults to 'newest')
 const sortMode = ref<PlaylistSortMode>(
   isFavorite.value ? 'newest' : settings.defaultPlaylistSort || 'default',
 );

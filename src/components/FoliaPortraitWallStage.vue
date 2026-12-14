@@ -204,7 +204,7 @@ const wallItems = computed<PortraitWallTileItem[]>(() => {
         artistMap.set(key, {
           id: `art-${key}`,
           title: cleanName,
-          subtitle: '歌手主页',
+          subtitle: '歌手主頁',
           coverUrl: normalizedCover,
           kind: 'artists',
           shape: 'circle',
@@ -524,10 +524,10 @@ function renderWall(nowMs: number) {
     ctx.textBaseline = 'middle';
     const emptyText =
       activeTab.value === 'playlists'
-        ? '暂无歌单，登录后即自动呈现您的云端歌单封面'
+        ? '暫無播放清單，登入後即自動呈現您的雲端播放清單封面'
         : activeTab.value === 'artists'
-          ? '暂无歌手记录，先听几首歌吧'
-          : '暂无封面内容，播放或收藏歌曲后即可呈现视界墙';
+          ? '暫無歌手記錄，先聽幾首歌吧'
+          : '暫無封面內容，播放或收藏歌曲後即可呈現視界牆';
     ctx.fillText(emptyText, viewW * 0.5, viewH * 0.5);
     return;
   }
@@ -792,7 +792,7 @@ async function openAlbumDetailItem(item: PortraitWallTileItem) {
   try {
     let targetId = String(item.albumId || '').trim();
     if (!targetId) {
-      ui.showToast('正在加载专辑详情...', 1200);
+      ui.showToast('正在載入專輯詳情...', 1200);
       const q = [item.albumName || item.title, item.artistName || item.subtitle].filter(Boolean).join(' ');
       const found = await kugouApi.searchAlbums(q, 1, 6).catch(() => []);
       const exact =
@@ -800,7 +800,7 @@ async function openAlbumDetailItem(item: PortraitWallTileItem) {
       if (exact?.id) targetId = exact.id;
     }
     if (!targetId) {
-      ui.showToast('暂未找到对应在线专辑详情');
+      ui.showToast('暫未找到對應線上專輯詳情');
       return;
     }
     closeWallAndNowPlaying();
@@ -826,7 +826,7 @@ async function openArtistDetailItem(item: PortraitWallTileItem) {
       { id: item.artistId || '', name: item.artistName || item.title },
       router,
       ui,
-      { resolving: '正在前往歌手主页...', notFound: '暂未匹配到该歌手主页' },
+      { resolving: '正在前往歌手主頁...', notFound: '暫未匹配到該歌手主頁' },
     );
     if (ok) {
       closeWallAndNowPlaying();
@@ -947,7 +947,7 @@ function openNowPlayingFromPill() {
 function openLandscapeFromWall() {
   echoSystem.haptic('light');
   if (!player.currentSong) {
-    ui.showToast('请先点选一首歌曲再进入横屏矩阵');
+    ui.showToast('請先點擊一首歌曲再進入橫屏矩陣');
     return;
   }
   ui.portraitCoverWallOpen = false;
@@ -1038,7 +1038,7 @@ onUnmounted(() => {
       <header class="pw-header">
         <div class="flex items-center justify-between gap-2">
           <div class="pw-brand-pill px-3.5 py-1.5 rounded-full inline-flex items-center gap-2">
-            <span class="text-[16px] font-bold tracking-tight text-white">封面视界</span>
+            <span class="text-[16px] font-bold tracking-tight text-white">封面視界</span>
             <span class="text-[11px] font-semibold text-white/65 tabular-nums">{{ wallItems.length }}</span>
           </div>
 
@@ -1050,12 +1050,12 @@ onUnmounted(() => {
               data-portrait-wall-queue-btn
               @click="switchTab(activeTab === 'queue' ? 'albums' : 'queue')"
             >
-              在播队列
+              在播佇列
             </button>
             <button
               type="button"
               class="pw-circle-btn am-tap"
-              aria-label="视图回中"
+              aria-label="查看回中"
               @click="recenterWall"
             >
               <Icon :icon="iconCrosshair" class="w-4.5 h-4.5 text-white/90" />
@@ -1063,7 +1063,7 @@ onUnmounted(() => {
             <button
               type="button"
               class="pw-circle-btn am-tap"
-              aria-label="退出封面视界"
+              aria-label="退出封面視界"
               data-portrait-wall-close
               @click="ui.portraitCoverWallOpen = false"
             >
@@ -1087,7 +1087,7 @@ onUnmounted(() => {
               :class="{ 'is-active': activeTab === 'playlists' }"
               @click="switchTab('playlists')"
             >
-              歌单
+              播放清單
             </button>
             <button
               type="button"
@@ -1095,7 +1095,7 @@ onUnmounted(() => {
               :class="{ 'is-active': activeTab === 'albums' }"
               @click="switchTab('albums')"
             >
-              专辑
+              專輯
             </button>
             <button
               type="button"
@@ -1129,7 +1129,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="pw-dock-circle am-tap"
-          aria-label="横屏封面矩阵"
+          aria-label="橫屏封面矩陣"
           @click="openLandscapeFromWall"
         >
           <Icon :icon="iconDisc" class="w-5 h-5 text-white/92" />
@@ -1153,16 +1153,16 @@ onUnmounted(() => {
           </div>
           <div class="min-w-0 flex-1">
             <div class="text-[13px] font-semibold text-white truncate leading-tight">
-              {{ player.currentSong?.title || '点选封面开始聆听' }}
+              {{ player.currentSong?.title || '點擊封面開始聆聽' }}
             </div>
             <div class="text-[11px] text-white/65 truncate leading-tight mt-0.5">
-              {{ player.currentSong?.artist || '迷音 · Folia 封面视界' }}
+              {{ player.currentSong?.artist || '迷音 · Folia 封面視界' }}
             </div>
           </div>
           <button
             type="button"
             class="pw-mini-play am-tap"
-            aria-label="播放/暂停"
+            aria-label="播放/暫停"
             @click.stop="player.togglePlay()"
           >
             <Icon

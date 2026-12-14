@@ -23,13 +23,13 @@ export interface SongEffectOption {
  * Track 0 = 伴奏, Track 1 = 人声, enabling 0ms in-place track flips.
  */
 export const SONG_EFFECT_OPTIONS: SongEffectOption[] = [
-  { id: 'off', label: '原声' },
-  { id: 'piano', label: '钢琴', apiEffect: 'piano', audioTrackIndex: -1 },
-  { id: 'vocal', label: '人声', apiEffect: 'acappella', audioTrackIndex: 1 },
+  { id: 'off', label: '原聲' },
+  { id: 'piano', label: '鋼琴', apiEffect: 'piano', audioTrackIndex: -1 },
+  { id: 'vocal', label: '人聲', apiEffect: 'acappella', audioTrackIndex: 1 },
   { id: 'accompany', label: '伴奏', apiEffect: 'acappella', audioTrackIndex: 0 },
   { id: 'subwoofer', label: '骨笛', apiEffect: 'subwoofer', audioTrackIndex: -1 },
-  { id: 'ancient', label: '尤克里里', apiEffect: 'ancient', audioTrackIndex: -1 },
-  { id: 'surnay', label: '唢呐', apiEffect: 'surnay', audioTrackIndex: -1 },
+  { id: 'ancient', label: '尤克里裡', apiEffect: 'ancient', audioTrackIndex: -1 },
+  { id: 'surnay', label: '嗩吶', apiEffect: 'surnay', audioTrackIndex: -1 },
   { id: 'dj', label: 'DJ', apiEffect: 'dj', audioTrackIndex: -1 },
 ];
 

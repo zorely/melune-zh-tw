@@ -422,7 +422,7 @@ onUnmounted(() => {
       <DesktopPlaybackOptionsPopover :open="desktop.activeDockPopover === 'playbackOptions'" />
     </div>
 
-    <!-- Anchored MELUNE Connect Zero-Friction Device Handoff Popover -->
+    <!-- Anchored MIYIN Connect Zero-Friction Device Handoff Popover -->
     <div
       class="absolute right-2 bottom-[80px] z-[96] pointer-events-auto"
       data-dock-popover-layer="connect"
@@ -778,7 +778,7 @@ onUnmounted(() => {
           <Icon :icon="iconMessageCircle" class="w-[17px] h-[17px]" />
         </button>
 
-        <!-- Plugin-Gated MELUNE Connect Device Handoff Button -->
+        <!-- Plugin-Gated MIYIN Connect Device Handoff Button -->
         <button
           v-if="plugins.hasDeviceConnectCapability"
           ref="connectAnchorRef"
@@ -791,7 +791,7 @@ onUnmounted(() => {
                 ? 'bg-transparent text-[var(--tone-success-fg)] hover:bg-[var(--dt-hover-row)]'
                 : 'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--dt-hover-row)] hover:text-[var(--text-primary)]'
           "
-          title="迷音接力 · 多设备联动"
+          title="迷音接力 · 多裝置聯動"
           data-dock-connect-btn
           @click.stop="toggleConnectPopover"
         >

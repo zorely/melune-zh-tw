@@ -271,7 +271,7 @@ fn format_label_for_ext(ext: &str, path: &Path) -> String {
 fn is_recording_folder(name: &str) -> bool {
     let lower = name.to_lowercase();
     lower.contains("record")
-        || lower.contains("录音")
+        || lower.contains("录音") || lower.contains("錄音")
         || lower.contains("voice")
         || lower.contains("wechat")
         || lower.contains("callrec")
@@ -589,7 +589,7 @@ pub async fn echo_sys_pick_audio_files(app: AppHandle) -> Result<PickedLocalFile
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .file()
-        .add_filter("音频文件", &AUDIO_EXTENSIONS)
+        .add_filter("音訊檔案", &AUDIO_EXTENSIONS)
         .pick_files(move |files| {
             let _ = tx.send(files);
         });
@@ -670,7 +670,7 @@ pub async fn echo_sys_import_dropped_audio(
         .map(|e| e.to_lowercase())
         .unwrap_or_default();
     if !AUDIO_EXTENSIONS.contains(&ext.as_str()) {
-        return Err(format!("不支持的音频格式: .{ext}"));
+        return Err(format!("不支援的音訊格式: .{ext}"));
     }
 
     let cache_root = app
@@ -683,19 +683,19 @@ pub async fn echo_sys_import_dropped_audio(
     tokio::task::spawn_blocking(move || {
         let bytes = BASE64
             .decode(data_base64.trim())
-            .map_err(|e| format!("音频数据解码失败: {e}"))?;
+            .map_err(|e| format!("音訊資料解碼失敗: {e}"))?;
         if bytes.is_empty() {
-            return Err("音频文件为空".to_string());
+            return Err("音訊檔案為空".to_string());
         }
-        fs::create_dir_all(&drop_dir).map_err(|e| format!("创建临时音频目录失败: {e}"))?;
+        fs::create_dir_all(&drop_dir).map_err(|e| format!("建立臨時音訊目錄失敗: {e}"))?;
         let hash = sha256_short(&bytes);
         let safe_name = sanitize_file_name(&file_name);
         let target_path = drop_dir.join(format!("{hash}_{safe_name}"));
         if !target_path.exists() {
-            fs::write(&target_path, &bytes).map_err(|e| format!("写入拖拽音频失败: {e}"))?;
+            fs::write(&target_path, &bytes).map_err(|e| format!("寫入拖拽音訊失敗: {e}"))?;
         }
         let mut info = probe_single_audio_file(&target_path, &cover_cache_dir)
-            .ok_or_else(|| "无法解析该音频文件的元数据".to_string())?;
+            .ok_or_else(|| "無法解析該音訊檔案的後設資料".to_string())?;
         // Preserve original file name / clean stem when tags are missing
         let orig_stem = Path::new(&file_name)
             .file_stem()
@@ -709,7 +709,7 @@ pub async fn echo_sys_import_dropped_audio(
         Ok(info)
     })
     .await
-    .map_err(|e| format!("导入拖拽音频失败: {e}"))?
+    .map_err(|e| format!("匯入拖拽音訊失敗: {e}"))?
 }
 
 #[tauri::command]
@@ -916,7 +916,9 @@ pub async fn echo_sys_scan_local_audio(
                 is_recording_like: is_recording_folder(&name),
                 is_recommended_music: name.to_lowercase().contains("music")
                     || name.to_lowercase().contains("melune")
-                    || name.contains("音乐"),
+                    || name.contains("音乐")
+                    || name.contains("音樂")
+                    || name.to_lowercase().contains("miyin"),
                 name,
                 path,
                 count,
@@ -1008,7 +1010,7 @@ pub async fn echo_sys_download_audio(
         dirs::audio_dir()
             .or_else(dirs::download_dir)
             .unwrap_or_else(std::env::temp_dir)
-            .join("MELUNE")
+            .join("MIYIN")
     };
 
     let target_dir = match options
@@ -1022,7 +1024,7 @@ pub async fn echo_sys_download_audio(
     };
 
     fs::create_dir_all(&target_dir)
-        .map_err(|e| format!("无法创建下载目录 {}: {e}", target_dir.display()))?;
+        .map_err(|e| format!("無法建立下載目錄 {}: {e}", target_dir.display()))?;
 
     let clean_name = sanitize_file_name(&options.base_file_name);
     let clean_ext = options
@@ -1075,13 +1077,13 @@ pub async fn echo_sys_download_audio(
             .headers(headers)
             .send()
             .await
-            .map_err(|e| format!("下载请求失败: {e}"))?;
+            .map_err(|e| format!("下載請求失敗: {e}"))?;
         if !resp.status().is_success() {
-            return Err(format!("音频下载失败 (HTTP {})", resp.status().as_u16()));
+            return Err(format!("音訊下載失敗 (HTTP {})", resp.status().as_u16()));
         }
         let total_bytes = resp.content_length().unwrap_or(0);
         let mut file = File::create(&tmp_path)
-            .map_err(|e| format!("无法创建临时文件: {e}"))?;
+            .map_err(|e| format!("無法建立臨時檔案: {e}"))?;
 
         let mut stream = resp.bytes_stream();
         let mut received: u64 = 0;
@@ -1089,12 +1091,12 @@ pub async fn echo_sys_download_audio(
         let mut last_emit = Instant::now();
 
         while let Some(chunk_res) = tokio::select! {
-            _ = token.cancelled() => return Err("下载已取消".to_string()),
+            _ = token.cancelled() => return Err("下載已取消".to_string()),
             next = stream.next() => next,
         } {
-            let chunk = chunk_res.map_err(|e| format!("下载流读取失败: {e}"))?;
+            let chunk = chunk_res.map_err(|e| format!("下載流讀取失敗: {e}"))?;
             file.write_all(&chunk)
-                .map_err(|e| format!("写入本地文件失败: {e}"))?;
+                .map_err(|e| format!("寫入本地檔案失敗: {e}"))?;
             received = received.saturating_add(chunk.len() as u64);
 
             if last_emit.elapsed().as_millis() >= 180 {
@@ -1113,9 +1115,9 @@ pub async fn echo_sys_download_audio(
                 last_emit = Instant::now();
             }
         }
-        file.flush().map_err(|e| format!("刷新文件失败: {e}"))?;
+        file.flush().map_err(|e| format!("重新整理檔案失敗: {e}"))?;
         drop(file);
-        fs::rename(&tmp_path, &final_path).map_err(|e| format!("保存目标文件失败: {e}"))?;
+        fs::rename(&tmp_path, &final_path).map_err(|e| format!("儲存目標檔案失敗: {e}"))?;
 
         let mut tagged = false;
         if options.embed_tags.unwrap_or(true) {
@@ -1218,9 +1220,9 @@ pub fn echo_sys_cancel_download(
 
 pub fn probe_upload_file_sync(path: &Path) -> Result<UploadAudioProbeResult, String> {
     if !path.is_file() {
-        return Err("文件不存在或无法读取".to_string());
+        return Err("檔案不存在或無法讀取".to_string());
     }
-    let meta = fs::metadata(path).map_err(|e| format!("读取文件信息失败: {e}"))?;
+    let meta = fs::metadata(path).map_err(|e| format!("讀取檔案資訊失敗: {e}"))?;
     let size_bytes = meta.len();
     let file_name = path
         .file_name()
@@ -1264,11 +1266,11 @@ pub fn probe_upload_file_sync(path: &Path) -> Result<UploadAudioProbeResult, Str
     }
 
     let md5 = if supported && !too_large {
-        let mut f = File::open(path).map_err(|e| format!("打开文件计算 MD5 失败: {e}"))?;
+        let mut f = File::open(path).map_err(|e| format!("開啟檔案計算 MD5 失敗: {e}"))?;
         let mut hasher = Md5::new();
         let mut buf = vec![0u8; 64 * 1024];
         loop {
-            let n = f.read(&mut buf).map_err(|e| format!("读取文件失败: {e}"))?;
+            let n = f.read(&mut buf).map_err(|e| format!("讀取檔案失敗: {e}"))?;
             if n == 0 {
                 break;
             }
@@ -1301,9 +1303,9 @@ pub fn read_file_slice_base64_sync(
     length: usize,
 ) -> Result<FileSliceBase64Result, String> {
     if !path.is_file() {
-        return Err("文件不存在".to_string());
+        return Err("檔案不存在".to_string());
     }
-    let meta = fs::metadata(path).map_err(|e| format!("读取文件大小失败: {e}"))?;
+    let meta = fs::metadata(path).map_err(|e| format!("讀取檔案大小失敗: {e}"))?;
     let total = meta.len();
     if offset >= total || length == 0 {
         return Ok(FileSliceBase64Result {
@@ -1313,15 +1315,15 @@ pub fn read_file_slice_base64_sync(
         });
     }
     let want = length.min(MAX_UPLOAD_SLICE_BYTES).min((total - offset) as usize);
-    let mut file = File::open(path).map_err(|e| format!("打开文件失败: {e}"))?;
+    let mut file = File::open(path).map_err(|e| format!("開啟檔案失敗: {e}"))?;
     file.seek(SeekFrom::Start(offset))
-        .map_err(|e| format!("定位文件切片失败: {e}"))?;
+        .map_err(|e| format!("定位檔案切片失敗: {e}"))?;
     let mut buf = vec![0u8; want];
     let mut total_read = 0usize;
     while total_read < want {
         let n = file
             .read(&mut buf[total_read..])
-            .map_err(|e| format!("读取文件切片失败: {e}"))?;
+            .map_err(|e| format!("讀取檔案切片失敗: {e}"))?;
         if n == 0 {
             break;
         }
@@ -1338,7 +1340,7 @@ pub fn read_file_slice_base64_sync(
 
 pub fn scan_folder_upload_paths_sync(folder: &Path) -> Result<ScanUploadFolderResult, String> {
     if !folder.is_dir() {
-        return Err("所选路径不是有效文件夹".to_string());
+        return Err("所選路徑不是有效資料夾".to_string());
     }
     let mut paths = Vec::new();
     let mut skipped_too_large = 0usize;
@@ -1379,7 +1381,7 @@ pub async fn echo_sys_probe_upload_file(path: String) -> Result<UploadAudioProbe
     let clean = normalize_local_fs_path_basic(&path);
     tokio::task::spawn_blocking(move || probe_upload_file_sync(Path::new(&clean)))
         .await
-        .map_err(|e| format!("探针任务失败: {e}"))?
+        .map_err(|e| format!("探針任務失敗: {e}"))?
 }
 
 #[tauri::command]
@@ -1391,7 +1393,7 @@ pub async fn echo_sys_read_file_slice_base64(
     let clean = normalize_local_fs_path_basic(&path);
     tokio::task::spawn_blocking(move || read_file_slice_base64_sync(Path::new(&clean), offset, length))
         .await
-        .map_err(|e| format!("读取分片任务失败: {e}"))?
+        .map_err(|e| format!("讀取分片任務失敗: {e}"))?
 }
 
 #[tauri::command]
@@ -1401,7 +1403,7 @@ pub async fn echo_sys_scan_folder_upload_paths(
     let clean = normalize_local_fs_path_basic(&folder_path);
     tokio::task::spawn_blocking(move || scan_folder_upload_paths_sync(Path::new(&clean)))
         .await
-        .map_err(|e| format!("扫描文件夹任务失败: {e}"))?
+        .map_err(|e| format!("掃描資料夾任務失敗: {e}"))?
 }
 
 const MAX_LYRICS_FILE_BYTES: u64 = 2 * 1024 * 1024;
@@ -1645,7 +1647,7 @@ mod tests {
 
     #[test]
     fn sanitizes_windows_forbidden_filename_chars() {
-        assert_eq!(sanitize_file_name("周杰伦 - 晴天: Live*?.flac"), "周杰伦 - 晴天_ Live__.flac");
+        assert_eq!(sanitize_file_name("周杰倫 - 晴天: Live*?.flac"), "周杰倫 - 晴天_ Live__.flac");
         assert_eq!(sanitize_file_name("   ...  "), "MELUNE_Track");
     }
 
@@ -1764,7 +1766,7 @@ mod tests {
         // GBK: 这是歌词
         assert_eq!(
             decode_lyrics_bytes(&[0xD5, 0xE2, 0xCA, 0xC7, 0xB8, 0xE8, 0xB4, 0xCA]).as_deref(),
-            Some("这是歌词")
+            Some("這是歌詞")
         );
         // Big5: [00:01.00]這是我的歌詞啊
         assert_eq!(
@@ -1792,7 +1794,7 @@ mod tests {
             [0xD5, 0xE2, 0xCA, 0xC7, 0xB8, 0xE8, 0xB4, 0xCA],
         )
         .unwrap();
-        assert_eq!(read_sidecar_lyrics(&audio).as_deref(), Some("这是歌词"));
+        assert_eq!(read_sidecar_lyrics(&audio).as_deref(), Some("這是歌詞"));
         assert_eq!(read_sidecar_lyrics(&dir.join("missing.mp3")), None);
         let _ = fs::remove_dir_all(&dir);
     }

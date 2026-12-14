@@ -23,7 +23,7 @@ const loudness = computed(() => player.loudnessTelemetry);
 
 const formattedSampleRate = computed(() => {
   const sr = spec.value?.sampleRate || 0;
-  if (sr <= 0) return '待解码检测';
+  if (sr <= 0) return '待解碼檢測';
   return `${(sr / 1000).toFixed(sr % 1000 === 0 ? 0 : 1)} kHz`;
 });
 
@@ -34,16 +34,16 @@ const formattedOutputRate = computed(() => {
 
 const transitionLabel = computed(() => {
   if (settings.transitionMode === 'natural' || settings.transitionMode === 'rhythm') {
-    return `交叉淡变 (${(settings.transitionDurationMs / 1000).toFixed(1)}s)`;
+    return `交叉淡變 (${(settings.transitionDurationMs / 1000).toFixed(1)}s)`;
   }
-  if (settings.transitionMode === 'gapless') return '真无缝衔接 (0ms)';
-  if (settings.transitionMode === 'fade') return '余弦淡入淡出';
-  return '直接切换';
+  if (settings.transitionMode === 'gapless') return '真無縫銜接 (0ms)';
+  if (settings.transitionMode === 'fade') return '餘弦淡入淡出';
+  return '直接切換';
 });
 
 const activeOutputDeviceName = computed(() => {
   const sel = desktop.outputDevices.find((d) => d.isSelected);
-  return sel?.name || '系统默认音频输出';
+  return sel?.name || '系統預設音訊輸出';
 });
 
 function openUnblock() {
@@ -75,7 +75,7 @@ function openPoster() {
                 <Icon :icon="iconWaveSine" class="w-4.5 h-4.5" />
               </div>
               <div class="min-w-0">
-                <h3 class="m-0 text-[15px] font-bold text-[var(--text-primary)] truncate">音轨规格与 DSP 诊断</h3>
+                <h3 class="m-0 text-[15px] font-bold text-[var(--text-primary)] truncate">音軌規格與 DSP 診斷</h3>
                 <div class="text-[11px] text-[var(--text-secondary)] truncate">Rust Symphonia · Persistent Dual-Deck Engine</div>
               </div>
             </div>
@@ -106,7 +106,7 @@ function openPoster() {
 
             <div class="grid grid-cols-2 gap-2.5">
               <div class="p-3 rounded-[12px] bg-[var(--bg-subtle)]/55 border border-[var(--hairline)]">
-                <div class="text-[10.5px] font-semibold text-[var(--text-tertiary)] uppercase">真实解码格式</div>
+                <div class="text-[10.5px] font-semibold text-[var(--text-tertiary)] uppercase">真實解碼格式</div>
                 <div class="mt-1 text-[14px] font-bold text-[var(--text-primary)] tabular-nums">
                   {{ spec?.codec || (player.activeStreamQuality === 'flac' ? 'FLAC' : 'STREAM') }}
                   <span v-if="spec?.bitDepth" class="text-[12px] font-semibold am-accent-text ml-1">
@@ -115,23 +115,23 @@ function openPoster() {
                 </div>
               </div>
               <div class="p-3 rounded-[12px] bg-[var(--bg-subtle)]/55 border border-[var(--hairline)]">
-                <div class="text-[10.5px] font-semibold text-[var(--text-tertiary)] uppercase">采样率 / 实测码率</div>
+                <div class="text-[10.5px] font-semibold text-[var(--text-tertiary)] uppercase">取樣率 / 實測位元速率</div>
                 <div class="mt-1 text-[13.5px] font-bold text-[var(--text-primary)] tabular-nums truncate">
                   {{ formattedSampleRate }}
                   <template v-if="spec?.bitrateKbps"> · {{ spec.bitrateKbps }} kbps</template>
                 </div>
               </div>
               <div class="p-3 rounded-[12px] bg-[var(--bg-subtle)]/55 border border-[var(--hairline)]">
-                <div class="text-[10.5px] font-semibold text-[var(--text-tertiary)] uppercase">ITU-R BS.1770 响度</div>
+                <div class="text-[10.5px] font-semibold text-[var(--text-tertiary)] uppercase">ITU-R BS.1770 響度</div>
                 <div class="mt-1 text-[13px] font-bold text-[var(--text-primary)] tabular-nums">
                   {{ loudness.measuredLufs.toFixed(1) }} LUFS
                   <span class="text-[11px] font-semibold ml-1" :class="loudness.levelingEnabled ? 'am-accent-text' : 'text-[var(--text-tertiary)]'">
-                    ({{ loudness.levelingEnabled ? `${loudness.appliedGainDb >= 0 ? '+' : ''}${loudness.appliedGainDb.toFixed(1)} dB` : '未开启' }})
+                    ({{ loudness.levelingEnabled ? `${loudness.appliedGainDb >= 0 ? '+' : ''}${loudness.appliedGainDb.toFixed(1)} dB` : '未開啟' }})
                   </span>
                 </div>
               </div>
               <div class="p-3 rounded-[12px] bg-[var(--bg-subtle)]/55 border border-[var(--hairline)]">
-                <div class="text-[10.5px] font-semibold text-[var(--text-tertiary)] uppercase">双轨过渡引擎</div>
+                <div class="text-[10.5px] font-semibold text-[var(--text-tertiary)] uppercase">雙軌過渡引擎</div>
                 <div class="mt-1 text-[13px] font-bold text-[var(--text-primary)] truncate">
                   {{ transitionLabel }}
                 </div>
@@ -142,16 +142,16 @@ function openPoster() {
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[var(--text-secondary)] flex items-center gap-1.5">
                   <Icon :icon="iconCpu" class="w-3.5 h-3.5" />
-                  <span>输出设备与混音率</span>
+                  <span>輸出裝置與混音率</span>
                 </span>
                 <span class="font-semibold text-[var(--text-primary)] truncate max-w-[240px]">
                   {{ activeOutputDeviceName }} ({{ formattedOutputRate }})
                 </span>
               </div>
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[var(--text-secondary)]">DSP 链路状态</span>
+                <span class="text-[var(--text-secondary)]">DSP 鏈路狀態</span>
                 <span class="font-semibold text-[var(--text-primary)] truncate">
-                  EQ: {{ settings.eqPreset }} · 空间卷积: {{ settings.spatialEffectName || '关闭' }}
+                  EQ: {{ settings.eqPreset }} · 空間卷積: {{ settings.spatialEffectName || '關閉' }}
                 </span>
               </div>
             </div>
@@ -163,7 +163,7 @@ function openPoster() {
                 @click="openPoster"
               >
                 <Icon :icon="iconPhoto" class="w-3.5 h-3.5" />
-                <span>生成歌词海报</span>
+                <span>生成歌詞海報</span>
               </button>
               <button
                 type="button"
@@ -171,7 +171,7 @@ function openPoster() {
                 @click="openUnblock"
               >
                 <Icon :icon="iconWand" class="w-3.5 h-3.5" />
-                <span>手动切源 / 解灰</span>
+                <span>手動切源 / 解灰</span>
               </button>
             </div>
           </div>

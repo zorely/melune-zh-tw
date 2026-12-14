@@ -221,7 +221,7 @@ describe('MELUNE v2.7.2-beta.5 Flicker Fix, Audio Layout, Orb 3-Tier Return, Wea
     expect(plugins.consumePendingReturnToHub()).toBeNull();
   });
 
-  it('prevents songEffectSwitching deadlock when reverting to 原声 triggers reload or concurrent preemption', async () => {
+  it('prevents songEffectSwitching deadlock when reverting to 原聲 triggers reload or concurrent preemption', async () => {
     vi.stubGlobal('localStorage', createMemoryStorage());
     setActivePinia(createPinia());
     const player = usePlayerStore();
@@ -270,7 +270,7 @@ describe('MELUNE v2.7.2-beta.5 Flicker Fix, Audio Layout, Orb 3-Tier Return, Wea
     expect(player.activeSongEffectId).toBe('accompany');
     expect(player.songEffectSwitching).toBe(false);
 
-    // Switching back to 原声 when restoreOriginalTrackStream() returns false triggers inner loadAndPlayCurrent()
+    // Switching back to 原聲 when restoreOriginalTrackStream() returns false triggers inner loadAndPlayCurrent()
     // which increments trackSeq! Previously this deadlocked songEffectSwitching === true FOREVER.
     const reverted = await player.applySongEffect('off');
     expect(reverted).toBe(true);

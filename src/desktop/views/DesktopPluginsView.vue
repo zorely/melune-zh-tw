@@ -225,7 +225,7 @@ onMounted(() => {
               @click="triggerLocalBundlePick"
             >
               <Icon :icon="iconFileImport" class="w-4 h-4" />
-              <span>{{ importingBundle ? '导入中…' : '导入本地包' }}</span>
+              <span>{{ importingBundle ? '匯入中…' : '匯入本地包' }}</span>
             </button>
 
             <button type="button" class="dt-ghost-btn" :disabled="plugins.busy" @click="handleRefresh">
@@ -332,7 +332,7 @@ onMounted(() => {
                   ? 'bg-[var(--dt-selected-row)] am-accent-text'
                   : 'bg-transparent text-[var(--text-tertiary)] hover:bg-[var(--dt-hover-row)] hover:text-[var(--text-primary)]'
               "
-              :title="settings.isDesktopPluginPinnedToSidebar(item.manifest) ? '从侧边栏取消固定' : '固定到侧边栏'"
+              :title="settings.isDesktopPluginPinnedToSidebar(item.manifest) ? '從側邊欄取消固定' : '固定到側邊欄'"
               data-desktop-ext-pin-btn
               @click.stop="settings.toggleDesktopPluginSidebarPin(item.manifest)"
             >
@@ -466,7 +466,7 @@ onMounted(() => {
                 @click="router.push(selectedWorkbenchRoute)"
               >
                 <Icon :icon="iconExternalLink" class="w-3.5 h-3.5" />
-                <span>打开独立工作台</span>
+                <span>開啟獨立工作臺</span>
               </button>
               <button
                 type="button"
@@ -475,7 +475,7 @@ onMounted(() => {
                 @click="settings.toggleDesktopPluginSidebarPin(selectedInstalled.manifest)"
               >
                 <Icon :icon="iconPin" class="w-4 h-4" />
-                <span>{{ settings.isDesktopPluginPinnedToSidebar(selectedInstalled.manifest) ? '已固定侧边栏' : '固定到侧边栏' }}</span>
+                <span>{{ settings.isDesktopPluginPinnedToSidebar(selectedInstalled.manifest) ? '已固定側邊欄' : '固定到側邊欄' }}</span>
               </button>
               <button
                 v-if="canShowLivePanel"

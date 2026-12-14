@@ -80,7 +80,7 @@ describe('v2.4.12 Hi-Res / FLAC / OGG 320 real quality resolution', () => {
     });
     expect(formatVerifiedQualityTag({ bitRate: 920, extName: 'flac' }, 'flac')).toEqual({
       quality: 'flac',
-      sourceTag: '无损 FLAC',
+      sourceTag: '無損 FLAC',
     });
     expect(formatVerifiedQualityTag({ bitRate: 320, extName: 'ogg' }, '320')).toEqual({
       quality: '320',
@@ -89,7 +89,7 @@ describe('v2.4.12 Hi-Res / FLAC / OGG 320 real quality resolution', () => {
     // Upstream silently returned 128k MP3 even though 320k was requested -> MUST label honestly!
     expect(formatVerifiedQualityTag({ bitRate: 128, extName: 'mp3' }, '320')).toEqual({
       quality: '128',
-      sourceTag: '标准 128k',
+      sourceTag: '標準 128k',
     });
 
     const hiResKey = buildAudioCacheKey(

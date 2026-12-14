@@ -10,7 +10,7 @@ import android.os.Build
 import android.os.Vibrator
 
 /**
- * Unified single-APK device form-factor classifier for MELUNE:
+ * Unified single-APK device form-factor classifier for MIYIN:
  * auto-detects Android TV (`tv`), Android Automotive / Chinese car head units (`car`),
  * tablets/unfolded foldables (`tablet`), and smartphones (`phone`).
  */

@@ -297,10 +297,10 @@ async function batchPushNextToRemote() {
     if (ok) pushed += 1;
   }
   if (pushed > 0) {
-    ui.showToast(`已将 ${pushed} 首歌曲推至「${targetName}」下一首播放`);
+    ui.showToast(`已將 ${pushed} 首歌曲推至「${targetName}」下一首播放`);
     clearSelection();
   } else {
-    ui.showToast(connect.lastActionError || '推送失败');
+    ui.showToast(connect.lastActionError || '推送失敗');
   }
 }
 
@@ -309,7 +309,7 @@ async function batchRemoveFromPlaylist() {
   if (!ctx?.isOwner || !ctx.listId || batchRemoving.value) return;
   const removable = getSelectedSongs().filter((s) => Boolean(s.fileId));
   if (!removable.length) {
-    ui.showToast('所选曲目暂无可移出的歌单记录');
+    ui.showToast('所選曲目暫無可移出的播放清單記錄');
     return;
   }
   batchRemoving.value = true;
@@ -525,7 +525,7 @@ defineExpose({
           data-batch-select-all
           @click="selectAllRows"
         >
-          全选
+          全選
         </button>
         <button
           type="button"
@@ -533,7 +533,7 @@ defineExpose({
           data-batch-invert-select
           @click="invertSelection"
         >
-          反选
+          反選
         </button>
         <span class="w-px h-3.5 bg-[var(--hairline)] mx-0.5" />
         <button
@@ -574,7 +574,7 @@ defineExpose({
           @click="batchPushNextToRemote"
         >
           <Icon :icon="iconDevices" class="w-3.5 h-3.5 am-accent-text" />
-          <span>推给设备</span>
+          <span>推給裝置</span>
         </button>
         <button
           v-if="canBatchRemoveFromPlaylist"
@@ -585,7 +585,7 @@ defineExpose({
           @click="batchRemoveFromPlaylist"
         >
           <Icon :icon="iconTrash" class="w-3.5 h-3.5" />
-          <span>{{ batchRemoving ? '移出中…' : '移出歌单' }}</span>
+          <span>{{ batchRemoving ? '移出中…' : '移出播放清單' }}</span>
         </button>
         <button
           type="button"
@@ -607,7 +607,7 @@ defineExpose({
           type="button"
           class="w-6 h-6 rounded-md border-0 bg-transparent hover:bg-[var(--dt-hover-row)] flex items-center justify-center cursor-pointer transition-colors"
           :class="showSelectionCheckboxes ? 'am-accent-text' : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'"
-          :title="batchMode ? '退出批量多选' : '开启批量多选（也可 Ctrl/Shift 点击）'"
+          :title="batchMode ? '退出批次多選' : '開啟批次多選（也可 Ctrl/Shift 點擊）'"
           data-desktop-table-batch-toggle
           @click="toggleBatchMode"
         >
@@ -733,7 +733,7 @@ defineExpose({
                   ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]'
                   : 'border-[var(--hairline)] bg-[var(--bg-card)] text-transparent hover:border-[var(--accent)]'
               "
-              aria-label="选择歌曲"
+              aria-label="選擇歌曲"
               @click.stop="toggleSingleRowCheckbox(songRowKey(entry.song, entry.originalIndex))"
             >
               <Icon :icon="iconCheck" class="w-3 h-3" />

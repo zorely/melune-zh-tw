@@ -182,7 +182,7 @@ const categories = computed<
     icon: iconPalette,
     gradient: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
     keywords:
-      'theme dark light glass liquid frosted crystal sidebar pin accent indigo red scale zoom language ambient hotwords font family pingfang source han harmony lxgw 主题 浅色 深色 液态玻璃 侧边栏 固定 强调色 语言 缩放 热搜 字体 排版 苹方 思源 鸿蒙',
+      'theme dark light glass liquid frosted crystal sidebar pin accent indigo red scale zoom language ambient hotwords font family pingfang source han harmony lxgw 主題 淺色 深色 液態玻璃 側邊欄 固定 強調色 語言 縮放 熱搜 字型 排版 蘋方 思源 鴻蒙',
   },
   {
     id: 'window',
@@ -190,7 +190,7 @@ const categories = computed<
     icon: iconAppWindow,
     gradient: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
     keywords:
-      'tray close minimize fullscreen titlebar mini shortcut hotkey keybind space ctrl locate zoom 托盘 窗口 全屏 迷你模式 快捷键 热键 定位 缩放',
+      'tray close minimize fullscreen titlebar mini shortcut hotkey keybind space ctrl locate zoom 托盤 視窗 全屏 迷你模式 快捷鍵 熱鍵 定位 縮放',
   },
   {
     id: 'playback',
@@ -198,28 +198,28 @@ const categories = computed<
     icon: iconPlayerPlay,
     gradient: 'linear-gradient(135deg, #fa2d48 0%, #f97316 100%)',
     keywords:
-      'quality flac 320 double click transition gapless fade loudness lufs gain spectrum rust symphonia cpal wasapi device output dac 音质 双击 过渡 淡入淡出 无缝 响度 增益 频谱 音频引擎 声卡 输出设备',
+      'quality flac 320 double click transition gapless fade loudness lufs gain spectrum rust symphonia cpal wasapi device output dac 音質 雙擊 過渡 淡入淡出 無縫 響度 增益 頻譜 音訊引擎 音效卡 輸出裝置',
   },
   {
     id: 'eq',
     label: t('desktop.settings.catEq'),
     icon: iconAdjustments,
     gradient: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
-    keywords: 'equalizer eq 10-band preset bass rock jazz song effect spatial 均衡器 预设 歌曲音效 空间音效',
+    keywords: 'equalizer eq 10-band preset bass rock jazz song effect spatial 均衡器 預設 歌曲音效 空間音效',
   },
   {
     id: 'lyrics',
     label: t('desktop.settings.catLyrics'),
     icon: iconMusic,
     gradient: 'linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)',
-    keywords: 'lyrics karaoke translation floating desktop window lock dual line color 歌词 逐字 翻译 桌面歌词 悬浮 双行',
+    keywords: 'lyrics karaoke translation floating desktop window lock dual line color 歌詞 逐字 翻譯 桌面歌詞 懸浮 雙行',
   },
   {
     id: 'storage',
     label: t('desktop.settings.catStorage'),
     icon: iconDatabase,
     gradient: 'linear-gradient(135deg, #f97316 0%, #d97706 100%)',
-    keywords: 'cache folder clean snapshot backup export import restore json paste limit 缓存 上限 清理 备份 导出 导入 还原 粘贴',
+    keywords: 'cache folder clean snapshot backup export import restore json paste limit 快取 上限 清理 備份 匯出 匯入 還原 貼上',
   },
   {
     id: 'about',
@@ -227,7 +227,7 @@ const categories = computed<
     icon: iconInfoCircle,
     gradient: 'linear-gradient(135deg, #3456be 0%, #fa2d48 100%)',
     keywords:
-      'network update mirror channel stable beta github about brand philosophy author haydenxue xhd2005 melune changelog diagnostics disclaimer 更新 镜像 渠道 关于 迷音 品牌释义 作者 官网 日志 诊断',
+      'network update mirror channel stable beta github about brand philosophy author haydenxue xhd2005 melune changelog diagnostics disclaimer 更新 鏡像 渠道 關於 迷音 品牌釋義 作者 官網 日誌 診斷',
   },
 ]);
 
@@ -254,24 +254,24 @@ const themeOptions = computed(() => [
 ]);
 
 const liquidGlassOptions = computed(() => [
-  { id: 'off' as LiquidGlassPreset, label: '关闭' },
+  { id: 'off' as LiquidGlassPreset, label: '關閉' },
   { id: 'frosted' as LiquidGlassPreset, label: '柔和磨砂' },
-  { id: 'liquid' as LiquidGlassPreset, label: '液态玻璃' },
-  { id: 'crystal' as LiquidGlassPreset, label: '晶莹折射' },
+  { id: 'liquid' as LiquidGlassPreset, label: '液態玻璃' },
+  { id: 'crystal' as LiquidGlassPreset, label: '晶瑩折射' },
 ]);
 
 const sidebarCustomizableItems = computed(() => [
-  { id: 'home', label: t('desktop.nav.home'), group: '发现音乐', locked: true },
-  { id: 'daily', label: t('desktop.nav.daily'), group: '发现音乐', locked: false },
-  { id: 'fm', label: t('desktop.nav.fm'), group: '发现音乐', locked: false },
-  { id: 'rankings', label: t('desktop.nav.rankings'), group: '发现音乐', locked: false },
-  { id: 'new-songs', label: t('desktop.nav.newSongs'), group: '发现音乐', locked: false },
-  { id: 'library', label: t('desktop.nav.library'), group: '我的音乐', locked: true },
-  { id: 'local', label: t('desktop.nav.local'), group: '我的音乐', locked: false },
-  { id: 'cloud', label: t('desktop.nav.cloud'), group: '我的音乐', locked: false },
-  { id: 'recent', label: t('desktop.nav.recent'), group: '我的音乐', locked: false },
-  { id: 'replay', label: t('desktop.nav.replay'), group: '我的音乐', locked: false },
-  { id: 'playlists', label: t('desktop.nav.playlists'), group: '歌单区域', locked: false },
+  { id: 'home', label: t('desktop.nav.home'), group: '發現音樂', locked: true },
+  { id: 'daily', label: t('desktop.nav.daily'), group: '發現音樂', locked: false },
+  { id: 'fm', label: t('desktop.nav.fm'), group: '發現音樂', locked: false },
+  { id: 'rankings', label: t('desktop.nav.rankings'), group: '發現音樂', locked: false },
+  { id: 'new-songs', label: t('desktop.nav.newSongs'), group: '發現音樂', locked: false },
+  { id: 'library', label: t('desktop.nav.library'), group: '我的音樂', locked: true },
+  { id: 'local', label: t('desktop.nav.local'), group: '我的音樂', locked: false },
+  { id: 'cloud', label: t('desktop.nav.cloud'), group: '我的音樂', locked: false },
+  { id: 'recent', label: t('desktop.nav.recent'), group: '我的音樂', locked: false },
+  { id: 'replay', label: t('desktop.nav.replay'), group: '我的音樂', locked: false },
+  { id: 'playlists', label: t('desktop.nav.playlists'), group: '播放清單區域', locked: false },
 ]);
 
 const accentOptions = computed(() => [
@@ -851,7 +851,7 @@ function bandHeightPct(db: number): number {
                       class="px-2 py-[1px] rounded-full text-[8.5px] font-bold text-[var(--accent-fg)]"
                       style="background: var(--accent);"
                     >
-                      MELUNE
+                      MIYIN
                     </span>
                   </div>
                   <!-- Concentric floating bottom player capsule preview -->
@@ -975,8 +975,8 @@ function bandHeightPct(db: number): number {
 
                 <div class="dt-settings-row">
                   <div>
-                    <div class="text-[13.5px] font-medium text-[var(--text-primary)]">液态玻璃材质强度</div>
-                    <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">调节侧边栏、底栏与卡片的光学折射通透度（Apple macOS 26 风格）</div>
+                    <div class="text-[13.5px] font-medium text-[var(--text-primary)]">液態玻璃材質強度</div>
+                    <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">調節側邊欄、底欄與卡片的光學折射通透度（Apple macOS 26 風格）</div>
                   </div>
                   <DesktopSegmentedGlider
                     :model-value="settings.liquidGlassPreset"
@@ -1009,13 +1009,13 @@ function bandHeightPct(db: number): number {
             <!-- Sidebar Visibility & Pinned Extensions Customizer -->
             <div class="space-y-2.5" data-settings-sidebar-customizer>
               <div class="flex items-center justify-between gap-2">
-                <div class="dt-settings-outer-label">侧边栏显示项与已固定扩展</div>
+                <div class="dt-settings-outer-label">側邊欄顯示項與已固定擴充套件</div>
                 <button
                   type="button"
                   class="dt-ghost-btn !h-7 !px-2.5 !rounded-full !text-[11.5px]"
                   @click="settings.resetDesktopSidebarItems()"
                 >
-                  恢复默认
+                  恢復預設
                 </button>
               </div>
               <div class="dt-settings-group p-4 space-y-4">
@@ -1039,7 +1039,7 @@ function bandHeightPct(db: number): number {
                     <div class="min-w-0">
                       <div class="text-[12.5px] font-semibold truncate">{{ item.label }}</div>
                       <div class="text-[10.5px] text-[var(--text-tertiary)]">
-                        {{ item.locked ? '核心常驻' : item.group }}
+                        {{ item.locked ? '核心常駐' : item.group }}
                       </div>
                     </div>
                     <span
@@ -1057,7 +1057,7 @@ function bandHeightPct(db: number): number {
 
                 <div v-if="desktopInstalledPlugins.length" class="pt-3 border-t border-[var(--dt-hairline)] space-y-2">
                   <div class="text-[11.5px] font-semibold text-[var(--text-secondary)]">
-                    已安装桌面扩展（勾选后显示于侧边栏「扩展工具」区）
+                    已安裝桌面擴充套件（勾選後顯示於側邊欄「擴充套件工具」區）
                   </div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div
@@ -1070,7 +1070,7 @@ function bandHeightPct(db: number): number {
                           {{ ext.manifest.name }}
                         </div>
                         <div class="text-[10.5px] text-[var(--text-tertiary)] truncate">
-                          v{{ ext.manifest.version }} · {{ ext.enabled ? '已启用' : '已停用' }}
+                          v{{ ext.manifest.version }} · {{ ext.enabled ? '已啟用' : '已停用' }}
                         </div>
                       </div>
                       <button
@@ -1297,7 +1297,7 @@ function bandHeightPct(db: number): number {
                       { id: 'off', label: t('desktop.settings.transOff') },
                       { id: 'gapless', label: t('desktop.settings.transGapless') },
                       { id: 'fade', label: '淡入淡出' },
-                      { id: 'rhythm', label: '智能衔接' },
+                      { id: 'rhythm', label: '智慧銜接' },
                     ]"
                     @update:model-value="
                       (val) => {
@@ -1330,8 +1330,8 @@ function bandHeightPct(db: number): number {
 
                 <div v-if="settings.volumeLeveling" class="dt-settings-row" data-desktop-lufs-target-row>
                   <div>
-                    <div class="text-[13.5px] font-medium text-[var(--text-primary)]">目标响度基准</div>
-                    <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">控制 ReplayGain / EBU R128 目标响度（推荐 -14 LUFS）</div>
+                    <div class="text-[13.5px] font-medium text-[var(--text-primary)]">目標響度基準</div>
+                    <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">控制 ReplayGain / EBU R128 目標響度（推薦 -14 LUFS）</div>
                   </div>
                   <DesktopSegmentedGlider
                     :model-value="String(settings.volumeTargetLufs)"
@@ -1602,7 +1602,7 @@ function bandHeightPct(db: number): number {
                   {{ liveLyricsPreviewText }}
                 </div>
                 <div v-if="settings.desktopLyricsDualLine" class="text-[11.5px] text-white/70 truncate mt-0.5">
-                  Where Music Becomes Memory · MELUNE
+                  Where Music Becomes Memory · MIYIN
                 </div>
               </div>
             </div>
@@ -1652,8 +1652,8 @@ function bandHeightPct(db: number): number {
 
               <div class="dt-settings-row" data-dt-romanization-setting>
                 <div>
-                  <div class="text-[13.5px] font-medium text-[var(--text-primary)]">显示音译 / 罗马音</div>
-                  <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">日韩等外语歌曲自动展示罗马音或音译（可独立开关）</div>
+                  <div class="text-[13.5px] font-medium text-[var(--text-primary)]">顯示音譯 / 羅馬音</div>
+                  <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">日韓等外語歌曲自動展示羅馬音或音譯（可獨立開關）</div>
                 </div>
                 <button
                   type="button"
@@ -1669,13 +1669,13 @@ function bandHeightPct(db: number): number {
 
               <div class="dt-settings-row" data-dt-default-playlist-sort-setting>
                 <div>
-                  <div class="text-[13.5px] font-medium text-[var(--text-primary)]">歌单默认排序</div>
-                  <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">应用于未单独改过排序的自建与收藏歌单</div>
+                  <div class="text-[13.5px] font-medium text-[var(--text-primary)]">播放清單預設排序</div>
+                  <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">應用於未單獨改過排序的自建與收藏播放清單</div>
                 </div>
                 <DesktopSegmentedGlider
                   :model-value="settings.defaultPlaylistSort"
                   :options="[
-                    { id: 'default', label: '默认' },
+                    { id: 'default', label: '預設' },
                     { id: 'newest', label: '最新' },
                     { id: 'oldest', label: '最早' },
                     { id: 'title', label: '歌名' },
@@ -1856,7 +1856,7 @@ function bandHeightPct(db: number): number {
               </div>
             </div>
 
-            <!-- Sub-Group B: MELUNE Data Backup & Restore Center -->
+            <!-- Sub-Group B: MIYIN Data Backup & Restore Center -->
             <div class="space-y-2.5">
               <div class="dt-settings-outer-label">{{ t('desktop.settings.backupTitle') }}</div>
 
@@ -2005,7 +2005,7 @@ function bandHeightPct(db: number): number {
             </div>
           </section>
 
-          <!-- ==================== 7. UPDATES & ABOUT MELUNE ==================== -->
+          <!-- ==================== 7. UPDATES & ABOUT MIYIN ==================== -->
           <section v-if="shows('about')" class="space-y-4">
             <!-- Isolated Desktop OTA Updates -->
             <div class="space-y-2.5">
@@ -2041,7 +2041,7 @@ function bandHeightPct(db: number): number {
                     @click="ui.updateReleaseInfo = updateResult"
                   >
                     <Icon :icon="iconDownload" class="w-3.5 h-3.5" />
-                    <span>应用内更新</span>
+                    <span>應用內更新</span>
                   </button>
                   <button
                     type="button"

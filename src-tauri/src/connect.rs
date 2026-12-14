@@ -2410,7 +2410,7 @@ mod tests {
         let mut headers = HashMap::new();
         headers.insert("x-melune-host-port".to_string(), "43828".to_string());
         headers.insert("x-melune-host-device-id".to_string(), "phone-99aabbcc".to_string());
-        headers.insert("x-melune-host-device-name".to_string(), "%E5%BC%A5%E9%9F%B3%E6%89%8B%E6%9C%BA".to_string());
+        headers.insert("x-melune-host-device-name".to_string(), "%E8%BF%B7%E9%9F%B3%E6%89%8B%E6%A9%9F".to_string());
         headers.insert("x-melune-host-platform".to_string(), "android-phone".to_string());
         headers.insert("x-melune-account-fp".to_string(), "fp_abcdef123456".to_string());
         headers.insert("x-melune-host-pin".to_string(), "246810".to_string());

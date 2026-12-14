@@ -1766,7 +1766,7 @@ mod tests {
         // GBK: 这是歌词
         assert_eq!(
             decode_lyrics_bytes(&[0xD5, 0xE2, 0xCA, 0xC7, 0xB8, 0xE8, 0xB4, 0xCA]).as_deref(),
-            Some("這是歌詞")
+            Some("这是歌词")
         );
         // Big5: [00:01.00]這是我的歌詞啊
         assert_eq!(
@@ -1794,7 +1794,7 @@ mod tests {
             [0xD5, 0xE2, 0xCA, 0xC7, 0xB8, 0xE8, 0xB4, 0xCA],
         )
         .unwrap();
-        assert_eq!(read_sidecar_lyrics(&audio).as_deref(), Some("這是歌詞"));
+        assert_eq!(read_sidecar_lyrics(&audio).as_deref(), Some("这是歌词"));
         assert_eq!(read_sidecar_lyrics(&dir.join("missing.mp3")), None);
         let _ = fs::remove_dir_all(&dir);
     }

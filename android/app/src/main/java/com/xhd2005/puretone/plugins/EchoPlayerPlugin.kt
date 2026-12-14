@@ -451,6 +451,14 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
     }
 
     @PluginMethod
+    fun setPlaybackPolicy(call: PluginCall) {
+        val autoSkip = call.getBoolean("autoSkipUnplayable", true) ?: true
+        val localOffline = call.getBoolean("localOfflineMode", true) ?: true
+        EchoPlaybackService.activeService?.setPlaybackPolicy(autoSkip, localOffline)
+        call.resolve()
+    }
+
+    @PluginMethod
     fun setPlayModeState(call: PluginCall) {
         val mode = call.getString("mode") ?: "sequence"
         EchoPlaybackService.activeService?.setPlayModeState(mode)

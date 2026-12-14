@@ -455,4 +455,42 @@ class NativePlaybackAndIslandTest {
         assertEquals(3_500L, ExternalLyricsBridge.resolveActiveLineDurationMs(durLines, positionMs = 2_000L))
         assertEquals(4_200L, ExternalLyricsBridge.resolveActiveLineDurationMs(durLines, positionMs = 6_000L))
     }
+
+    @Test
+    fun playbackErrorPolicy_networkAndLocalNeverAutoSkip() {
+        // Classification mirrors the JS policy.
+        assertEquals("network", EchoPlaybackService.classifyPlaybackErrorClass("ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT", "timeout", false))
+        assertEquals("network", EchoPlaybackService.classifyPlaybackErrorClass("ERROR_CODE_IO_BAD_HTTP_STATUS", "HTTP 503", false))
+        assertEquals("network", EchoPlaybackService.classifyPlaybackErrorClass("PREMATURE_EOF", "音訊流傳輸中斷", false))
+        assertEquals("expired_link", EchoPlaybackService.classifyPlaybackErrorClass("ERROR_CODE_IO_BAD_HTTP_STATUS", "HTTP 403", false))
+        assertEquals("unplayable", EchoPlaybackService.classifyPlaybackErrorClass("ERROR_CODE_IO_BAD_HTTP_STATUS", "HTTP 404", false))
+        assertEquals("decode_unsupported", EchoPlaybackService.classifyPlaybackErrorClass("ERROR_CODE_DECODING_FORMAT_UNSUPPORTED", "codec", false))
+        assertEquals("local", EchoPlaybackService.classifyPlaybackErrorClass("ERROR_CODE_IO_FILE_NOT_FOUND", "HTTP 404", true))
+        assertEquals("unknown", EchoPlaybackService.classifyPlaybackErrorClass("ERROR_CODE_UNSPECIFIED", "???", false))
+
+        // Auto-skip only for confirmed-unplayable/expired at start with setting on.
+        assertTrue(EchoPlaybackService.shouldNativeAutoSkip("unplayable", true, true, 0))
+        assertTrue(EchoPlaybackService.shouldNativeAutoSkip("expired_link", true, true, 0))
+        assertFalse(EchoPlaybackService.shouldNativeAutoSkip("unplayable", true, false, 0))
+        assertFalse(EchoPlaybackService.shouldNativeAutoSkip("unplayable", false, true, 0))
+        assertFalse(EchoPlaybackService.shouldNativeAutoSkip("network", true, true, 0))
+        assertFalse(EchoPlaybackService.shouldNativeAutoSkip("local", true, true, 0))
+        assertFalse(EchoPlaybackService.shouldNativeAutoSkip("unknown", true, true, 0))
+        assertFalse(EchoPlaybackService.shouldNativeAutoSkip("decode_unsupported", true, true, 0))
+        assertFalse(EchoPlaybackService.shouldNativeAutoSkip("unplayable", true, true, 99))
+
+        // Backoff sequence 1/2/4/8/15s capped.
+        assertEquals(1_000L, EchoPlaybackService.nativeNetworkBackoffMs(1))
+        assertEquals(2_000L, EchoPlaybackService.nativeNetworkBackoffMs(2))
+        assertEquals(4_000L, EchoPlaybackService.nativeNetworkBackoffMs(3))
+        assertEquals(8_000L, EchoPlaybackService.nativeNetworkBackoffMs(4))
+        assertEquals(15_000L, EchoPlaybackService.nativeNetworkBackoffMs(5))
+        assertEquals(15_000L, EchoPlaybackService.nativeNetworkBackoffMs(99))
+
+        // Local URI forms beyond content/file (plugin bare paths, bridges).
+        assertTrue(EchoPlaybackService.isLocalAudioUri("asset://local/a.mp3"))
+        assertTrue(EchoPlaybackService.isLocalAudioUri("/storage/emulated/0/Music/a.mp3"))
+        assertTrue(EchoPlaybackService.isLocalAudioUri("https://localhost/_capacitor_file_/storage/a.mp3"))
+        assertFalse(EchoPlaybackService.isLocalAudioUri("https://cdn.example.com/a.mp3"))
+    }
 }

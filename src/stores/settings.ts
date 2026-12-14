@@ -142,6 +142,10 @@ export interface PersistedSettings {
   uiFormFactorMode?: UiFormFactorOverride;
   carAutoResumeOnLaunch?: boolean;
   audioSourcePriority?: string[];
+  /** Auto-skip only confirmed-unplayable tracks (never network/local errors). Default on. */
+  autoSkipUnplayableEnabled?: boolean;
+  /** Local playback zero-network: no online lyrics/cover/matching. Default on. */
+  localOfflineModeEnabled?: boolean;
 }
 
 const STORAGE_KEY = 'settings.v1';
@@ -215,6 +219,8 @@ const DEFAULTS: PersistedSettings = {
   uiFormFactorMode: 'auto',
   carAutoResumeOnLaunch: true,
   audioSourcePriority: ['kugou'],
+  autoSkipUnplayableEnabled: true,
+  localOfflineModeEnabled: true,
 };
 
 export function sanitizeAudioSourcePriority(raw: unknown): string[] {
@@ -453,6 +459,8 @@ export const useSettingsStore = defineStore('settings', () => {
   const uiFormFactorMode = ref<UiFormFactorOverride>(DEFAULTS.uiFormFactorMode ?? 'auto');
   const carAutoResumeOnLaunch = ref<boolean>(DEFAULTS.carAutoResumeOnLaunch ?? true);
   const audioSourcePriority = ref<string[]>(['kugou']);
+  const autoSkipUnplayableEnabled = ref<boolean>(true);
+  const localOfflineModeEnabled = ref<boolean>(true);
 
   function getEffectiveAudioSourceOrder(activePluginIds: string[]): string[] {
     const activeSet = new Set(activePluginIds.map((x) => String(x || '').trim()).filter(Boolean));
@@ -557,6 +565,16 @@ export const useSettingsStore = defineStore('settings', () => {
     },
     { immediate: true },
   );
+  function pushPlaybackPolicyToNative() {
+    void echoPlayer.setPlaybackPolicy?.({
+      autoSkipUnplayable: autoSkipUnplayableEnabled.value,
+      localOfflineMode: localOfflineModeEnabled.value,
+    });
+  }
+  watch([autoSkipUnplayableEnabled, localOfflineModeEnabled], () => {
+    pushPlaybackPolicyToNative();
+  });
+
   function pushTransitionConfigToNative() {
     if (typeof echoPlayer.setTransitionConfig === 'function') {
       void echoPlayer.setTransitionConfig({
@@ -837,6 +855,10 @@ export const useSettingsStore = defineStore('settings', () => {
     carAutoResumeOnLaunch.value =
       typeof saved.carAutoResumeOnLaunch === 'boolean' ? saved.carAutoResumeOnLaunch : true;
     audioSourcePriority.value = sanitizeAudioSourcePriority(saved.audioSourcePriority);
+    autoSkipUnplayableEnabled.value =
+      typeof saved.autoSkipUnplayableEnabled === 'boolean' ? saved.autoSkipUnplayableEnabled : true;
+    localOfflineModeEnabled.value =
+      typeof saved.localOfflineModeEnabled === 'boolean' ? saved.localOfflineModeEnabled : true;
     if (isDesktopRuntime()) {
       void tauriSystemBridge.setCloseToTray(desktopCloseToTray.value).catch(() => {});
     }
@@ -860,6 +882,7 @@ export const useSettingsStore = defineStore('settings', () => {
       });
     }
     pushTransitionConfigToNative();
+    pushPlaybackPolicyToNative();
     pushLoudnessConfigToNative();
     void echoPlayer.setOutputGainDb?.(sanitizeOutputGainDb(outputGainDb.value));
     void echoPlayer.setNativeLiveLyricSyncEnabled?.(showLockScreenLyrics.value);
@@ -947,6 +970,8 @@ export const useSettingsStore = defineStore('settings', () => {
       uiFormFactorMode,
       carAutoResumeOnLaunch,
       audioSourcePriority,
+      autoSkipUnplayableEnabled,
+      localOfflineModeEnabled,
     ],
     () => {
       applyDesktopVisualPrefs();
@@ -1065,6 +1090,8 @@ export const useSettingsStore = defineStore('settings', () => {
       uiFormFactorMode: sanitizeUiFormFactorMode(uiFormFactorMode.value),
       carAutoResumeOnLaunch: carAutoResumeOnLaunch.value,
       audioSourcePriority: sanitizeAudioSourcePriority(audioSourcePriority.value),
+      autoSkipUnplayableEnabled: autoSkipUnplayableEnabled.value,
+      localOfflineModeEnabled: localOfflineModeEnabled.value,
     };
   }
 
@@ -1231,6 +1258,12 @@ export const useSettingsStore = defineStore('settings', () => {
     if (Array.isArray(saved.audioSourcePriority)) {
       audioSourcePriority.value = sanitizeAudioSourcePriority(saved.audioSourcePriority);
     }
+    if (typeof saved.autoSkipUnplayableEnabled === 'boolean') {
+      autoSkipUnplayableEnabled.value = saved.autoSkipUnplayableEnabled;
+    }
+    if (typeof saved.localOfflineModeEnabled === 'boolean') {
+      localOfflineModeEnabled.value = saved.localOfflineModeEnabled;
+    }
     mobileHiddenTabs.value = [];
     applyThemeClass();
     applyLiquidGlassToDocument(liquidGlassPreset.value, isDark.value);
@@ -1250,6 +1283,7 @@ export const useSettingsStore = defineStore('settings', () => {
       void echoPlayer.clearSpatialEffect?.();
     }
     pushTransitionConfigToNative();
+    pushPlaybackPolicyToNative();
     pushLoudnessConfigToNative();
     void echoPlayer.setOutputGainDb?.(sanitizeOutputGainDb(outputGainDb.value));
     void echoPlayer.setNativeLiveLyricSyncEnabled?.(showLockScreenLyrics.value);
@@ -1461,6 +1495,9 @@ export const useSettingsStore = defineStore('settings', () => {
     uiFormFactorMode,
     carAutoResumeOnLaunch,
     audioSourcePriority,
+    autoSkipUnplayableEnabled,
+    localOfflineModeEnabled,
+    pushPlaybackPolicyToNative,
     getEffectiveAudioSourceOrder,
     moveAudioSourcePriority,
     promoteAudioSourceToTop,

@@ -615,6 +615,276 @@ pub(crate) fn is_ac3_extension(ext: &str) -> bool {
     matches!(ext.to_ascii_lowercase().as_str(), "ac3" | "eac3")
 }
 
+/// Dolby AC-3 / E-AC-3 stream found inside an MP4/M4A container (the
+/// Apple Music Atmos file shape is `ec-3` in MP4). Plain E-AC-3 surround
+/// is NOT Dolby Atmos: `is_dolby_atmos` is set only when the `dec3` box
+/// carries the ETSI TS 103 420 JOC extension (flag_ec3_extension_type_a
+/// with complexity_index_type_a in 1..=16).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Mp4DolbyInfo {
+    /// "E-AC-3" or "AC-3".
+    pub codec: &'static str,
+    pub channels: u32,
+    /// Channel-bed layout from dec3 acmod/lfeon, e.g. "5.1".
+    pub layout: String,
+    pub is_dolby_atmos: bool,
+    pub joc_complexity_index: Option<u8>,
+    /// Honest spec label, e.g. "E-AC-3 · 5.1" or "E-AC-3 JOC · 5.1".
+    pub spec: String,
+}
+
+struct BitReader<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl BitReader<'_> {
+    fn bits(&mut self, count: usize) -> Option<u32> {
+        let mut value = 0u32;
+        for _ in 0..count {
+            let byte = *self.bytes.get(self.pos / 8)?;
+            let bit = (byte >> (7 - (self.pos % 8))) & 1;
+            value = (value << 1) | bit as u32;
+            self.pos += 1;
+        }
+        Some(value)
+    }
+}
+
+/// acmod -> full-range channel count (ETSI TS 102 366 Table E.1.4).
+fn acmod_channels(acmod: u32) -> u32 {
+    match acmod {
+        0 => 2, // 1+1 dual mono
+        1 => 1, // centre
+        2 => 2, // L/R
+        3 => 3, // L/C/R
+        4 => 3, // L/R/S
+        5 => 4, // L/C/R/S
+        6 => 4, // L/R/SL/SR
+        _ => 5, // L/C/R/SL/SR
+    }
+}
+
+fn layout_label(full_range: u32, lfe: bool) -> String {
+    if lfe {
+        format!("{full_range}.1")
+    } else {
+        format!("{full_range}.0")
+    }
+}
+
+/// Parses an EC3SpecificBox (`dec3`) payload. Returns
+/// (channels, layout, joc_complexity_index).
+fn parse_dec3(payload: &[u8]) -> Option<(u32, String, Option<u8>)> {
+    let mut reader = BitReader {
+        bytes: payload,
+        pos: 0,
+    };
+    let _data_rate = reader.bits(13)?;
+    let num_ind_sub = reader.bits(3)? + 1;
+    let mut channels = 0u32;
+    let mut layout = String::new();
+    for sub in 0..num_ind_sub {
+        let _fscod = reader.bits(2)?;
+        let _bsid = reader.bits(5)?;
+        let _reserved = reader.bits(1)?;
+        let _asvc = reader.bits(1)?;
+        let _bsmod = reader.bits(3)?;
+        let acmod = reader.bits(3)?;
+        let lfeon = reader.bits(1)? == 1;
+        let _reserved = reader.bits(3)?;
+        let num_dep_sub = reader.bits(4)?;
+        if num_dep_sub > 0 {
+            let _chan_loc = reader.bits(9)?;
+        }
+        if sub == 0 {
+            let full_range = acmod_channels(acmod);
+            channels = full_range + u32::from(lfeon);
+            layout = layout_label(full_range, lfeon);
+        }
+    }
+    // TS 103 420 JOC extension: byte-aligned trailing flag byte (LSB =
+    // flag_ec3_extension_type_a) + complexity_index_type_a (1..=16).
+    // Absent on plain E-AC-3; an out-of-range index is not Atmos evidence.
+    let ext_start = reader.pos.div_ceil(8);
+    let joc = match (payload.get(ext_start), payload.get(ext_start + 1)) {
+        (Some(flag), Some(&complexity)) if flag & 1 == 1 && (1..=16).contains(&complexity) => {
+            Some(complexity)
+        }
+        _ => None,
+    };
+    Some((channels, layout, joc))
+}
+
+/// Parses an AC3SpecificBox (`dac3`) payload: fscod2 bsid5 bsmod3 acmod3
+/// lfeon1 bit_rate_code5. AC-3 never carries Atmos JOC.
+fn parse_dac3(payload: &[u8]) -> Option<(u32, String)> {
+    let mut reader = BitReader {
+        bytes: payload,
+        pos: 0,
+    };
+    let _fscod = reader.bits(2)?;
+    let _bsid = reader.bits(5)?;
+    let _bsmod = reader.bits(3)?;
+    let acmod = reader.bits(3)?;
+    let lfeon = reader.bits(1)? == 1;
+    let full_range = acmod_channels(acmod);
+    Some((
+        full_range + u32::from(lfeon),
+        layout_label(full_range, lfeon),
+    ))
+}
+
+fn mp4_box_header_at(bytes: &[u8], pos: usize, end: usize) -> Option<(usize, usize, [u8; 4])> {
+    if pos + 8 > end || pos + 8 > bytes.len() {
+        return None;
+    }
+    let size32 = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]);
+    let mut typ = [0u8; 4];
+    typ.copy_from_slice(&bytes[pos + 4..pos + 8]);
+    let (header_len, size) = match size32 {
+        0 => (8, end - pos),
+        1 => {
+            if pos + 16 > end {
+                return None;
+            }
+            let size64 = u64::from_be_bytes([
+                bytes[pos + 8],
+                bytes[pos + 9],
+                bytes[pos + 10],
+                bytes[pos + 11],
+                bytes[pos + 12],
+                bytes[pos + 13],
+                bytes[pos + 14],
+                bytes[pos + 15],
+            ]);
+            (16, usize::try_from(size64).ok()?)
+        }
+        n => (8, n as usize),
+    };
+    if size < header_len || pos + size > end {
+        return None;
+    }
+    Some((header_len, size, typ))
+}
+
+/// Finds an `ec-3` / `ac-3` sample entry under moov/trak/mdia/minf/stbl/stsd
+/// in an in-memory moov (or whole file) and parses its dec3/dac3 box.
+fn scan_mp4_bytes_for_dolby(bytes: &[u8]) -> Option<Mp4DolbyInfo> {
+    fn walk(bytes: &[u8], start: usize, end: usize, depth: usize) -> Option<Mp4DolbyInfo> {
+        if depth > 8 {
+            return None;
+        }
+        let mut pos = start;
+        while let Some((header_len, size, typ)) = mp4_box_header_at(bytes, pos, end) {
+            let body = pos + header_len;
+            let atom_end = pos + size;
+            let found = match &typ {
+                b"moov" | b"trak" | b"mdia" | b"minf" | b"stbl" => {
+                    walk(bytes, body, atom_end, depth + 1)
+                }
+                // stsd: version/flags + entry count before the entries.
+                b"stsd" if body + 8 <= atom_end => walk(bytes, body + 8, atom_end, depth + 1),
+                b"ec-3" | b"ac-3" => {
+                    // AudioSampleEntry fixed part is 28 bytes, then child boxes.
+                    let codec = if &typ == b"ec-3" { "E-AC-3" } else { "AC-3" };
+                    let mut child = body + 28;
+                    let mut info = None;
+                    while let Some((child_header, child_size, child_type)) =
+                        mp4_box_header_at(bytes, child, atom_end)
+                    {
+                        let payload = &bytes[child + child_header..child + child_size];
+                        info = match &child_type {
+                            b"dec3" => parse_dec3(payload).map(|(channels, layout, joc)| {
+                                Mp4DolbyInfo {
+                                    codec,
+                                    channels,
+                                    spec: if joc.is_some() {
+                                        format!("E-AC-3 JOC · {layout}")
+                                    } else {
+                                        format!("E-AC-3 · {layout}")
+                                    },
+                                    layout,
+                                    is_dolby_atmos: joc.is_some(),
+                                    joc_complexity_index: joc,
+                                }
+                            }),
+                            b"dac3" => parse_dac3(payload).map(|(channels, layout)| {
+                                Mp4DolbyInfo {
+                                    codec,
+                                    channels,
+                                    spec: format!("AC-3 · {layout}"),
+                                    layout,
+                                    is_dolby_atmos: false,
+                                    joc_complexity_index: None,
+                                }
+                            }),
+                            _ => None,
+                        };
+                        if info.is_some() {
+                            break;
+                        }
+                        child += child_size;
+                    }
+                    info
+                }
+                _ => None,
+            };
+            if found.is_some() {
+                return found;
+            }
+            pos += size;
+        }
+        None
+    }
+    walk(bytes, 0, bytes.len(), 0)
+}
+
+/// Probes a local MP4/M4A file for an AC-3/E-AC-3 stream by reading only
+/// the `moov` box (capped). `None` for AAC/ALAC and unreadable files.
+pub(crate) fn probe_mp4_dolby(path: &Path) -> Option<Mp4DolbyInfo> {
+    const MOOV_CAP_BYTES: u64 = 32 * 1024 * 1024;
+    let mut file = File::open(path).ok()?;
+    let file_len = file.metadata().ok()?.len();
+    let mut pos: u64 = 0;
+    for _ in 0..64 {
+        if pos + 8 > file_len {
+            return None;
+        }
+        use std::io::{Read, Seek, SeekFrom};
+        let mut header = [0u8; 16];
+        file.seek(SeekFrom::Start(pos)).ok()?;
+        let read = file.read(&mut header).unwrap_or(0);
+        if read < 8 {
+            return None;
+        }
+        let size32 = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
+        let size: u64 = match size32 {
+            0 => file_len - pos,
+            1 if read >= 16 => u64::from_be_bytes([
+                header[8], header[9], header[10], header[11], header[12], header[13], header[14],
+                header[15],
+            ]),
+            1 => return None,
+            n => n as u64,
+        };
+        if size < 8 {
+            return None;
+        }
+        if &header[4..8] == b"moov" {
+            if size > MOOV_CAP_BYTES {
+                return None;
+            }
+            let mut moov = vec![0u8; size as usize];
+            file.seek(SeekFrom::Start(pos)).ok()?;
+            file.read_exact(&mut moov).ok()?;
+            return scan_mp4_bytes_for_dolby(&moov);
+        }
+        pos += size;
+    }
+    None
+}
+
 fn ffmpeg_binary_name() -> &'static str {
     if cfg!(target_os = "windows") {
         "ffmpeg.exe"
@@ -765,10 +1035,19 @@ fn resolve_local_decode_path(file_path: &Path) -> Result<PathBuf, String> {
         .and_then(|e| e.to_str())
         .unwrap_or_default();
     if is_ac3_extension(ext) {
-        transcode_ac3_to_cached_wav(file_path)
-    } else {
-        Ok(file_path.to_path_buf())
+        return transcode_ac3_to_cached_wav(file_path);
     }
+    // MP4/M4A wrapping AC-3/E-AC-3 (incl. Dolby Atmos JOC) has no
+    // Symphonia decoder either; route it through the same ffmpeg fallback.
+    // Boundary: ffmpeg decodes the channel bed and downmixes to stereo
+    // WAV — Atmos objects are NOT rendered spatially on desktop, and
+    // without a system ffmpeg the file cannot play at all.
+    if matches!(ext.to_ascii_lowercase().as_str(), "m4a" | "mp4")
+        && probe_mp4_dolby(file_path).is_some()
+    {
+        return transcode_ac3_to_cached_wav(file_path);
+    }
+    Ok(file_path.to_path_buf())
 }
 
 /// Pure-Rust Symphonia + linear-interpolated speed/rate resampler + frame-accurate cpal playback loop.
@@ -1136,6 +1415,183 @@ pub fn codec_type_label(codec: symphonia::core::codecs::CodecType) -> String {
     }
 }
 
+/// ALACSpecificConfig (the ALAC "magic cookie" Symphonia exposes as
+/// `codec_params.extra_data`): frameLength u32, compatibleVersion u8,
+/// bitDepth u8, pb u8, mb u8, kb u8, numChannels u8, maxRun u16,
+/// maxFrameBytes u32, avgBitRate u32, sampleRate u32 — all big-endian.
+/// Symphonia's isomp4 reader leaves `bits_per_sample` unset for ALAC and
+/// misreports sample rates above 65 535 Hz (a 96 kHz file probes as
+/// 48 kHz), so without the cookie a 24-bit / 96 kHz ALAC track was
+/// labelled 16-bit / 48 kHz and never earned its Hi-Res badge.
+fn alac_cookie(
+    params: &symphonia::core::codecs::CodecParameters,
+) -> Option<&[u8]> {
+    if params.codec != symphonia::core::codecs::CODEC_TYPE_ALAC {
+        return None;
+    }
+    params
+        .extra_data
+        .as_deref()
+        .filter(|data| data.len() >= 24)
+}
+
+/// True source bit depth: container/codec params first, ALAC cookie next.
+/// `None` for lossy codecs such as AAC, which have no bit depth.
+pub(crate) fn resolve_codec_bit_depth(
+    params: &symphonia::core::codecs::CodecParameters,
+) -> Option<u32> {
+    params
+        .bits_per_sample
+        .or(params.bits_per_coded_sample)
+        .filter(|&bits| (1..=64).contains(&bits))
+        .or_else(|| {
+            alac_cookie(params)
+                .map(|data| data[5] as u32)
+                .filter(|&bits| (1..=64).contains(&bits))
+        })
+}
+
+/// True source sample rate: ALAC cookie wins over the (possibly truncated)
+/// container value; other codecs use the container value as-is.
+pub(crate) fn resolve_codec_sample_rate(
+    params: &symphonia::core::codecs::CodecParameters,
+) -> Option<u32> {
+    if let Some(data) = alac_cookie(params) {
+        let rate = u32::from_be_bytes([data[20], data[21], data[22], data[23]]);
+        if (1_000..=768_000).contains(&rate) {
+            return Some(rate);
+        }
+    }
+    params.sample_rate
+}
+
+/// Summary of a full decode pass, used by codec regression tests to prove a
+/// container actually decodes to PCM (not just that its extension is known).
+#[derive(Debug, Clone)]
+pub(crate) struct DecodedPcmSummary {
+    pub codec: String,
+    pub sample_rate: u32,
+    pub channels: usize,
+    /// Source bit depth as reported by the container/codec params
+    /// (`bits_per_sample`, falling back to `bits_per_coded_sample` — the same
+    /// fields the deck spec is built from). `None` for lossy codecs such as
+    /// AAC, which have no meaningful bit depth.
+    pub bit_depth: Option<u32>,
+    pub probed_duration_ms: u64,
+    pub frames: u64,
+    pub peak: f32,
+    pub rms: f64,
+}
+
+/// Decodes a whole source to PCM through the same Symphonia probe → track →
+/// codec → packet decode → interleaved f32 path the playback decks use,
+/// without opening an audio output device. Exists so automated tests can
+/// verify real ALAC/AAC decoding (frame count, non-silence, no truncation)
+/// on headless CI runners.
+pub(crate) fn decode_source_fully(
+    source: Box<dyn MediaSource>,
+    hint_ext: Option<&str>,
+) -> Result<DecodedPcmSummary, String> {
+    let mss = MediaSourceStream::new(source, Default::default());
+    let mut hint = Hint::new();
+    if let Some(ext) = hint_ext.filter(|e| !e.is_empty() && *e != "bin" && *e != "part") {
+        hint.with_extension(ext);
+    }
+    let probed = symphonia::default::get_probe()
+        .format(
+            &hint,
+            mss,
+            &FormatOptions::default(),
+            &MetadataOptions::default(),
+        )
+        .map_err(|e| format!("音訊容器解析失敗: {e}"))?;
+    let mut format = probed.format;
+    let selected_track = format
+        .default_track()
+        .ok_or_else(|| "音訊檔案中未發現有效音軌".to_string())?;
+    let track_id = selected_track.id;
+    let codec_params = selected_track.codec_params.clone();
+    let probed_duration_ms = compute_probed_duration_ms(
+        codec_params.n_frames,
+        codec_params.time_base,
+        codec_params.sample_rate,
+    );
+    let mut decoder = symphonia::default::get_codecs()
+        .make(&codec_params, &DecoderOptions::default())
+        .map_err(|e| format!("不支援的音訊編碼格式: {e}"))?;
+
+    let mut sample_buf: Option<SampleBuffer<f32>> = None;
+    let mut frames: u64 = 0;
+    let mut sample_rate: u32 = codec_params.sample_rate.unwrap_or(0);
+    let mut channels: usize = codec_params.channels.map(|c| c.count()).unwrap_or(0);
+    let mut peak: f32 = 0.0;
+    let mut sum_sq: f64 = 0.0;
+    let mut sample_count: u64 = 0;
+
+    loop {
+        let packet = match format.next_packet() {
+            Ok(pkt) => pkt,
+            Err(SymphoniaError::IoError(ref io_err))
+                if io_err.kind() == std::io::ErrorKind::UnexpectedEof =>
+            {
+                break;
+            }
+            Err(SymphoniaError::ResetRequired) => {
+                decoder.reset();
+                continue;
+            }
+            Err(err) => return Err(format!("音訊解碼異常: {err}")),
+        };
+        if packet.track_id() != track_id {
+            continue;
+        }
+        // Mirror the decks: a single bad frame is skipped, a hard decoder
+        // failure aborts. (The frame-count assertions in tests catch any
+        // systematic skipping as truncation.)
+        let decoded = match decoder.decode(&packet) {
+            Ok(d) => d,
+            Err(SymphoniaError::DecodeError(_)) => continue,
+            Err(err) => return Err(format!("音訊幀解碼失敗: {err}")),
+        };
+        let spec = *decoded.spec();
+        if decoded.frames() == 0 {
+            continue;
+        }
+        sample_rate = spec.rate;
+        channels = spec.channels.count();
+        frames += decoded.frames() as u64;
+        if sample_buf
+            .as_ref()
+            .map(|b| b.capacity() < decoded.capacity())
+            .unwrap_or(true)
+        {
+            sample_buf = Some(SampleBuffer::<f32>::new(decoded.capacity() as u64, spec));
+        }
+        let sbuf = sample_buf.as_mut().unwrap();
+        sbuf.copy_interleaved_ref(decoded);
+        for &s in sbuf.samples() {
+            peak = peak.max(s.abs());
+            sum_sq += (s as f64) * (s as f64);
+            sample_count += 1;
+        }
+    }
+
+    Ok(DecodedPcmSummary {
+        codec: codec_type_label(codec_params.codec),
+        sample_rate,
+        channels,
+        bit_depth: resolve_codec_bit_depth(&codec_params),
+        probed_duration_ms,
+        frames,
+        peak,
+        rms: if sample_count > 0 {
+            (sum_sq / sample_count as f64).sqrt()
+        } else {
+            0.0
+        },
+    })
+}
+
 /// Decodes a local audio file directly into a DualDeckMixer ringbuf producer (persistent cpal output stream).
 pub fn decode_file_into_deck(
     file_path: &Path,
@@ -1265,11 +1721,8 @@ pub fn decode_source_into_deck(
     };
 
     let codec_label = codec_type_label(codec_params.codec);
-    let src_sr = codec_params.sample_rate.unwrap_or(44_100);
-    let bit_depth = codec_params
-        .bits_per_sample
-        .or(codec_params.bits_per_coded_sample)
-        .unwrap_or(16) as u16;
+    let src_sr = resolve_codec_sample_rate(&codec_params).unwrap_or(44_100);
+    let bit_depth = resolve_codec_bit_depth(&codec_params).unwrap_or(16) as u16;
     let bitrate_kbps = match (source_byte_len, effective_dur_ms) {
         (Some(bytes), dur_ms) if bytes > 0 && dur_ms >= 1_000 => {
             ((bytes as u128 * 8) / (dur_ms as u128)).clamp(32, 12_000) as u32
@@ -1720,6 +2173,101 @@ mod tests {
         assert_eq!(a, b);
         assert_ne!(a, changed);
         assert!(a.starts_with("ac3_") && a.ends_with(".wav"));
+    }
+
+    /// ALAC/AAC decode matrix. Fixtures are 0.5 s 440 Hz stereo sine .m4a
+    /// files with embedded cover + ©lyr lyrics, generated by
+    /// scripts/generate-codec-test-fixtures.sh (DURATION=0.5). This proves
+    /// the Symphonia playback path actually decodes each spec to PCM with
+    /// the right sample rate / channels / bit depth, non-silent and without
+    /// truncation — not merely that the extension is recognised.
+    #[test]
+    fn alac_aac_decode_matrix_decodes_to_pcm() {
+        // (file, codec, sample_rate, bit_depth, hi_res_badge_expected)
+        // Hi-Res expectation mirrors the badge rules: lossless codec with
+        // bitDepth >= 24 (16-bit ALAC and lossy AAC must not trigger it).
+        let cases: [(&str, &str, u32, Option<u32>, bool); 5] = [
+            ("alac-44100-16.m4a", "ALAC", 44_100, Some(16), false),
+            ("alac-48000-24.m4a", "ALAC", 48_000, Some(24), true),
+            ("alac-96000-24.m4a", "ALAC", 96_000, Some(24), true),
+            ("aac-lc-44100-256k.m4a", "AAC", 44_100, None, false),
+            ("aac-lc-48000-256k.m4a", "AAC", 48_000, None, false),
+        ];
+        for (file, codec, sample_rate, bit_depth, hi_res) in cases {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/codec")
+                .join(file);
+            let f = File::open(&path).unwrap_or_else(|e| panic!("open {file}: {e}"));
+            let summary = decode_source_fully(Box::new(f), Some("m4a"))
+                .unwrap_or_else(|e| panic!("decode {file}: {e}"));
+            assert_eq!(summary.codec, codec, "{file} codec");
+            assert_eq!(summary.sample_rate, sample_rate, "{file} sample rate");
+            assert_eq!(summary.channels, 2, "{file} channels");
+            assert_eq!(summary.bit_depth, bit_depth, "{file} bit depth");
+            // 0.5 s of audio: decoded frames within ±60 ms (AAC priming /
+            // padding), probed duration likewise.
+            let expected_frames = (sample_rate as f64 * 0.5) as i64;
+            let frame_err = (summary.frames as i64 - expected_frames).abs();
+            assert!(
+                frame_err <= (sample_rate as f64 * 0.06) as i64,
+                "{file} frames {} vs expected ~{expected_frames}",
+                summary.frames
+            );
+            assert!(
+                (440..=560).contains(&summary.probed_duration_ms),
+                "{file} probed duration {}ms",
+                summary.probed_duration_ms
+            );
+            // 440 Hz sine at ~-21 dBFS peak / -24 dBFS RMS: clearly non-silent.
+            assert!(summary.peak > 0.05, "{file} peak {}", summary.peak);
+            assert!(summary.rms > 0.03, "{file} rms {}", summary.rms);
+            let lossless = matches!(summary.codec.as_str(), "ALAC" | "FLAC" | "WAV");
+            let badge = lossless && summary.bit_depth.unwrap_or(0) >= 24;
+            assert_eq!(badge, hi_res, "{file} hi-res badge expectation");
+        }
+    }
+
+    #[test]
+    fn mp4_eac3_surround_detected_but_not_claimed_as_atmos() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codec");
+        // ffmpeg-generated E-AC-3 5.1 in MP4: dec3 without JOC extension.
+        let info = probe_mp4_dolby(&dir.join("eac3-51.m4a")).expect("ec-3 detected");
+        assert_eq!(info.codec, "E-AC-3");
+        assert_eq!(info.channels, 6);
+        assert_eq!(info.layout, "5.1");
+        assert!(!info.is_dolby_atmos, "plain E-AC-3 must not claim Atmos");
+        assert_eq!(info.joc_complexity_index, None);
+        assert_eq!(info.spec, "E-AC-3 · 5.1");
+        // AAC/ALAC containers are not Dolby.
+        for file in ["aac-lc-44100-256k.m4a", "alac-96000-24.m4a"] {
+            assert_eq!(probe_mp4_dolby(&dir.join(file)), None, "{file}");
+        }
+    }
+
+    #[test]
+    fn dec3_joc_extension_is_atmos_evidence_only_in_range() {
+        // Base dec3 from a real Atmos sample shape (dependent substream):
+        // without the trailing extension it is plain E-AC-3…
+        let base = [0x12, 0x00, 0x0c, 0x0f, 0x02, 0x02];
+        let (_, _, joc) = parse_dec3(&base).unwrap();
+        assert_eq!(joc, None);
+        // …with flag + complexity 12 it is JOC/Atmos evidence…
+        let mut atmos = base.to_vec();
+        atmos.extend([0x01, 12]);
+        let (_, _, joc) = parse_dec3(&atmos).unwrap();
+        assert_eq!(joc, Some(12));
+        // …and out-of-range complexity (0 / 17+) is not evidence.
+        for bad in [0u8, 17, 255] {
+            let mut malformed = base.to_vec();
+            malformed.extend([0x01, bad]);
+            let (_, _, joc) = parse_dec3(&malformed).unwrap();
+            assert_eq!(joc, None, "complexity {bad}");
+        }
+        // Flag bit clear with a plausible index is not evidence either.
+        let mut no_flag = base.to_vec();
+        no_flag.extend([0x00, 12]);
+        let (_, _, joc) = parse_dec3(&no_flag).unwrap();
+        assert_eq!(joc, None);
     }
 
     #[test]

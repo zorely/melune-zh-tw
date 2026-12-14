@@ -69,11 +69,25 @@ describe('MELUNE v2.7.4-beta.1 — 5-Pillar Architecture & Guardrails', () => {
     });
     expect(startSkip.action).toBe('skip_next');
 
-    // Mid-song (>= 5s) after exhausting 3 attempts -> NEVER skips even if canAutoSkip=true!
-    const midPause = decidePlaybackRecovery({
+    // Mid-song network timeout -> backoff retry in place, NEVER skips even if canAutoSkip=true!
+    const midRetry = decidePlaybackRecovery({
       reason: 'stream_error',
       positionMs: 85_000,
       attemptsSoFar: MAX_STREAM_RECOVERY_ATTEMPTS,
+      enableUnblock: false,
+      alreadyUnblocked: false,
+      songTitle: '七里香',
+      errorMessage: 'timeout',
+      canAutoSkip: true,
+    });
+    expect(midRetry.action).not.toBe('skip_next');
+    expect(midRetry.action).not.toBe('stop_with_notice');
+
+    // Network retries exhausted (5) -> stop on same track, still never skip
+    const midPause = decidePlaybackRecovery({
+      reason: 'stream_error',
+      positionMs: 85_000,
+      attemptsSoFar: 5,
       enableUnblock: false,
       alreadyUnblocked: false,
       songTitle: '七里香',

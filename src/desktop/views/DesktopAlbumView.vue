@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import AlbumMetaLine from '@/components/AlbumMetaLine.vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconSearch from '@iconify/icons-tabler/search';
@@ -57,14 +58,6 @@ const filteredSongs = computed(() => {
   return songs.value.filter(
     (s) => s.title.toLowerCase().includes(kw) || s.artist.toLowerCase().includes(kw),
   );
-});
-
-const subtitleMeta = computed(() => {
-  const parts: string[] = [];
-  if (displayArtist.value) parts.push(displayArtist.value);
-  if (album.value?.language) parts.push(album.value.language);
-  if (album.value?.publishDate) parts.push(album.value.publishDate.slice(0, 4));
-  return parts.join(' · ');
 });
 
 async function loadAlbum() {
@@ -133,7 +126,7 @@ onMounted(() => {
       <DesktopPlaylistHero
         :playlist-key="`album-${albumId}`"
         :title="displayTitle"
-        :subtitle="subtitleMeta"
+        :subtitle="displayArtist"
         :description="album?.intro || ''"
         :cover-url="displayCover"
         :dynamic-cover-video-url="dynamicCoverVideoUrl"
@@ -141,7 +134,11 @@ onMounted(() => {
         :track-count="filteredSongs.length"
         @play-all="filteredSongs.length && player.playQueue(filteredSongs, 0)"
         @shuffle-all="shufflePlay"
-      />
+      >
+        <template #meta>
+          <AlbumMetaLine :genre="album?.language" :year="album?.publishDate?.slice(0, 4)" :songs="songs" />
+        </template>
+      </DesktopPlaylistHero>
 
       <div class="px-8 pb-3 flex flex-wrap items-center justify-between gap-3">
         <button

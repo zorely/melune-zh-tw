@@ -83,6 +83,7 @@ const emit = defineEmits<{
 
       <div v-if="subtitle || trackCount !== undefined" class="mt-2 flex items-center gap-2 text-[13.5px] font-medium text-[var(--text-secondary)]">
         <span v-if="subtitle" class="am-accent-text font-semibold">{{ subtitle }}</span>
+        <slot name="meta" />
         <span v-if="subtitle && trackCount !== undefined" class="opacity-50">·</span>
         <span v-if="trackCount !== undefined" class="tabular-nums">{{ t('common.totalSongs', { count: trackCount }) }}</span>
       </div>

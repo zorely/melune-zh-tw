@@ -3,6 +3,15 @@ import { echoPlayer } from '@/native/echoPlayer';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 import { extractUrlsFromPayload, getTrackKey } from './trackUtils';
 import { pluginRuntime } from '@/services/plugins/pluginRuntime';
+import {
+  getLocalFileUri,
+  isLanNasAudioUri,
+  isLocalAudioUri,
+  isLocalSong,
+  logLocalOfflineBlock,
+} from './localOfflineGuard';
+
+export { isLanNasAudioUri, isLocalAudioUri };
 
 export interface ResolvedStream {
   url: string;
@@ -47,23 +56,6 @@ interface CachedStreamEntry {
 
 export const PREFETCH_TTL_MS = 5 * 60 * 1000;
 const resolvedCache = new Map<string, CachedStreamEntry>();
-
-export function isLocalAudioUri(url?: string | null): boolean {
-  const clean = String(url || '').trim();
-  return /^content:\/\//i.test(clean) || /^file:\/\//i.test(clean) || /^blob:/i.test(clean);
-}
-
-/**
- * Recognizes authenticated RFC1918 LAN PC Lossless NAS stream URLs served by MIYIN Desktop Connect.
- * Bypasses KuGou API lookup and SimpleCache so FLAC / Hi-Res / DSD stream at 0 disk cost!
- */
-export function isLanNasAudioUri(url?: string | null): boolean {
-  const clean = String(url || '').trim();
-  if (!/^http:\/\//i.test(clean)) return false;
-  return /^http:\/\/(?:127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}):\d+\/api\/v1\/stream\/local(?:[?#]|$)/i.test(
-    clean,
-  );
-}
 
 export function isDirectAudioUri(url?: string | null): boolean {
   return isLocalAudioUri(url) || isLanNasAudioUri(url);
@@ -544,9 +536,21 @@ export async function resolvePlayableStream(
     bypassCache?: boolean;
     forceUnblock?: boolean;
     sourcePriority?: string[];
+    /**
+     * Explicit non-playback callers only (e.g. a user-invoked download).
+     * Playback paths must never set this: a local file is played from the
+     * file itself, never replaced by an online matched stream.
+     */
+    allowOnlineForLocal?: boolean;
   } = {},
 ): Promise<ResolvedStream> {
   // 0. Local device audio or PC LAN Lossless NAS stream fast-path (0ms direct stream, zero disk duplication!)
+  // A local-library song whose playable URI was lost in queue assembly must
+  // fall back to its on-device file path — never to online matching.
+  const localFileUri = isLocalSong(song) ? getLocalFileUri(song) : '';
+  if (localFileUri && !isLanNasAudioUri(song.resolvedUrl)) {
+    song = { ...song, resolvedUrl: localFileUri };
+  }
   if (isLocalAudioUri(song.resolvedUrl) || isLanNasAudioUri(song.resolvedUrl)) {
     const isNas = isLanNasAudioUri(song.resolvedUrl);
     const rawTag = String(song.sourceTag || '').trim();
@@ -565,6 +569,14 @@ export async function resolvePlayableStream(
       availableQualities: [resolvedLocalQuality],
       qualityCapReason: isNas ? 'PC 區域網無損直傳（原始音質）' : '本地音訊檔案（原始音質）',
     };
+  }
+
+  if (isLocalSong(song) && !options.allowOnlineForLocal) {
+    // Local track without a usable file URI: refuse online source matching
+    // (pinned/pre-Kugou/origin plugins, KuGou catalog, unblock) so playback
+    // can never silently turn into a stream. Caller stops on the same track.
+    logLocalOfflineBlock('online source matching in resolvePlayableStream', song);
+    throw new Error('本地檔案不可用：找不到本地檔案路徑，已停在原曲（不以線上音源替代）');
   }
 
   const hasPluginResolver = pluginRuntime.hasAudioResolvers();

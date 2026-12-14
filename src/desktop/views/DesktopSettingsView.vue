@@ -1389,6 +1389,42 @@ function bandHeightPct(db: number): number {
                     <span class="dt-switch-thumb" />
                   </button>
                 </div>
+
+                <div class="dt-settings-row" data-auto-skip-unplayable-setting>
+                  <div>
+                    <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('settings.autoSkipUnplayableTitle') }}</div>
+                    <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('settings.autoSkipUnplayableSub') }}</div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    :aria-checked="settings.autoSkipUnplayableEnabled"
+                    class="dt-switch"
+                    :class="settings.autoSkipUnplayableEnabled ? 'is-on' : ''"
+                    data-auto-skip-unplayable-toggle
+                    @click="settings.autoSkipUnplayableEnabled = !settings.autoSkipUnplayableEnabled"
+                  >
+                    <span class="dt-switch-thumb" />
+                  </button>
+                </div>
+
+                <div class="dt-settings-row" data-local-offline-setting>
+                  <div>
+                    <div class="text-[13.5px] font-medium text-[var(--text-primary)]">{{ t('settings.localOfflineTitle') }}</div>
+                    <div class="text-[11.5px] text-[var(--text-secondary)] mt-0.5">{{ t('settings.localOfflineSub') }}</div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    :aria-checked="settings.localOfflineModeEnabled"
+                    class="dt-switch"
+                    :class="settings.localOfflineModeEnabled ? 'is-on' : ''"
+                    data-local-offline-toggle
+                    @click="settings.localOfflineModeEnabled = !settings.localOfflineModeEnabled"
+                  >
+                    <span class="dt-switch-thumb" />
+                  </button>
+                </div>
               </div>
             </div>
 

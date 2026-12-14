@@ -33,7 +33,24 @@ import {
   sanitizeSongEffectId,
   type SongEffectId,
 } from '@/constants/songEffects';
-import { decidePlaybackRecovery, MAX_STREAM_RECOVERY_ATTEMPTS } from '@/services/playback/playbackRecovery';
+import {
+  classifyPlaybackError,
+  decidePlaybackRecovery,
+  MAX_NETWORK_RECOVERY_ATTEMPTS,
+  MAX_STREAM_RECOVERY_ATTEMPTS,
+  networkBackoffMs,
+  type PlaybackRecoveryReason,
+  type RecoveryDecision,
+} from '@/services/playback/playbackRecovery';
+import {
+  getLocalFileUri,
+  isLocalSong,
+  isRemoteStreamUri,
+  logLocalOfflineBlock,
+  mayEnrichOnline,
+} from '@/services/playback/localOfflineGuard';
+import { isHiResSpec } from '@/services/playback/hiResBadge';
+import { resolveEffectiveLocale, translateKey, type I18nKey } from '@/i18n';
 import { fetchLyricsForSong } from '@/services/playback/krcParser';
 import { convertToTraditional, ensureZhConvertLoaded, isZhConvertReady, zhConvertVersion } from '@/utils/zhConvert';
 import { DEFAULT_APPLE_PALETTE, extractPaletteFromCoverUrl, resolveAccentForeground } from '@/services/playback/coverPalette';
@@ -57,15 +74,7 @@ const FM_CONFIG_KEY = 'player.fm.config.v1';
 const LOCAL_FAVORITES_KEY = 'local.favorites.v1';
 
 export function isLocalTrackSong(song?: Partial<Song> | null): boolean {
-  if (!song) return false;
-  if (isLocalAudioUri(song.resolvedUrl)) return true;
-  if (song.localFilePath) return true;
-  const rawHash = String(song.hash || '').trim().toLowerCase();
-  const rawId = String(song.id || '').trim().toLowerCase();
-  if (rawHash.startsWith('local_') || rawHash.startsWith('local:') || rawId.startsWith('local_') || rawId.startsWith('local:')) {
-    return true;
-  }
-  return !rawHash && Boolean(song.resolvedUrl);
+  return isLocalSong(song);
 }
 
 export function getLocalFavoriteKey(song?: Partial<Song> | null): string {
@@ -320,6 +329,7 @@ export const usePlayerStore = defineStore('player', () => {
     }
   >();
   let recoveryAttemptsForCurrentTrack = 0;
+  let lastRecoveryLoadError = '';
   let recoveryInFlight = false;
   let needsRecoveryResumeOnPlay = false;
   let pendingSeekTargetMs = -1;
@@ -619,7 +629,7 @@ export const usePlayerStore = defineStore('player', () => {
         const song = currentSong.value;
         if (song) {
           if (!snap.durationMs) durationMs.value = (song.duration || 0) * 1000;
-          void refreshCoverPalette(song.coverUrl);
+          void refreshCoverPalette(song);
           void loadLyrics(song);
           pushRecent(song);
           statsStore.recordSongPlay(song);
@@ -872,7 +882,9 @@ export const usePlayerStore = defineStore('player', () => {
     }
     const isLossless = codec === 'FLAC' || codec === 'ALAC' || codec === 'WAV' || codec === 'PCM';
     if (isLossless) {
-      if ((spec.bitDepth || 0) >= 24 || (spec.sampleRate || 0) >= 88200 || (spec.bitrateKbps || 0) >= 1100) {
+      // Hi-Res only for actual >=24-bit lossless; sample rate / bitrate
+      // alone (e.g. 16-bit/96kHz) must not claim Hi-Res.
+      if (isHiResSpec(spec)) {
         return { quality: 'high', label: 'Hi-Res' };
       }
       return { quality: 'flac', label: codec === 'FLAC' ? '無損 FLAC' : `無損 ${codec}` };
@@ -1288,7 +1300,7 @@ export const usePlayerStore = defineStore('player', () => {
         let upEffectLabel = '';
         let upEffectFallback = false;
 
-        if (desiredEffect !== 'off' && nextSong.hash && !isDirectAudioUri(nextSong.resolvedUrl)) {
+        if (desiredEffect !== 'off' && nextSong.hash && !isDirectAudioUri(nextSong.resolvedUrl) && !isLocalSong(nextSong)) {
           const fx = await kugouApi.resolveSongEffectUrl(nextSong, desiredEffect).catch(() => null);
           if (expectedSeq !== trackSeq) return;
           if (fx?.url) {
@@ -1382,6 +1394,262 @@ export const usePlayerStore = defineStore('player', () => {
     }, delayMs);
   }
 
+  function tr(key: I18nKey, params?: Record<string, string | number>): string {
+    return translateKey(resolveEffectiveLocale(settingsStore.locale), key, params);
+  }
+
+  function recoveryNoticeToast(decision: RecoveryDecision, song: Song): string {
+    if (decision.action === 'refresh_upcoming') return '';
+    const title = (song.title || '').trim();
+    const shortTitle = title.length > 14 ? `${title.slice(0, 14)}…` : title;
+    switch (decision.notice) {
+      case 'network_reconnecting':
+        return tr('player.networkReconnecting');
+      case 'network_stopped':
+        return tr('player.networkStopped', { title: shortTitle });
+      case 'unplayable_skip':
+        return tr('player.unplayableSkip', { title: shortTitle });
+      case 'unplayable_stopped':
+        return tr('player.unplayableStopped', { title: shortTitle });
+      case 'local_stopped':
+        return tr('player.localStopped', { title: shortTitle });
+      case 'trial_stopped':
+        return tr('player.trialStopped', { title: shortTitle });
+      case 'decode_unsupported_stopped':
+        return tr('player.decodeUnsupportedStopped', { title: shortTitle });
+      default:
+        return 'toastMessage' in decision ? String(decision.toastMessage || '') : '';
+    }
+  }
+
+  /** Backoff wait that wakes early when the network comes back. */
+  function waitRecoveryDelay(delayMs: number, songId: string): Promise<boolean> {
+    if (delayMs <= 0) return Promise.resolve(currentSong.value?.id === songId);
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        clearInterval(pollTimer);
+        if (typeof window !== 'undefined') window.removeEventListener('online', finish);
+        resolve(currentSong.value?.id === songId);
+      };
+      const timer = setTimeout(finish, delayMs);
+      // Abort promptly when the user switches tracks mid-backoff.
+      const pollTimer = setInterval(() => {
+        if (currentSong.value?.id !== songId) finish();
+      }, 250);
+      if (typeof window !== 'undefined') window.addEventListener('online', finish);
+    });
+  }
+
+  function stopOnCurrentTrack(decision: RecoveryDecision, song: Song) {
+    const ui = useUiStore();
+    isPlaying.value = false;
+    isBuffering.value = false;
+    isResolving.value = false;
+    clearBufferingSlowTimer();
+    clearResolvingSlowTimer();
+    needsRecoveryResumeOnPlay = true;
+    const errorClass = decision.action === 'refresh_upcoming' ? 'unknown' : decision.errorClass;
+    playbackStalledReason.value =
+      errorClass === 'network' || errorClass === 'unknown'
+        ? !useNetworkStore().isOnline
+          ? 'offline'
+          : 'timeout'
+        : 'error';
+    const toast = recoveryNoticeToast(decision, song);
+    if (toast) ui.showToast(toast, 3200);
+    // Confirmed-unplayable online track: offer source switching (existing UX).
+    // Never for local files — a local file is never replaced by a matched stream.
+    if (
+      (errorClass === 'unplayable' || errorClass === 'expired_link') &&
+      !isLocalSong(song) &&
+      pluginRuntime.hasAudioResolvers() &&
+      useNetworkStore().isOnline
+    ) {
+      if (song.isGray && accountsStore.isLoggedIn && !isSongFavorite(song)) {
+        ui.showToast('無版權曲目，點擊 ❤️ 收藏後可嘗試酷狗官方解鎖，或使用換源', 3200);
+      }
+      ui.unblockModalSong = song;
+    }
+  }
+
+  /**
+   * LAN NAS (PC local-library stream): the stream itself rides the network,
+   * so network-class failures retry in place with backoff (401 first heals
+   * the pairing token). 404/503 are terminal. Never auto-skips.
+   */
+  async function runNasRecoveryLoop(
+    song: Song,
+    targetPosMs: number,
+    errorMessage: string,
+    errorCode: string,
+  ): Promise<void> {
+    const ui = useUiStore();
+    const rawErr = `${errorCode || ''} ${errorMessage || ''}`;
+    if (/404/.test(rawErr) || /503/.test(rawErr)) {
+      isPlaying.value = false;
+      isBuffering.value = false;
+      isResolving.value = false;
+      clearBufferingSlowTimer();
+      clearResolvingSlowTimer();
+      needsRecoveryResumeOnPlay = true;
+      playbackStalledReason.value = 'error';
+      ui.showToast(
+        /503/.test(rawErr)
+          ? '電腦端已關閉「迷音接力」外掛，請重新開啟'
+          : '電腦本地檔案已移動或尚未同步索引，請在電腦端重新整理本地曲庫',
+        3600,
+      );
+      return;
+    }
+    for (let attempt = 1; attempt <= MAX_NETWORK_RECOVERY_ATTEMPTS; attempt += 1) {
+      if (currentSong.value?.id !== song.id) return;
+      recoveryAttemptsForCurrentTrack = attempt;
+      ui.showToast(tr('player.networkReconnecting'));
+      const stillCurrent = await waitRecoveryDelay(networkBackoffMs(attempt), song.id);
+      if (!stillCurrent) return;
+      if (/401|unauthorized/i.test(rawErr) && attempt === 1) {
+        const { useConnectStore } = await import('@/services/sync/meluneConnectService');
+        const connectStore = useConnectStore();
+        const reconnected = await connectStore.verifyOrReconnectActiveHost(
+          accountsStore.activeAccount?.userid,
+        );
+        const freshToken = connectStore.activeRemoteHost?.token;
+        if (reconnected && freshToken && song.resolvedUrl) {
+          try {
+            const parsed = new URL(song.resolvedUrl);
+            parsed.searchParams.set('token', freshToken);
+            song.resolvedUrl = parsed.toString();
+          } catch {
+            // fall through to plain retry
+          }
+        } else {
+          break;
+        }
+      }
+      const ok = await loadAndPlayCurrent(true, undefined, {
+        startPositionMs: targetPosMs,
+        bypassCache: true,
+        isRecovery: true,
+      });
+      if (ok) return;
+    }
+    if (currentSong.value?.id !== song.id) return;
+    stopOnCurrentTrack(
+      {
+        action: 'stop_with_notice',
+        errorClass: 'network',
+        notice: 'network_stopped',
+        toastMessage: '',
+      },
+      song,
+    );
+  }
+
+  /**
+   * Single owner of playback-error recovery (native recovery events, native
+   * errors, and load failures all funnel here so layers never double-skip).
+   * Policy lives in decidePlaybackRecovery: network/local never skip.
+   */
+  async function runRecoveryLoop(input: {
+    song: Song;
+    reason: PlaybackRecoveryReason;
+    positionMs: number;
+    errorMessage?: string;
+    errorCode?: string;
+    /** Skip may only be considered in queue-progression contexts. */
+    allowSkipContext: boolean;
+    initialAttempts?: number;
+  }): Promise<void> {
+    const { song } = input;
+    if (recoveryInFlight) return;
+    recoveryInFlight = true;
+    const ui = useUiStore();
+    const targetPosMs = Math.max(0, Math.round(input.positionMs || 0));
+    try {
+      if (isLanNasAudioUri(song.resolvedUrl)) {
+        await runNasRecoveryLoop(song, targetPosMs, input.errorMessage || '', input.errorCode || '');
+        return;
+      }
+      if (typeof input.initialAttempts === 'number') {
+        recoveryAttemptsForCurrentTrack = input.initialAttempts;
+      }
+      let lastErrorMessage = input.errorMessage || '';
+      let lastErrorCode = input.errorCode || '';
+      while (currentSong.value?.id === song.id) {
+        const canAutoSkip =
+          input.allowSkipContext &&
+          queue.value.length > 1 &&
+          autoSkipStreak < Math.min(MAX_AUTO_SKIP_STREAK, queue.value.length - 1);
+        const decision = decidePlaybackRecovery({
+          reason: input.reason,
+          positionMs: targetPosMs,
+          attemptsSoFar: recoveryAttemptsForCurrentTrack,
+          enableUnblock: pluginRuntime.hasAudioResolvers(),
+          alreadyUnblocked: activeTrackIsUnblocked,
+          songTitle: song.title,
+          errorMessage: lastErrorMessage,
+          errorCode: lastErrorCode,
+          isLocalTrack: isLocalSong(song),
+          autoSkipEnabled: settingsStore.autoSkipUnplayableEnabled,
+          canAutoSkip,
+        });
+
+        if (
+          decision.action === 'reload_same_source' ||
+          decision.action === 'reload_force_unblock' ||
+          decision.action === 'reload_stable_quality'
+        ) {
+          recoveryAttemptsForCurrentTrack = decision.attempt;
+          if (decision.notice === 'network_reconnecting') {
+            isPlaying.value = false;
+            isBuffering.value = true;
+            ui.showToast(recoveryNoticeToast(decision, song));
+          }
+          const stillCurrent = await waitRecoveryDelay(decision.delayMs, song.id);
+          if (!stillCurrent) return;
+          clearCachedResolvedStream(song);
+          if (activeTrackCacheKey) {
+            await echoPlayer.removeCachedTrack(activeTrackCacheKey).catch(() => {});
+          }
+          const ok = await loadAndPlayCurrent(true, undefined, {
+            startPositionMs: decision.positionMs,
+            bypassCache: true,
+            forceUnblock: decision.action === 'reload_force_unblock',
+            overrideQuality: decision.action === 'reload_stable_quality' ? '128' : undefined,
+            isRecovery: true,
+          });
+          if (ok) return;
+          if (decision.action === 'reload_force_unblock') {
+            activeTrackIsUnblocked = true;
+          }
+          if (lastRecoveryLoadError) {
+            lastErrorMessage = lastRecoveryLoadError;
+            lastRecoveryLoadError = '';
+          }
+          continue;
+        }
+
+        if (decision.action === 'skip_next') {
+          autoSkipStreak += 1;
+          ui.showToast(recoveryNoticeToast(decision, song));
+          await next({ autoAdvance: true });
+          return;
+        }
+
+        if (decision.action === 'stop_with_notice') {
+          stopOnCurrentTrack(decision, song);
+        }
+        return;
+      }
+    } finally {
+      recoveryInFlight = false;
+    }
+  }
+
   async function bindNativeListeners() {
     if (listenersBound) return;
     listenersBound = true;
@@ -1461,31 +1729,22 @@ export const usePlayerStore = defineStore('player', () => {
         void reconcileNativeStateFromService(true);
         return;
       }
+      const song = currentSong.value;
+      if (!song) return;
       isPlaying.value = false;
-      isBuffering.value = false;
       clearBufferingSlowTimer();
-      const ui = useUiStore();
-      const network = useNetworkStore();
-      if (currentSong.value) {
-        clearCachedResolvedStream(currentSong.value);
-      }
+      clearCachedResolvedStream(song);
       if (activeTrackCacheKey) {
         void echoPlayer.removeCachedTrack(activeTrackCacheKey);
       }
-      const decision = decidePlaybackRecovery({
+      void runRecoveryLoop({
+        song,
         reason: 'stream_error',
         positionMs: currentTimeMs.value,
-        attemptsSoFar: MAX_STREAM_RECOVERY_ATTEMPTS,
-        enableUnblock: pluginRuntime.hasAudioResolvers(),
-        alreadyUnblocked: activeTrackIsUnblocked,
-        songTitle: currentSong.value?.title || '當前歌曲',
         errorMessage: ev.message,
+        errorCode: ev.code,
+        allowSkipContext: true,
       });
-      if (decision.action === 'stop_with_notice') {
-        needsRecoveryResumeOnPlay = true;
-        playbackStalledReason.value = !network.isOnline ? 'offline' : 'error';
-        ui.showToast(decision.toastMessage);
-      }
     });
 
     await echoPlayer.onPlaybackRecovery(async (ev) => {
@@ -1512,115 +1771,14 @@ export const usePlayerStore = defineStore('player', () => {
         return;
       }
 
-      if (recoveryInFlight) return;
-      recoveryInFlight = true;
-      const ui = useUiStore();
-      const targetPosMs = ev.positionMs || currentTimeMs.value;
-      try {
-        // Dedicated fast-fail / token-heal branch for PC Lossless NAS LAN streams
-        if (isLanNasAudioUri(song.resolvedUrl)) {
-          const rawErr = `${ev.errorCode || ''} ${ev.message || ''}`;
-          const isAuthFail = /401|unauthorized/i.test(rawErr);
-          if (isAuthFail && recoveryAttemptsForCurrentTrack === 0) {
-            recoveryAttemptsForCurrentTrack = 1;
-            const { useConnectStore } = await import('@/services/sync/meluneConnectService');
-            const { useAccountsStore } = await import('@/stores/accounts');
-            const connectStore = useConnectStore();
-            const accountsStore = useAccountsStore();
-            const reconnected = await connectStore.verifyOrReconnectActiveHost(accountsStore.activeAccount?.userid);
-            const freshToken = connectStore.activeRemoteHost?.token;
-            if (reconnected && freshToken && song.resolvedUrl) {
-              try {
-                const parsed = new URL(song.resolvedUrl);
-                parsed.searchParams.set('token', freshToken);
-                song.resolvedUrl = parsed.toString();
-                const ok = await loadAndPlayCurrent(true, undefined, {
-                  startPositionMs: targetPosMs,
-                  bypassCache: true,
-                  isRecovery: true,
-                });
-                if (ok) return;
-              } catch {
-                // fall through to clean notice
-              }
-            }
-          }
-          isPlaying.value = false;
-          isBuffering.value = false;
-          isResolving.value = false;
-          clearBufferingSlowTimer();
-          clearResolvingSlowTimer();
-          needsRecoveryResumeOnPlay = true;
-          playbackStalledReason.value = 'error';
-          const nasMsg = /401|unauthorized/i.test(rawErr)
-            ? '電腦配對令牌已失效，請在「迷音接力」重新掃碼配對'
-            : /503/i.test(rawErr)
-              ? '電腦端已關閉「迷音接力」外掛，請重新開啟'
-              : /404/i.test(rawErr)
-                ? '電腦本地檔案已移動或尚未同步索引，請在電腦端重新整理本地曲庫'
-                : '電腦無損 NAS 連線中斷，請確認與電腦處於同一 Wi-Fi';
-          ui.showToast(nasMsg, 3600);
-          return;
-        }
-
-        while (currentSong.value?.id === song.id) {
-          const canAutoSkip =
-            queue.value.length > 1 && autoSkipStreak < Math.min(MAX_AUTO_SKIP_STREAK, queue.value.length - 1);
-          const decision = decidePlaybackRecovery({
-            reason: ev.reason,
-            positionMs: targetPosMs,
-            attemptsSoFar: recoveryAttemptsForCurrentTrack,
-            enableUnblock: pluginRuntime.hasAudioResolvers(),
-            alreadyUnblocked: activeTrackIsUnblocked,
-            songTitle: song.title,
-            errorMessage: ev.message,
-            canAutoSkip,
-          });
-
-          if (
-            decision.action === 'reload_same_source' ||
-            decision.action === 'reload_force_unblock' ||
-            decision.action === 'reload_stable_quality'
-          ) {
-            recoveryAttemptsForCurrentTrack = decision.attempt;
-            clearCachedResolvedStream(song);
-            if (activeTrackCacheKey) {
-              await echoPlayer.removeCachedTrack(activeTrackCacheKey).catch(() => {});
-            }
-            const ok = await loadAndPlayCurrent(true, undefined, {
-              startPositionMs: decision.positionMs,
-              bypassCache: true,
-              forceUnblock: decision.action === 'reload_force_unblock',
-              overrideQuality: decision.action === 'reload_stable_quality' ? '128' : undefined,
-              isRecovery: true,
-            });
-            if (ok) return;
-            if (decision.action === 'reload_force_unblock') {
-              activeTrackIsUnblocked = true;
-            }
-            continue;
-          }
-
-          if (decision.action === 'skip_next') {
-            autoSkipStreak += 1;
-            ui.showToast(decision.toastMessage);
-            await next({ autoAdvance: true });
-            return;
-          }
-
-          if (decision.action === 'stop_with_notice') {
-            isPlaying.value = false;
-            isBuffering.value = false;
-            clearBufferingSlowTimer();
-            needsRecoveryResumeOnPlay = true;
-            playbackStalledReason.value = !useNetworkStore().isOnline ? 'offline' : 'error';
-            ui.showToast(decision.toastMessage);
-          }
-          return;
-        }
-      } finally {
-        recoveryInFlight = false;
-      }
+      await runRecoveryLoop({
+        song,
+        reason: ev.reason,
+        positionMs: ev.positionMs || currentTimeMs.value,
+        errorMessage: ev.message,
+        errorCode: ev.errorCode,
+        allowSkipContext: true,
+      });
     });
 
     await echoPlayer.onMediaCommand((ev) => {
@@ -1741,7 +1899,7 @@ export const usePlayerStore = defineStore('player', () => {
       }
       if (song) {
         durationMs.value = (song.duration || 0) * 1000;
-        void refreshCoverPalette(song.coverUrl);
+        void refreshCoverPalette(song);
         void loadLyrics(song);
         if (availableQualities.value.length === 0 && song.hash && !isDirectAudioUri(song.resolvedUrl)) {
           void refreshSongAvailableQualities(song, trackSeq);
@@ -1824,7 +1982,7 @@ export const usePlayerStore = defineStore('player', () => {
 
     if (currentSong.value) {
       durationMs.value = (currentSong.value.duration || 0) * 1000;
-      void refreshCoverPalette(currentSong.value.coverUrl);
+      void refreshCoverPalette(currentSong.value);
       void loadLyrics(currentSong.value);
     }
     if (queue.value.length > 0) {
@@ -1838,7 +1996,17 @@ export const usePlayerStore = defineStore('player', () => {
     ([nextId, , mode], prev) => {
       const prevId = prev?.[0] ?? '';
       if (nextId !== prevId) {
-        pluginRuntime.notifyTrackChange(currentSong.value);
+        // Local offline mode: plugins must not run background network work
+        // (matching/enrichment) for a local file during playback.
+        if (
+          currentSong.value &&
+          isLocalSong(currentSong.value) &&
+          settingsStore.localOfflineModeEnabled
+        ) {
+          logLocalOfflineBlock('plugin track-change hooks', currentSong.value);
+        } else {
+          pluginRuntime.notifyTrackChange(currentSong.value);
+        }
       }
       if (mode === 'fm' && currentSong.value?.coverUrl) {
         recordLastFmSong(currentSong.value);
@@ -1887,8 +2055,19 @@ export const usePlayerStore = defineStore('player', () => {
     },
   );
 
-  async function refreshCoverPalette(coverUrl: string) {
-    const p = await extractPaletteFromCoverUrl(coverUrl);
+  async function refreshCoverPalette(song: Song) {
+    // Local offline mode: never fetch a remote cover for a local file;
+    // embedded/local artwork (data:/file:/asset:) still works.
+    if (
+      isLocalSong(song) &&
+      settingsStore.localOfflineModeEnabled &&
+      isRemoteStreamUri(song.coverUrl)
+    ) {
+      logLocalOfflineBlock('remote cover palette fetch', song);
+      palette.value = DEFAULT_APPLE_PALETTE;
+      return;
+    }
+    const p = await extractPaletteFromCoverUrl(song.coverUrl);
     palette.value = p;
   }
 
@@ -1897,7 +2076,9 @@ export const usePlayerStore = defineStore('player', () => {
     rawLyrics.value = { lines: [], hasWordTiming: false, hasTranslation: false, source: 'none' };
     const reqSeq = trackSeq;
     try {
-      const parsed = await fetchLyricsForSong(song);
+      const parsed = await fetchLyricsForSong(song, {
+        allowOnlineForLocal: mayEnrichOnline(song, settingsStore.localOfflineModeEnabled),
+      });
       if (reqSeq === trackSeq) {
         rawLyrics.value = parsed;
       }
@@ -1907,7 +2088,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function refreshSongAvailableQualities(song: Song, expectedSeq: number) {
-    if (!song.hash || isDirectAudioUri(song.resolvedUrl)) return;
+    if (!song.hash || isDirectAudioUri(song.resolvedUrl) || isLocalSong(song)) return;
     try {
       const priv = await kugouApi.getSongPrivilegeLite(song.hash, song.albumId);
       if (expectedSeq !== trackSeq) return;
@@ -1941,6 +2122,12 @@ export const usePlayerStore = defineStore('player', () => {
   ): Promise<boolean> {
     const song = currentSong.value;
     if (!song) return false;
+    // Hard rule: a local file is played from the file itself. A remote
+    // matched stream must never replace it, even for the same song.
+    if (customStream && isLocalSong(song) && isRemoteStreamUri(customStream.url)) {
+      logLocalOfflineBlock('remote stream replacing local file in loadAndPlayCurrent', song);
+      customStream = undefined;
+    }
     if (prefetchTimer) clearTimeout(prefetchTimer);
     shuffleNextIndexCache = -1;
 
@@ -1978,7 +2165,7 @@ export const usePlayerStore = defineStore('player', () => {
       songEffectFallbackForCurrent.value = false;
 
       void ensureNotificationReadyForMedia();
-      void refreshCoverPalette(song.coverUrl);
+      void refreshCoverPalette(song);
       void loadLyrics(song);
       pushRecent(song);
       statsStore.recordSongPlay(song);
@@ -1993,6 +2180,7 @@ export const usePlayerStore = defineStore('player', () => {
     }
 
     const ui = useUiStore();
+    let loadStage: 'resolve' | 'native' = 'resolve';
     try {
       let playUrl = customStream?.url || '';
       let tag = customStream?.sourceTag || '';
@@ -2010,7 +2198,7 @@ export const usePlayerStore = defineStore('player', () => {
         ? 'off'
         : sanitizeSongEffectId(settingsStore.songEffectId);
 
-      if (!playUrl && desiredEffect !== 'off' && !resumeOptions?.forceUnblock && song.hash && !isDirectAudioUri(song.resolvedUrl)) {
+      if (!playUrl && desiredEffect !== 'off' && !resumeOptions?.forceUnblock && song.hash && !isDirectAudioUri(song.resolvedUrl) && !isLocalSong(song)) {
         const fx = await kugouApi.resolveSongEffectUrl(song, desiredEffect).catch(() => null);
         if (seq !== trackSeq) return false;
         if (fx?.url) {
@@ -2074,6 +2262,13 @@ export const usePlayerStore = defineStore('player', () => {
       // so turning off the screen right after tapping Play NEVER leaves native blind (eliminates 1-song stop).
       syncNativeContextAndCatalog(true);
       const nativeQueueIndex = toNativeCatalogIndex(currentIndex.value);
+      // Local offline mode: do not hand a remote cover URL to the native
+      // artwork fetcher for a local file.
+      const nativeCoverUrl =
+        isLocalSong(song) && settingsStore.localOfflineModeEnabled && isRemoteStreamUri(song.coverUrl)
+          ? ''
+          : song.coverUrl;
+      loadStage = 'native';
 
       await echoPlayer.setRepeatOne(playMode.value === 'repeat-one');
       const useCrossfade =
@@ -2092,7 +2287,7 @@ export const usePlayerStore = defineStore('player', () => {
             title: song.title,
             artist: song.artist,
             album: song.album,
-            coverUrl: song.coverUrl,
+            coverUrl: nativeCoverUrl,
             durationMs: (song.duration || 0) * 1000,
           },
           autoPlay,
@@ -2115,7 +2310,7 @@ export const usePlayerStore = defineStore('player', () => {
             title: song.title,
             artist: song.artist,
             album: song.album,
-            coverUrl: song.coverUrl,
+            coverUrl: nativeCoverUrl,
             durationMs: (song.duration || 0) * 1000,
           },
           autoPlay,
@@ -2144,44 +2339,40 @@ export const usePlayerStore = defineStore('player', () => {
       return true;
     } catch (err: any) {
       if (seq !== trackSeq) return false;
-      if (!isRecovery) {
-        const canAutoSkip =
-          Boolean(resumeOptions?.autoAdvance) &&
-          queue.value.length > 1 &&
-          autoSkipStreak < Math.min(MAX_AUTO_SKIP_STREAK, queue.value.length - 1);
-        if (canAutoSkip) {
-          autoSkipStreak += 1;
-          ui.showToast(`「${song.title}」暫無可用音源，已自動切下一首`);
-          await next({ autoAdvance: true });
-          return false;
-        }
-        autoSkipStreak = 0;
-        isPlaying.value = false;
-        isBuffering.value = false;
-        clearBufferingSlowTimer();
-        needsRecoveryResumeOnPlay = true;
-        const msg = String(err?.message || '');
-        const isTimeout = /超时|超時|逾時|timeout|abort/i.test(msg);
-        playbackStalledReason.value = !useNetworkStore().isOnline ? 'offline' : isTimeout ? 'timeout' : 'error';
-        if (pluginRuntime.hasAudioResolvers() && !isTimeout && useNetworkStore().isOnline) {
-          if (song.isGray && accountsStore.isLoggedIn && !isSongFavorite(song)) {
-            ui.showToast('無版權曲目，點擊 ❤️ 收藏後可嘗試酷狗官方解鎖，或使用換源', 3200);
-          } else {
-            ui.showToast(msg || '暫無官方直鏈，已為你開啟擴充套件音源面板');
-          }
-          ui.unblockModalSong = song;
-        } else if (song.isGray && accountsStore.isLoggedIn && !isSongFavorite(song) && useNetworkStore().isOnline) {
-          ui.showToast('無版權曲目，點擊 ❤️ 收藏後可嘗試酷狗官方解鎖播放', 3200);
-        } else {
-          ui.showToast(
-            !useNetworkStore().isOnline
-              ? '當前無網路連線，聯網後可一鍵重試'
-              : isTimeout
-                ? '網路載入超時，請點擊播放條重試'
-                : msg || '當前曲目暫無可用官方音源',
-          );
-        }
+      const msg = String(err?.message || '');
+      if (isRecovery) {
+        // The recovery loop owns retries/skips; just hand it the fresh error
+        // so classification can change between rounds.
+        lastRecoveryLoadError = msg;
+        return false;
       }
+      // Classify instead of blindly auto-skipping on auto-advance: network
+      // errors retry in place with backoff and never skip; local files stop
+      // on the same track; only confirmed-unplayable may skip (setting-gated).
+      const errorClass = classifyPlaybackError({
+        reason: 'stream_error',
+        errorMessage: msg,
+        isLocalTrack: isLocalSong(song),
+      });
+      isPlaying.value = false;
+      isBuffering.value = false;
+      clearBufferingSlowTimer();
+      // Fire-and-forget: backoff retries run in the background so manual
+      // next/previous navigation never blocks on the recovery loop.
+      void runRecoveryLoop({
+        song,
+        reason: 'stream_error',
+        positionMs: resumePosMs,
+        errorMessage: msg,
+        allowSkipContext: Boolean(resumeOptions?.autoAdvance),
+        // Resolve-stage unplayable already exhausted official + plugin
+        // source switching inside resolvePlayableStream; go straight to the
+        // terminal decision. Native-stage failures still get fresh-link tiers.
+        initialAttempts:
+          loadStage === 'resolve' && (errorClass === 'unplayable' || errorClass === 'expired_link')
+            ? MAX_STREAM_RECOVERY_ATTEMPTS
+            : 0,
+      });
       return false;
     } finally {
       if (seq === trackSeq) {
@@ -2591,6 +2782,13 @@ export const usePlayerStore = defineStore('player', () => {
 
   async function applyUnblockCandidate(song: Song, candidate: UnblockCandidate, pin: boolean) {
     const ui = useUiStore();
+    if (isLocalSong(song)) {
+      // Local files always play the file itself; online matching may only
+      // fill metadata, never replace the playback source.
+      logLocalOfflineBlock('applyUnblockCandidate for local track', song);
+      ui.showToast('本地檔案將直接播放檔案本身，不以線上音源替代');
+      return false;
+    }
     const resolved = await pluginRuntime.resolveAudioCandidate(candidate, settingsStore.quality, song.duration);
     if (!resolved?.url) {
       ui.showToast('該候選音源解析失敗，請換一個試試');

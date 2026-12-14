@@ -90,6 +90,8 @@ describe('v2.4.10 zero-auto-skip in-place recovery state machine', () => {
       action: 'reload_force_unblock',
       positionMs: 0,
       attempt: 1,
+      delayMs: 0,
+      errorClass: 'unplayable',
     });
   });
 
@@ -103,7 +105,7 @@ describe('v2.4.10 zero-auto-skip in-place recovery state machine', () => {
       songTitle: '夜曲',
       errorMessage: 'HTTP 403 Forbidden',
     });
-    expect(step1).toEqual({ action: 'reload_same_source', positionMs: 188_500, attempt: 1 });
+    expect(step1).toEqual({ action: 'reload_same_source', positionMs: 188_500, attempt: 1, delayMs: 0, errorClass: 'expired_link' });
 
     const step2 = decidePlaybackRecovery({
       reason: 'premature_eof',
@@ -113,7 +115,7 @@ describe('v2.4.10 zero-auto-skip in-place recovery state machine', () => {
       alreadyUnblocked: false,
       songTitle: '夜曲',
     });
-    expect(step2).toEqual({ action: 'reload_force_unblock', positionMs: 188_500, attempt: 2 });
+    expect(step2).toEqual({ action: 'reload_force_unblock', positionMs: 188_500, attempt: 2, delayMs: 2_000, errorClass: 'network', notice: 'network_reconnecting' });
 
     const step3 = decidePlaybackRecovery({
       reason: 'stream_error',
@@ -123,12 +125,12 @@ describe('v2.4.10 zero-auto-skip in-place recovery state machine', () => {
       alreadyUnblocked: true,
       songTitle: '夜曲',
     });
-    expect(step3).toEqual({ action: 'reload_stable_quality', positionMs: 188_500, attempt: 3 });
+    expect(step3).toEqual({ action: 'reload_stable_quality', positionMs: 188_500, attempt: 3, delayMs: 4_000, errorClass: 'unknown', notice: 'network_reconnecting' });
 
     const finalStop = decidePlaybackRecovery({
       reason: 'stream_error',
       positionMs: 188_500,
-      attemptsSoFar: MAX_STREAM_RECOVERY_ATTEMPTS,
+      attemptsSoFar: 5,
       enableUnblock: true,
       alreadyUnblocked: true,
       songTitle: '夜曲',

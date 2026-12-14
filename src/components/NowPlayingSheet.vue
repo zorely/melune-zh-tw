@@ -61,6 +61,9 @@ import { useResponsiveViewport } from '@/composables/useResponsiveViewport';
 import { usePlayerStore } from '@/stores/player';
 import { usePluginsStore } from '@/stores/plugins';
 import { useSettingsStore } from '@/stores/settings';
+import { isLocalSong, isRemoteStreamUri } from '@/services/playback/localOfflineGuard';
+import AudioBadges from './AudioBadges.vue';
+import AlbumMetaLine from './AlbumMetaLine.vue';
 import { useUiStore } from '@/stores/ui';
 import { useNetworkStore } from '@/stores/network';
 import { useConnectStore } from '@/services/sync/meluneConnectService';
@@ -96,8 +99,28 @@ const weakNetworkPill = computed<{ text: string; canRetry: boolean } | null>(() 
   return null;
 });
 
+// Local offline mode: a local file never fetches a remote cover; only
+// embedded/local artwork is shown.
+function visibleCoverUrl(song: typeof player.currentSong): string {
+  if (!song) return '';
+  if (settings.localOfflineModeEnabled && isLocalSong(song) && isRemoteStreamUri(song.coverUrl)) return '';
+  return song.coverUrl || '';
+}
+
+// Hi-Res / purchase badges use the actual decoded spec when available,
+// otherwise the local file spec carried on the song (zero network).
+const currentBadgeSpec = computed(() => {
+  const spec = player.activeAudioSpec;
+  if (spec?.codec) return spec;
+  const song = player.currentSong;
+  if (song && (song.codec || song.bitDepth)) {
+    return { codec: song.codec, bitDepth: song.bitDepth, sampleRate: song.sampleRate };
+  }
+  return null;
+});
+
 // Double-buffered pre-decoded cover URL: zero empty gray flash on track switch!
-const { displayedCoverUrl } = useDecodedCover(() => player.currentSong?.coverUrl || '');
+const { displayedCoverUrl } = useDecodedCover(() => visibleCoverUrl(player.currentSong));
 
 // Tablet & unfolded foldable horizontal dual-column NowPlaying (Apple Music iPadOS layout)
 const { isTabletLandscapeSplit } = useResponsiveViewport();
@@ -380,7 +403,7 @@ function preloadCoverImage(url?: string) {
 }
 
 watch(
-  () => [prevQueueSong.value?.coverUrl, nextQueueSong.value?.coverUrl],
+  () => [visibleCoverUrl(prevQueueSong.value), visibleCoverUrl(nextQueueSong.value)],
   ([prevUrl, nextUrl]) => {
     preloadCoverImage(prevUrl);
     preloadCoverImage(nextUrl);
@@ -817,7 +840,7 @@ function clearPendingCommitCenterLock() {
 function syncIdleSlotUrls(preferCurrentSongCover = false) {
   const assign = getRingSlotAssignment(centerSlotId.value);
   const nextUrls: [string, string, string] = [...slotUrls.value];
-  const currentCover = player.currentSong?.coverUrl || '';
+  const currentCover = visibleCoverUrl(player.currentSong);
   if (pendingCommitCenterUrl && (displayedCoverUrl.value === pendingCommitCenterUrl || currentCover !== pendingCommitCenterUrl)) {
     // Once decoded cache catches up (or user switched track elsewhere), release commit lock
     if (displayedCoverUrl.value === pendingCommitCenterUrl) {
@@ -831,8 +854,8 @@ function syncIdleSlotUrls(preferCurrentSongCover = false) {
   } else {
     nextUrls[assign.center] = displayedCoverUrl.value || currentCover || '';
   }
-  nextUrls[assign.prev] = prevQueueSong.value?.coverUrl || '';
-  nextUrls[assign.next] = nextQueueSong.value?.coverUrl || '';
+  nextUrls[assign.prev] = visibleCoverUrl(prevQueueSong.value);
+  nextUrls[assign.next] = visibleCoverUrl(nextQueueSong.value);
   slotUrls.value = nextUrls;
 }
 
@@ -1880,6 +1903,14 @@ onUnmounted(() => {
                 <Icon :icon="iconMusic" class="w-20 h-20" />
               </div>
 
+              <div
+                v-if="slotId === centerSlotId"
+                class="np-cover-badges"
+                data-np-cover-badges
+              >
+                <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" size="md" />
+              </div>
+
               <Transition name="heart-pop">
                 <div v-if="heartBurst && slotId === centerSlotId" class="heart-burst-overlay">
                   <Icon :icon="iconHeartFilled" class="w-20 h-20 text-[#ff375f] drop-shadow-2xl" />
@@ -2058,6 +2089,12 @@ onUnmounted(() => {
                   <span class="truncate">{{ player.currentSong.artist }}</span>
                   <Icon :icon="iconChevronRight" class="w-4 h-4 opacity-60 shrink-0" />
                 </button>
+                <div class="mt-1.5 text-white/85" data-np-meta-badges>
+                  <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" show-spec />
+                </div>
+                <div class="mt-1 text-[12px] text-white/60" data-np-meta-line>
+                  <AlbumMetaLine :spec="currentBadgeSpec" :song="player.currentSong" />
+                </div>
               </div>
               <div class="flex items-center gap-2 shrink-0">
                 <button
@@ -2939,6 +2976,15 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
+.np-cover-badges {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
 .np-shared-artwork {
   position: relative;
   width: 100%;

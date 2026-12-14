@@ -17,6 +17,22 @@ data class ExtractedAudioTags(
 }
 
 /**
+ * MP4/M4A stream facts probed from the moov box: actual codec (ALAC vs AAC
+ * vs E-AC-3 inside the same .m4a container), bit depth / sample rate, iTunes
+ * purchase evidence, and Dolby Atmos (dec3 JOC) evidence. Booleans only for
+ * purchase/ADM — account atom values are never read out.
+ */
+data class Mp4AudioProbe(
+    val codec: String? = null,
+    val bitDepth: Int = 0,
+    val sampleRate: Int = 0,
+    val isItunesPurchase: Boolean = false,
+    val isAppleDigitalMaster: Boolean = false,
+    val isDolbyAtmos: Boolean = false,
+    val dolbyAtmosSpec: String? = null,
+)
+
+/**
  * Pure-Kotlin, JVM-testable embedded audio metadata parser and charset cleaner.
  * Handles:
  * - GBK / GB18030 CJK tags mis-decoded as ISO-8859-1 (common in older MP3 ID3v1/v2.3 files)
@@ -667,6 +683,291 @@ object LocalAudioTagParser {
             pos += atomSize
         }
         return null
+    }
+
+    // ---------------------------------------------------------------------
+    // MP4/M4A codec + purchase + Dolby probe (pure / JVM-testable)
+    //
+    // One moov walk answers: stsd sample entry codec (alac / mp4a / ec-3 /
+    // ac-3), ALAC cookie bit depth + sample rate (the stsd rate field
+    // truncates above 65 535 Hz), ilst iTunes purchase atoms, explicit ADM
+    // marker names, and dec3 JOC Atmos evidence. Plain E-AC-3 surround is
+    // never upgraded to Atmos, and purchase atoms never imply ADM.
+    // ---------------------------------------------------------------------
+
+    private val ITUNES_PURCHASE_ATOMS = setOf("cnID", "atID", "plID", "sfID", "apID", "akID", "purd")
+
+    /** Probe from an in-memory copy of (the head of) an MP4 file. */
+    fun probeMp4Audio(bytes: ByteArray): Mp4AudioProbe =
+        probeMp4Audio(bytes.size.toLong()) { offset, length ->
+            if (offset < 0L || offset >= bytes.size || length <= 0) {
+                null
+            } else {
+                val end = minOf(bytes.size.toLong(), offset + length).toInt()
+                bytes.copyOfRange(offset.toInt(), end)
+            }
+        }
+
+    /** Probe via random access, reading only the moov box (capped). */
+    fun probeMp4Audio(fileSize: Long, readAt: (offset: Long, length: Int) -> ByteArray?): Mp4AudioProbe {
+        if (fileSize <= 0L) return Mp4AudioProbe()
+        return runCatching {
+            var pos = 0L
+            var atomsSeen = 0
+            while (pos + 8 <= fileSize && atomsSeen < 64) {
+                atomsSeen += 1
+                val hdr = readAt(pos, 16) ?: return Mp4AudioProbe()
+                if (hdr.size < 8) return Mp4AudioProbe()
+                val size32 = readBigEndianInt(hdr, 0).toLong() and 0xFFFFFFFFL
+                val type = String(hdr, 4, 4, StandardCharsets.US_ASCII)
+                val atomSize: Long = when (size32) {
+                    0L -> fileSize - pos
+                    1L -> if (hdr.size >= 16) readBigEndianLong(hdr, 8) else return Mp4AudioProbe()
+                    else -> size32
+                }
+                if (atomSize < 8L) return Mp4AudioProbe()
+                if (type == "moov") {
+                    if (atomSize > LYRICS_TAG_CAP_BYTES) return Mp4AudioProbe()
+                    val moov = readAt(pos, atomSize.toInt()) ?: return Mp4AudioProbe()
+                    return scanMoovForMp4Probe(moov, 0, moov.size, depth = 0)
+                }
+                pos += atomSize
+            }
+            Mp4AudioProbe()
+        }.getOrDefault(Mp4AudioProbe())
+    }
+
+    private fun scanMoovForMp4Probe(bytes: ByteArray, start: Int, end: Int, depth: Int): Mp4AudioProbe {
+        if (depth > 8) return Mp4AudioProbe()
+        var probe = Mp4AudioProbe()
+        var pos = start
+        while (pos + 8 <= end) {
+            val size32 = readBigEndianInt(bytes, pos).toLong() and 0xFFFFFFFFL
+            val type = String(bytes, pos + 4, 4, StandardCharsets.ISO_8859_1)
+            var headerLen = 8
+            val atomSize: Long = when (size32) {
+                0L -> (end - pos).toLong()
+                1L -> {
+                    if (pos + 16 > end) return probe
+                    headerLen = 16
+                    readBigEndianLong(bytes, pos + 8)
+                }
+                else -> size32
+            }
+            if (atomSize < headerLen) return probe
+            val atomEnd = minOf(end.toLong(), pos + atomSize).toInt()
+            val bodyStart = pos + headerLen
+            val found = when (type) {
+                "moov", "trak", "mdia", "minf", "stbl", "udta" ->
+                    scanMoovForMp4Probe(bytes, bodyStart, atomEnd, depth + 1)
+                "meta" ->
+                    if (bodyStart + 4 <= atomEnd) {
+                        scanMoovForMp4Probe(bytes, bodyStart + 4, atomEnd, depth + 1)
+                    } else {
+                        Mp4AudioProbe()
+                    }
+                // stsd: version/flags + entry count before the entries.
+                "stsd" ->
+                    if (bodyStart + 8 <= atomEnd) {
+                        scanMoovForMp4Probe(bytes, bodyStart + 8, atomEnd, depth + 1)
+                    } else {
+                        Mp4AudioProbe()
+                    }
+                "alac", "mp4a", "ec-3", "ac-3" -> parseMp4SampleEntry(bytes, type, bodyStart, atomEnd)
+                "ilst" -> scanIlstForItunesMarkers(bytes, bodyStart, atomEnd)
+                else -> Mp4AudioProbe()
+            }
+            probe = mergeMp4Probe(probe, found)
+            if (pos + atomSize <= pos) return probe
+            pos = (pos + atomSize).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            if (atomSize >= (end - start).toLong()) break
+        }
+        return probe
+    }
+
+    private fun mergeMp4Probe(a: Mp4AudioProbe, b: Mp4AudioProbe): Mp4AudioProbe = Mp4AudioProbe(
+        codec = a.codec ?: b.codec,
+        bitDepth = if (a.bitDepth > 0) a.bitDepth else b.bitDepth,
+        sampleRate = if (a.sampleRate > 0) a.sampleRate else b.sampleRate,
+        isItunesPurchase = a.isItunesPurchase || b.isItunesPurchase,
+        isAppleDigitalMaster = a.isAppleDigitalMaster || b.isAppleDigitalMaster,
+        isDolbyAtmos = a.isDolbyAtmos || b.isDolbyAtmos,
+        dolbyAtmosSpec = a.dolbyAtmosSpec ?: b.dolbyAtmosSpec,
+    )
+
+    private fun parseMp4SampleEntry(bytes: ByteArray, type: String, bodyStart: Int, atomEnd: Int): Mp4AudioProbe {
+        // AudioSampleEntry fixed part: reserved6 dataRef2 version2 revision2
+        // vendor4 channels2 sampleSize2 compression2 packetSize2 rate4 (16.16).
+        if (bodyStart + 28 > atomEnd) return Mp4AudioProbe()
+        val sampleSize = ((bytes[bodyStart + 18].toInt() and 0xFF) shl 8) or
+            (bytes[bodyStart + 19].toInt() and 0xFF)
+        val rateFixed = readBigEndianInt(bytes, bodyStart + 24).toLong() and 0xFFFFFFFFL
+        var sampleRate = (rateFixed shr 16).toInt()
+        var bitDepth = 0
+        var isAtmos = false
+        var dolbySpec: String? = null
+        val codec = when (type) {
+            "alac" -> "ALAC"
+            "mp4a" -> "AAC"
+            "ec-3" -> "E-AC-3"
+            else -> "AC-3"
+        }
+        if (type == "alac") bitDepth = sampleSize
+        var pos = bodyStart + 28
+        while (pos + 8 <= atomEnd) {
+            val size32 = readBigEndianInt(bytes, pos).toLong() and 0xFFFFFFFFL
+            val childType = String(bytes, pos + 4, 4, StandardCharsets.ISO_8859_1)
+            if (size32 < 8L) break
+            val childEnd = minOf(atomEnd.toLong(), pos + size32).toInt()
+            val payloadStart = pos + 8
+            when (childType) {
+                // 'alac' FullBox: version/flags, then ALACSpecificConfig
+                // cookie (bitDepth at +5, sampleRate last u32).
+                "alac" -> if (childEnd - payloadStart >= 28) {
+                    bitDepth = bytes[payloadStart + 4 + 5].toInt() and 0xFF
+                    val cookieRate = readBigEndianInt(bytes, payloadStart + 4 + 20)
+                    if (cookieRate in 1_000..768_000) sampleRate = cookieRate
+                }
+                "dec3" -> {
+                    val dec3 = parseDec3(bytes, payloadStart, childEnd)
+                    if (dec3 != null) {
+                        isAtmos = dec3.second != null
+                        dolbySpec = if (isAtmos) "E-AC-3 JOC · ${dec3.first}" else "E-AC-3 · ${dec3.first}"
+                    }
+                }
+                "dac3" -> {
+                    val layout = parseDac3Layout(bytes, payloadStart, childEnd)
+                    if (layout != null) dolbySpec = "AC-3 · $layout"
+                }
+            }
+            pos = (pos + size32).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
+        return Mp4AudioProbe(
+            codec = codec,
+            bitDepth = bitDepth,
+            sampleRate = sampleRate,
+            isDolbyAtmos = isAtmos,
+            dolbyAtmosSpec = dolbySpec,
+        )
+    }
+
+    /** Returns (layout, jocComplexityIndex?) for an EC3SpecificBox payload. */
+    private fun parseDec3(bytes: ByteArray, start: Int, end: Int): Pair<String, Int?>? {
+        val reader = Mp4BitReader(bytes, start, end)
+        reader.bits(13) ?: return null // data_rate
+        val numIndSub = (reader.bits(3) ?: return null) + 1
+        var layout = ""
+        for (sub in 0 until numIndSub) {
+            reader.bits(2) ?: return null // fscod
+            reader.bits(5) ?: return null // bsid
+            reader.bits(1) ?: return null // reserved
+            reader.bits(1) ?: return null // asvc
+            reader.bits(3) ?: return null // bsmod
+            val acmod = reader.bits(3) ?: return null
+            val lfeon = (reader.bits(1) ?: return null) == 1
+            reader.bits(3) ?: return null // reserved
+            val numDepSub = reader.bits(4) ?: return null
+            if (numDepSub > 0) reader.bits(9) ?: return null // chan_loc
+            if (sub == 0) layout = layoutLabel(acmodChannels(acmod), lfeon)
+        }
+        // TS 103 420 JOC extension: byte-aligned flag byte (LSB) + index 1..16.
+        val extStart = start + (reader.bitPos + 7) / 8
+        val joc = if (extStart + 1 < end &&
+            (bytes[extStart].toInt() and 1) == 1 &&
+            (bytes[extStart + 1].toInt() and 0xFF) in 1..16
+        ) {
+            bytes[extStart + 1].toInt() and 0xFF
+        } else {
+            null
+        }
+        return layout to joc
+    }
+
+    private fun parseDac3Layout(bytes: ByteArray, start: Int, end: Int): String? {
+        val reader = Mp4BitReader(bytes, start, end)
+        reader.bits(2) ?: return null // fscod
+        reader.bits(5) ?: return null // bsid
+        reader.bits(3) ?: return null // bsmod
+        val acmod = reader.bits(3) ?: return null
+        val lfeon = (reader.bits(1) ?: return null) == 1
+        return layoutLabel(acmodChannels(acmod), lfeon)
+    }
+
+    private fun acmodChannels(acmod: Int): Int = when (acmod) {
+        0 -> 2
+        1 -> 1
+        2 -> 2
+        3 -> 3
+        4 -> 3
+        5 -> 4
+        6 -> 4
+        else -> 5
+    }
+
+    private fun layoutLabel(fullRange: Int, lfe: Boolean): String =
+        if (lfe) "$fullRange.1" else "$fullRange.0"
+
+    private class Mp4BitReader(
+        private val bytes: ByteArray,
+        private val start: Int,
+        private val end: Int,
+    ) {
+        var bitPos: Int = 0
+            private set
+
+        fun bits(count: Int): Int? {
+            var value = 0
+            repeat(count) {
+                val byteIndex = start + bitPos / 8
+                if (byteIndex >= end || byteIndex >= bytes.size) return null
+                val bit = (bytes[byteIndex].toInt() shr (7 - bitPos % 8)) and 1
+                value = (value shl 1) or bit
+                bitPos += 1
+            }
+            return value
+        }
+    }
+
+    private fun scanIlstForItunesMarkers(bytes: ByteArray, start: Int, end: Int): Mp4AudioProbe {
+        var purchase = false
+        var adm = false
+        var pos = start
+        while (pos + 8 <= end) {
+            val size32 = readBigEndianInt(bytes, pos).toLong() and 0xFFFFFFFFL
+            val type = String(bytes, pos + 4, 4, StandardCharsets.ISO_8859_1)
+            if (size32 < 8L) break
+            val atomEnd = minOf(end.toLong(), pos + size32).toInt()
+            when {
+                // Type-only match: apID/ownr values are never read out.
+                type in ITUNES_PURCHASE_ATOMS -> purchase = true
+                type == "----" -> {
+                    // Freeform mean/name only; iTunSMPB etc. prove nothing.
+                    var sub = pos + 8
+                    var name = ""
+                    while (sub + 8 <= atomEnd) {
+                        val subSize = readBigEndianInt(bytes, sub).toLong() and 0xFFFFFFFFL
+                        val subType = String(bytes, sub + 4, 4, StandardCharsets.ISO_8859_1)
+                        if (subSize < 8L) break
+                        val subEnd = minOf(atomEnd.toLong(), sub + subSize).toInt()
+                        if (subType == "name" && sub + 16 <= subEnd) {
+                            name = String(bytes, sub + 16, subEnd - (sub + 16), StandardCharsets.UTF_8)
+                                .lowercase()
+                        }
+                        sub = (sub + subSize).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    }
+                    val squashed = name.filter { it.isLetterOrDigit() }
+                    if (squashed.contains("appledigitalmaster") ||
+                        squashed.contains("masteredforitunes") ||
+                        squashed.contains("ismasteredforitunes")
+                    ) {
+                        adm = true
+                    }
+                }
+            }
+            pos = (pos + size32).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            if (size32 >= (end - start).toLong()) break
+        }
+        return Mp4AudioProbe(isItunesPurchase = purchase, isAppleDigitalMaster = adm)
     }
 
     /** WAV (RIFF, little-endian sizes) / AIFF (FORM, big-endian sizes) 'id3 ' chunk. */

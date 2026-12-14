@@ -58,6 +58,13 @@ export function localTrackToSong(track: LocalAudioTrackInfo): Song {
     sourceTag: isLossless ? `本地無損 ${fmt}` : `本地音訊 ${fmt}`,
     localFilePath: track.contentUri || undefined,
     localFileName: track.fileName || undefined,
+    codec: track.codec || undefined,
+    bitDepth: track.bitDepth || undefined,
+    sampleRate: track.sampleRate || undefined,
+    isItunesPurchase: track.isItunesPurchase || undefined,
+    isAppleDigitalMaster: track.isAppleDigitalMaster || undefined,
+    isDolbyAtmos: track.isDolbyAtmos || undefined,
+    dolbyAtmosSpec: track.dolbyAtmosSpec || undefined,
   };
 }
 

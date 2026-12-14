@@ -131,7 +131,7 @@ describe('cover-dominant detail pages', () => {
     expect(src).toContain("t('common.play')");
     expect(src).toContain("t('common.shuffle')");
     expect(src).toContain('rounded-full am-accent-bg');
-    expect(src).toContain('displayMeta');
+    expect(src).toContain('AlbumMetaLine');
     expect(src).toContain('discGroups');
     expect(src).toContain("t('album.discNumber'");
     expect(src).toContain('show-duration');

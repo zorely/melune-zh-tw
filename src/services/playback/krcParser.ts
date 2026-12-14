@@ -5,6 +5,7 @@ import { kugouApi } from '@/services/kugou/kugouEngine';
 import { nativeHttpRequest } from '@/native/echoHttp';
 import { echoSystem, type LocalLyricsResult } from '@/native/echoSystem';
 import { pluginRuntime } from '@/services/plugins/pluginRuntime';
+import { isLocalSong, logLocalOfflineBlock } from './localOfflineGuard';
 
 // Standard KuGou KRC XOR decryption key (16 bytes)
 const KRC_XOR_KEY = [64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105];
@@ -334,7 +335,19 @@ export function clearLyricsCache(): void {
   lyricsCache.clear();
 }
 
-export async function fetchLyricsForSong(song: Song): Promise<ParsedLyrics> {
+export async function fetchLyricsForSong(
+  song: Song,
+  options?: {
+    /**
+     * Online lyric lookup for a LOCAL song. Defaults to false (hard rule:
+     * local playback is zero-network; lyrics come from sidecar .lrc /
+     * embedded tags only). Callers may pass true only when the user has
+     * explicitly turned off local offline mode or explicitly invoked an
+     * online match — and the result only fills lyrics metadata.
+     */
+    allowOnlineForLocal?: boolean;
+  },
+): Promise<ParsedLyrics> {
   const localPath = getLocalSongPath(song);
   // Local songs are keyed by file path so their lyrics never mix with the
   // online cache entries of a same-title streaming track (or vice versa).
@@ -352,6 +365,11 @@ export async function fetchLyricsForSong(song: Song): Promise<ParsedLyrics> {
       lyricsCache.set(cacheKey, localLyrics);
       return pluginRuntime.applyLyricFilters(localLyrics, song);
     }
+  }
+
+  if (isLocalSong(song) && !options?.allowOnlineForLocal) {
+    logLocalOfflineBlock('online lyrics lookup', song);
+    return { lines: [], hasWordTiming: false, hasTranslation: false, source: 'none' };
   }
 
   // 1. KuGou KRC (word-by-word + embedded translation)

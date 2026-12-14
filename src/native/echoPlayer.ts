@@ -324,6 +324,7 @@ export interface EchoPlayerPluginInterface {
   setRepeatOne(options: { enabled: boolean }): Promise<void>;
   setFavoriteState(options: { favorite: boolean }): Promise<void>;
   setPlayModeState(options: { mode: string }): Promise<void>;
+  setPlaybackPolicy(options: { autoSkipUnplayable: boolean; localOfflineMode: boolean }): Promise<void>;
   setLiveLyric(options: { line: string }): Promise<void>;
   setNativeLiveLyricSyncEnabled(options: { enabled: boolean }): Promise<void>;
   setDesktopLyricsLines(options: { current: string; next: string; translation?: string }): Promise<void>;
@@ -728,6 +729,14 @@ export const echoPlayer = {
   },
   async setPlayModeState(mode: string) {
     if (Capacitor.isNativePlatform()) return EchoPlayerNative.setPlayModeState({ mode }).catch(() => {});
+  },
+  async setPlaybackPolicy(policy: { autoSkipUnplayable: boolean; localOfflineMode: boolean }) {
+    if (Capacitor.isNativePlatform()) {
+      return EchoPlayerNative.setPlaybackPolicy({
+        autoSkipUnplayable: Boolean(policy.autoSkipUnplayable),
+        localOfflineMode: Boolean(policy.localOfflineMode),
+      }).catch(() => {});
+    }
   },
   async setLiveLyric(line: string) {
     if (Capacitor.isNativePlatform()) return EchoPlayerNative.setLiveLyric({ line }).catch(() => {});

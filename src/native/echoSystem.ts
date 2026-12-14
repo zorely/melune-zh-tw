@@ -93,6 +93,14 @@ export interface LocalAudioTrackInfo {
   coverFilePath?: string;
   coverDataUrl?: string;
   coverUrl?: string;
+  /** Actual file spec / purchase evidence when the scanner probed it. */
+  codec?: string;
+  bitDepth?: number;
+  sampleRate?: number;
+  isItunesPurchase?: boolean;
+  isAppleDigitalMaster?: boolean;
+  isDolbyAtmos?: boolean;
+  dolbyAtmosSpec?: string;
 }
 
 /** Local lyrics read from the audio file itself / a sidecar .lrc next to it. */

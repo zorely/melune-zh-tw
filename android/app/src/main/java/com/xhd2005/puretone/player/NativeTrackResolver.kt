@@ -263,6 +263,13 @@ object NativeTrackResolver {
             )
         }
 
+        // Local catalog tracks must play the file itself. Without a usable
+        // local URI, refuse online matching entirely (never substitute a
+        // matched stream for a local file, even for the same song).
+        val looksLocal = track.id.startsWith("local_") || track.id.startsWith("local:") ||
+            track.hash.startsWith("local_") || track.hash.startsWith("local:")
+        if (looksLocal) return null
+
         // 0b. Local SimpleCache offline hit (covers both official & previously unblocked VIP tracks!)
         findCachedStreamForTrack(appContext, track, session.quality)?.let { return it }
 

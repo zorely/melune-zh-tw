@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { isHiResSpec } from '@/services/playback/hiResBadge';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconPlayerPlayFilled from '@iconify/icons-tabler/player-play-filled';
@@ -170,7 +171,7 @@ const qualityBadge = computed(() => {
     if (codecUpper.startsWith('DSD')) {
       return { text: codecUpper, accent: true };
     }
-    if (sp.sampleRate >= 48000 && sp.bitDepth >= 24) {
+    if (isHiResSpec(sp)) {
       return { text: 'Hi-Res', accent: true };
     }
     if (codecUpper === 'FLAC' || codecUpper === 'ALAC' || codecUpper === 'WAV') {

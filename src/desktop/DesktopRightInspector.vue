@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue';
+import { isHiResSpec } from '@/services/playback/hiResBadge';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconX from '@iconify/icons-tabler/x';
@@ -59,7 +60,7 @@ const currentTrackQualityBadge = computed(() => {
   if (spec?.codec) {
     const codec = spec.codec.toUpperCase();
     if (codec.startsWith('DSD')) return codec;
-    if ((spec.bitDepth || 0) >= 24 || (spec.sampleRate || 0) >= 88200) return 'Hi-Res';
+    if (isHiResSpec(spec)) return 'Hi-Res';
     if (codec === 'FLAC' || codec === 'WAV' || codec === 'ALAC') return codec;
     if ((spec.bitrateKbps || 0) >= 280) return '320k';
     return codec;

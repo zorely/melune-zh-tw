@@ -1500,6 +1500,59 @@ class EchoSystemPlugin : Plugin() {
         }
     }
 
+    /**
+     * MP4/M4A codec/purchase/Dolby probe for local scan badges. Reads only
+     * the moov box via random access; any failure yields an empty probe and
+     * the honest container label stays. Account atom values never surface.
+     */
+    private fun probeMp4AudioForUri(contentUri: String, sizeBytes: Long, format: String): Mp4AudioProbe {
+        if (format != "M4A" && format != "MP4" && format != "ALAC") return Mp4AudioProbe()
+        return runCatching {
+            val uri = Uri.parse(contentUri)
+            val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: return Mp4AudioProbe()
+            pfd.use {
+                FileInputStream(it.fileDescriptor).use { fis ->
+                    val channel = fis.channel
+                    val fileSize = runCatching { channel.size() }.getOrDefault(sizeBytes)
+                    LocalAudioTagParser.probeMp4Audio(fileSize) { offset, length ->
+                        runCatching {
+                            channel.position(offset)
+                            val buf = ByteArray(length)
+                            val bb = ByteBuffer.wrap(buf)
+                            var total = 0
+                            while (total < length) {
+                                val n = channel.read(bb)
+                                if (n <= 0) break
+                                total += n
+                            }
+                            when {
+                                total <= 0 -> null
+                                total < length -> buf.copyOf(total)
+                                else -> buf
+                            }
+                        }.getOrNull()
+                    }
+                }
+            }
+        }.getOrDefault(Mp4AudioProbe())
+    }
+
+    /** Writes probed codec/spec/badge evidence into a scan track object. */
+    private fun applyMp4Probe(trackObj: JSObject, format: String, probe: Mp4AudioProbe) {
+        val codec = probe.codec
+        if (codec != null) {
+            trackObj.put("codec", codec)
+            // .m4a container label upgrades to the actual codec (ALAC/AAC/E-AC-3).
+            if (format == "M4A" || format == "MP4") trackObj.put("format", codec)
+        }
+        if (probe.bitDepth > 0) trackObj.put("bitDepth", probe.bitDepth)
+        if (probe.sampleRate > 0) trackObj.put("sampleRate", probe.sampleRate)
+        if (probe.isItunesPurchase) trackObj.put("isItunesPurchase", true)
+        if (probe.isAppleDigitalMaster) trackObj.put("isAppleDigitalMaster", true)
+        if (probe.isDolbyAtmos) trackObj.put("isDolbyAtmos", true)
+        probe.dolbyAtmosSpec?.let { trackObj.put("dolbyAtmosSpec", it) }
+    }
+
     private data class MediaStoreAudioInfo(
         val dataPath: String,
         val relativePath: String,
@@ -1990,6 +2043,7 @@ class EchoSystemPlugin : Plugin() {
                             if (coverFilePath.isNotEmpty()) {
                                 trackObj.put("coverFilePath", coverFilePath)
                             }
+                            applyMp4Probe(trackObj, format, probeMp4AudioForUri(contentUri, sizeBytes, format))
                             tracks.put(trackObj)
                             count += 1
                         }
@@ -2204,6 +2258,7 @@ class EchoSystemPlugin : Plugin() {
                             if (safCoverPath.isNotEmpty()) {
                                 safTrackObj.put("coverFilePath", safCoverPath)
                             }
+                            applyMp4Probe(safTrackObj, format, probeMp4AudioForUri(docUri, sizeBytes, format))
                             tracks.put(safTrackObj)
                             count += 1
                             safAdded += 1

@@ -44,6 +44,18 @@ export interface Song {
   resolvedHeaders?: Record<string, string>;
   /** Desktop local filesystem path for wireless LAN transfer */
   localFilePath?: string;
+  /** Actual file/decoded spec when known (local scan or probe); badge use only. */
+  codec?: string;
+  bitDepth?: number;
+  sampleRate?: number;
+  /** iTunes purchase-atom evidence in the file (codec layer detection). */
+  isItunesPurchase?: boolean;
+  /** Apple Digital Master file-atom evidence; never inferred from purchase alone. */
+  isAppleDigitalMaster?: boolean;
+  /** Dolby Atmos (ec-3/JOC) evidence from the codec layer. */
+  isDolbyAtmos?: boolean;
+  /** Detected surround spec label, e.g. "E-AC-3 · 5.1". */
+  dolbyAtmosSpec?: string;
   localFileName?: string;
   /** True when track originates from KuGou Personal Cloud Disk (prioritizes /user/cloud/url) */
   isCloudTrack?: boolean;

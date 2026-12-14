@@ -17,6 +17,7 @@ import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import { isDesktopUiMode } from '@/platform/runtime';
 import SongRow from '@/components/SongRow.vue';
+import AlbumMetaLine from '@/components/AlbumMetaLine.vue';
 import { useCoverTheme } from '@/composables/useCoverTheme';
 import { convertToTraditional, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 const DesktopPlaylistHero = defineAsyncComponent(() => import('@/desktop/DesktopPlaylistHero.vue'));
@@ -55,10 +56,6 @@ const displayIntro = computed(() => {
   void zhConvertVersion.value;
   return album.value?.intro ? convertToTraditional(album.value.intro) : '';
 });
-// Genre/language · year, only the parts the source actually provides.
-const displayMeta = computed(() =>
-  [album.value?.language, album.value?.publishDate?.slice(0, 4)].filter(Boolean).join(' · '),
-);
 const { themeStyle } = useCoverTheme(displayCover);
 const displayArtistId = computed(() => album.value?.artistId || fallbackArtistId.value || '');
 const songs = computed(() => album.value?.songs || []);
@@ -168,14 +165,18 @@ watch(albumId, () => void loadAlbum());
         v-if="isDesktop"
         :playlist-key="`album_${albumId}`"
         :title="displayTitle"
-        :subtitle="[displayArtist, displayMeta].filter(Boolean).join(' · ')"
+        :subtitle="displayArtist"
         :description="displayIntro"
         :cover-url="displayCover"
         :badge-text="t('album.badge')"
         :track-count="songs.length"
         @play-all="playAll"
         @shuffle-all="shufflePlay"
-      />
+      >
+        <template #meta>
+          <AlbumMetaLine :genre="album?.language" :year="album?.publishDate?.slice(0, 4)" :songs="songs" />
+        </template>
+      </DesktopPlaylistHero>
 
       <!-- Apple Music Album Hero: Centered on Phone, Horizontal Split on Tablet (>= 768px) -->
       <section
@@ -206,9 +207,9 @@ watch(albumId, () => void loadAlbum());
                 <span>{{ displayArtist }}</span>
                 <Icon :icon="iconChevronRight" class="w-4 h-4 opacity-70" />
               </button>
-              <div class="text-[12px] text-[var(--text-secondary)] tabular-nums">
-                <template v-if="displayMeta">{{ displayMeta }}</template>
-                <template v-if="songs.length"><template v-if="displayMeta"> · </template>{{ t('common.songsCount', { count: songs.length }) }}</template>
+              <div class="text-[12px] text-[var(--text-secondary)] flex items-center justify-center md:justify-start gap-1.5 flex-wrap">
+                <AlbumMetaLine :genre="album?.language" :year="album?.publishDate?.slice(0, 4)" :songs="songs" />
+                <template v-if="songs.length"><span class="opacity-55">·</span><span class="tabular-nums">{{ t('common.songsCount', { count: songs.length }) }}</span></template>
               </div>
             </div>
 

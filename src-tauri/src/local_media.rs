@@ -101,6 +101,21 @@ pub struct LocalAudioTrackInfo {
     pub date_added: u64,
     pub cover_file_path: Option<String>,
     pub cover_data_url: Option<String>,
+    /// iTunes Store purchase atoms present (see ItunesMarkers). Boolean
+    /// only — account atom values are never exposed.
+    pub is_itunes_purchase: bool,
+    /// Explicit Apple Digital Master marker atom present in the file.
+    /// Never inferred from purchase atoms; normally false.
+    pub is_apple_digital_master: bool,
+    /// Actual stream codec (e.g. ALAC vs AAC inside .m4a) when probed.
+    pub codec: Option<String>,
+    /// Source bit depth when the format carries one (None for AAC etc.).
+    pub bit_depth: Option<u32>,
+    pub sample_rate: Option<u32>,
+    /// Dolby Atmos only with dec3 JOC evidence; plain E-AC-3 is false.
+    pub is_dolby_atmos: bool,
+    /// Honest surround spec, e.g. "E-AC-3 · 5.1" / "E-AC-3 JOC · 5.1".
+    pub dolby_atmos_spec: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -244,13 +259,33 @@ fn mime_for_ext(ext: &str) -> &'static str {
 /// `TaggedFile::properties()` (FileProperties) does not carry a codec, so
 /// this re-reads the file as `Mp4File`; any failure means "unknown" and the
 /// caller keeps the honest container label instead of guessing.
+fn mp4_container_codec(path: &Path) -> Option<Mp4Codec> {
+    let mut file = File::open(path).ok()?;
+    Mp4File::read_from(&mut file, ParseOptions::new())
+        .ok()
+        .map(|mp4| mp4.properties().codec())
+}
+
 fn mp4_container_is_alac(path: &Path) -> bool {
-    let Ok(mut file) = File::open(path) else {
-        return false;
-    };
-    match Mp4File::read_from(&mut file, ParseOptions::new()) {
-        Ok(mp4) => matches!(mp4.properties().codec(), Mp4Codec::ALAC),
-        Err(_) => false,
+    matches!(mp4_container_codec(path), Some(Mp4Codec::ALAC))
+}
+
+/// Actual codec label for badge/spec use: MP4-family files report the
+/// stream codec (ALAC vs AAC) when lofty can identify it, other formats
+/// fall back to the honest format label.
+fn codec_label_for_ext(ext: &str, path: &Path) -> String {
+    match ext {
+        "m4a" | "mp4" | "alac" => {
+            if let Some(dolby) = crate::audio::decoder::probe_mp4_dolby(path) {
+                return dolby.codec.to_string();
+            }
+            match mp4_container_codec(path) {
+                Some(Mp4Codec::ALAC) => "ALAC".to_string(),
+                Some(Mp4Codec::AAC) => "AAC".to_string(),
+                _ => format_label_for_ext(ext, path),
+            }
+        }
+        _ => format_label_for_ext(ext, path),
     }
 }
 
@@ -265,6 +300,201 @@ fn format_label_for_ext(ext: &str, path: &Path) -> String {
         "aif" | "aiff" => "AIFF".to_string(),
         "eac3" => "E-AC3".to_string(),
         _ => ext.to_uppercase(),
+    }
+}
+
+/// iTunes Store purchase markers found in an MP4/M4A `ilst`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ItunesMarkers {
+    /// True when store-purchase atoms are present (cnID/atID/plID/sfID/
+    /// apID/akID/purd). This proves the file came from the iTunes Store —
+    /// nothing more. In particular it does NOT prove Apple Digital Master
+    /// mastering: `isMasteredForItunes` is an Apple Music Catalog API
+    /// field, and no ADM-specific file atom is publicly documented.
+    pub is_itunes_purchase: bool,
+    /// True only when an explicit Apple Digital Master / Mastered for
+    /// iTunes marker atom is present in the file itself. Never inferred
+    /// from AAC + purchase atoms.
+    pub is_apple_digital_master: bool,
+}
+
+/// Atom types the iTunes Store writes into purchased files. `©too`
+/// (encoder) is deliberately absent: any iTunes/ffmpeg-encoded rip carries
+/// it, so it proves encoding tool, not purchase. Account-bearing atoms
+/// (apID/ownr) are matched by type only — their values are never read,
+/// returned, logged, or uploaded.
+const ITUNES_PURCHASE_ATOMS: [&[u8; 4]; 7] = [
+    b"cnID", b"atID", b"plID", b"sfID", b"apID", b"akID", b"purd",
+];
+
+fn mp4_box_header(bytes: &[u8], pos: usize, end: usize) -> Option<(usize, usize, [u8; 4])> {
+    if pos + 8 > end || pos + 8 > bytes.len() {
+        return None;
+    }
+    let size32 = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]);
+    let mut typ = [0u8; 4];
+    typ.copy_from_slice(&bytes[pos + 4..pos + 8]);
+    let (header_len, size) = match size32 {
+        0 => (8, end - pos),
+        1 => {
+            if pos + 16 > end {
+                return None;
+            }
+            let size64 = u64::from_be_bytes([
+                bytes[pos + 8],
+                bytes[pos + 9],
+                bytes[pos + 10],
+                bytes[pos + 11],
+                bytes[pos + 12],
+                bytes[pos + 13],
+                bytes[pos + 14],
+                bytes[pos + 15],
+            ]);
+            (16, usize::try_from(size64).ok()?)
+        }
+        n => (8, n as usize),
+    };
+    if size < header_len || pos + size > end {
+        return None;
+    }
+    Some((header_len, size, typ))
+}
+
+/// Scans one `ilst` box body for purchase / ADM marker atoms. Freeform
+/// `----` atoms are inspected by mean/name only (e.g. mean
+/// `com.apple.iTunes`); iTunSMPB/iTunNORM-style names are gapless/volume
+/// data present in ordinary rips too, so they never count as purchase.
+fn scan_ilst_for_itunes_markers(bytes: &[u8], start: usize, end: usize) -> ItunesMarkers {
+    let mut markers = ItunesMarkers::default();
+    let mut pos = start;
+    while let Some((header_len, size, typ)) = mp4_box_header(bytes, pos, end) {
+        let body = pos + header_len;
+        let atom_end = pos + size;
+        if ITUNES_PURCHASE_ATOMS.contains(&&typ) {
+            markers.is_itunes_purchase = true;
+        } else if &typ == b"----" {
+            // Freeform: 'mean' + 'name' sub-atoms (version/flags + text).
+            let mut sub = body;
+            let mut mean = String::new();
+            let mut name = String::new();
+            while let Some((sub_header, sub_size, sub_type)) =
+                mp4_box_header(bytes, sub, atom_end)
+            {
+                let text_start = sub + sub_header + 4; // skip version/flags
+                let text_end = sub + sub_size;
+                if text_start <= text_end && text_end <= bytes.len() {
+                    let text =
+                        String::from_utf8_lossy(&bytes[text_start..text_end]).to_lowercase();
+                    match &sub_type {
+                        b"mean" => mean = text,
+                        b"name" => name = text,
+                        _ => {}
+                    }
+                }
+                sub += sub_size;
+            }
+            let squashed: String = name.chars().filter(|c| c.is_alphanumeric()).collect();
+            if squashed.contains("appledigitalmaster")
+                || squashed.contains("masteredforitunes")
+                || squashed.contains("ismasteredforitunes")
+            {
+                markers.is_apple_digital_master = true;
+            }
+            let _ = mean; // com.apple.iTunes mean alone proves nothing
+        }
+        pos += size;
+    }
+    markers
+}
+
+/// Walks moov/udta/meta/ilst in an in-memory MP4 (head or whole file).
+fn scan_mp4_bytes_for_itunes_markers(bytes: &[u8]) -> ItunesMarkers {
+    fn walk(bytes: &[u8], start: usize, end: usize, depth: usize) -> ItunesMarkers {
+        let mut markers = ItunesMarkers::default();
+        if depth > 6 {
+            return markers;
+        }
+        let mut pos = start;
+        while let Some((header_len, size, typ)) = mp4_box_header(bytes, pos, end) {
+            let body = pos + header_len;
+            let atom_end = pos + size;
+            let found = match &typ {
+                b"moov" | b"udta" => walk(bytes, body, atom_end, depth + 1),
+                // meta carries 4 bytes of version/flags before its children.
+                b"meta" if body + 4 <= atom_end => walk(bytes, body + 4, atom_end, depth + 1),
+                b"ilst" => scan_ilst_for_itunes_markers(bytes, body, atom_end),
+                _ => ItunesMarkers::default(),
+            };
+            markers.is_itunes_purchase |= found.is_itunes_purchase;
+            markers.is_apple_digital_master |= found.is_apple_digital_master;
+            pos += size;
+        }
+        markers
+    }
+    walk(bytes, 0, bytes.len(), 0)
+}
+
+/// Detects iTunes purchase / ADM markers in a local MP4-family file by
+/// reading only the `moov` box (capped), wherever it sits in the file.
+/// Any failure yields the default (no markers) rather than a guess.
+fn detect_itunes_markers(path: &Path) -> ItunesMarkers {
+    const MOOV_CAP_BYTES: u64 = 32 * 1024 * 1024;
+    let Ok(mut file) = File::open(path) else {
+        return ItunesMarkers::default();
+    };
+    let Ok(file_len) = file.metadata().map(|m| m.len()) else {
+        return ItunesMarkers::default();
+    };
+    let mut pos: u64 = 0;
+    for _ in 0..64 {
+        if pos + 8 > file_len {
+            break;
+        }
+        let mut header = [0u8; 16];
+        if file.seek(SeekFrom::Start(pos)).is_err() {
+            break;
+        }
+        let read = file.read(&mut header).unwrap_or(0);
+        if read < 8 {
+            break;
+        }
+        let size32 = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
+        let typ = &header[4..8];
+        let size: u64 = match size32 {
+            0 => file_len - pos,
+            1 if read >= 16 => u64::from_be_bytes([
+                header[8], header[9], header[10], header[11], header[12], header[13], header[14],
+                header[15],
+            ]),
+            1 => break,
+            n => n as u64,
+        };
+        if size < 8 {
+            break;
+        }
+        if typ == b"moov" {
+            if size > MOOV_CAP_BYTES {
+                break;
+            }
+            let mut moov = vec![0u8; size as usize];
+            if file.seek(SeekFrom::Start(pos)).is_err()
+                || file.read_exact(&mut moov).is_err()
+            {
+                break;
+            }
+            return scan_mp4_bytes_for_itunes_markers(&moov);
+        }
+        pos += size;
+    }
+    ItunesMarkers::default()
+}
+
+/// Purchase/ADM markers only exist in MP4-family containers; skip the
+/// extra file read for every other format during scans.
+fn itunes_markers_for_ext(ext: &str, path: &Path) -> ItunesMarkers {
+    match ext {
+        "m4a" | "mp4" | "alac" => detect_itunes_markers(path),
+        _ => ItunesMarkers::default(),
     }
 }
 
@@ -467,6 +697,8 @@ fn probe_single_audio_file(path: &Path, cover_cache_dir: &Path) -> Option<LocalA
     let mut artist = String::new();
     let mut album = String::new();
     let mut duration = 0u64;
+    let mut bit_depth: Option<u32> = None;
+    let mut sample_rate: Option<u32> = None;
     let mut cover_file_path = None;
     let mut cover_data_url = None;
 
@@ -498,6 +730,8 @@ fn probe_single_audio_file(path: &Path, cover_cache_dir: &Path) -> Option<LocalA
         }
     } else if let Ok(tagged) = Probe::open(path).and_then(|p| p.read()) {
         duration = tagged.properties().duration().as_secs();
+        bit_depth = tagged.properties().bit_depth().map(|b| b as u32);
+        sample_rate = tagged.properties().sample_rate();
         if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
             if let Some(t) = tag.title() {
                 if !t.trim().is_empty() {
@@ -526,6 +760,11 @@ fn probe_single_audio_file(path: &Path, cover_cache_dir: &Path) -> Option<LocalA
     let uri = format!("file://{}", full_path.replace('\\', "/"));
     let id = format!("local_{}", sha256_short(full_path.as_bytes()));
 
+    let itunes_markers = itunes_markers_for_ext(&ext, path);
+    let dolby_info = match ext.as_str() {
+        "m4a" | "mp4" => crate::audio::decoder::probe_mp4_dolby(path),
+        _ => None,
+    };
     Some(LocalAudioTrackInfo {
         id,
         content_uri: uri,
@@ -542,6 +781,13 @@ fn probe_single_audio_file(path: &Path, cover_cache_dir: &Path) -> Option<LocalA
         date_added,
         cover_file_path,
         cover_data_url,
+        is_itunes_purchase: itunes_markers.is_itunes_purchase,
+        is_apple_digital_master: itunes_markers.is_apple_digital_master,
+        codec: Some(codec_label_for_ext(&ext, path)),
+        bit_depth,
+        sample_rate,
+        is_dolby_atmos: dolby_info.as_ref().map(|d| d.is_dolby_atmos).unwrap_or(false),
+        dolby_atmos_spec: dolby_info.map(|d| d.spec),
     })
 }
 
@@ -821,6 +1067,8 @@ pub async fn echo_sys_scan_local_audio(
                 let mut artist = String::new();
                 let mut album = String::new();
                 let mut duration = 0u64;
+                let mut bit_depth: Option<u32> = None;
+                let mut sample_rate: Option<u32> = None;
                 let mut cover_file_path = None;
                 let mut cover_data_url = None;
 
@@ -852,6 +1100,8 @@ pub async fn echo_sys_scan_local_audio(
         }
     } else if let Ok(tagged) = Probe::open(path).and_then(|p| p.read()) {
                     duration = tagged.properties().duration().as_secs();
+                    bit_depth = tagged.properties().bit_depth().map(|b| b as u32);
+                    sample_rate = tagged.properties().sample_rate();
                     if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
                         if let Some(t) = tag.title() {
                             if !t.trim().is_empty() {
@@ -890,6 +1140,11 @@ pub async fn echo_sys_scan_local_audio(
                     .or_insert_with(|| (folder_name.clone(), 0));
                 entry_count.1 += 1;
 
+                let itunes_markers = itunes_markers_for_ext(&ext, path);
+                let dolby_info = match ext.as_str() {
+                    "m4a" | "mp4" => crate::audio::decoder::probe_mp4_dolby(path),
+                    _ => None,
+                };
                 tracks.push(LocalAudioTrackInfo {
                     id,
                     content_uri: uri,
@@ -906,6 +1161,16 @@ pub async fn echo_sys_scan_local_audio(
                     date_added,
                     cover_file_path,
                     cover_data_url,
+                    is_itunes_purchase: itunes_markers.is_itunes_purchase,
+                    is_apple_digital_master: itunes_markers.is_apple_digital_master,
+                    codec: Some(codec_label_for_ext(&ext, path)),
+                    bit_depth,
+                    sample_rate,
+                    is_dolby_atmos: dolby_info
+                        .as_ref()
+                        .map(|d| d.is_dolby_atmos)
+                        .unwrap_or(false),
+                    dolby_atmos_spec: dolby_info.map(|d| d.spec),
                 });
             }
         }
@@ -1816,5 +2081,123 @@ mod tests {
         assert_eq!(format_label_for_ext("flac", Path::new("x.flac")), "FLAC");
         // Unreadable / non-ALAC MP4 containers keep the container label.
         assert_eq!(format_label_for_ext("m4a", Path::new("missing.m4a")), "M4A");
+    }
+
+    /// Real .m4a fixtures (scripts/generate-codec-test-fixtures.sh): the
+    /// container label must follow the actual codec — ALAC files are
+    /// labelled ALAC (lossless), AAC files stay M4A and are never upgraded
+    /// to a lossless label — and lofty must read back the embedded
+    /// title / ©lyr lyrics / cover art from both.
+    #[test]
+    fn m4a_codec_label_and_embedded_tags_follow_actual_codec() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codec");
+        for (file, is_alac, label) in [
+            ("alac-44100-16.m4a", true, "ALAC"),
+            ("alac-48000-24.m4a", true, "ALAC"),
+            ("alac-96000-24.m4a", true, "ALAC"),
+            ("aac-lc-44100-256k.m4a", false, "M4A"),
+            ("aac-lc-48000-256k.m4a", false, "M4A"),
+        ] {
+            let path = dir.join(file);
+            assert_eq!(mp4_container_is_alac(&path), is_alac, "{file}");
+            assert_eq!(format_label_for_ext("m4a", &path), label, "{file}");
+
+            let lyrics = extract_embedded_lyrics(&path)
+                .unwrap_or_else(|| panic!("{file} embedded lyrics missing"));
+            assert!(lyrics.contains("第一行歌詞測試"), "{file} lyrics: {lyrics}");
+
+            let tagged = Probe::open(&path).unwrap().read().unwrap();
+            let title = tagged
+                .primary_tag()
+                .and_then(|t| t.title().map(|s| s.to_string()))
+                .unwrap_or_default();
+            assert!(title.starts_with("Miyin Codec Test"), "{file} title: {title}");
+
+            let cache_dir = std::env::temp_dir()
+                .join(format!("melune_codec_cover_test_{}", std::process::id()));
+            let (cover_path, cover_data_url) =
+                extract_embedded_cover_all_tags(&tagged, &cache_dir);
+            assert!(cover_path.is_some(), "{file} cover file missing");
+            assert!(
+                cover_data_url
+                    .as_deref()
+                    .map(|u| u.starts_with("data:image/png;base64,"))
+                    .unwrap_or(false),
+                "{file} cover data url: {cover_data_url:?}"
+            );
+            let _ = fs::remove_dir_all(&cache_dir);
+        }
+    }
+
+    /// iTunes purchase detection: the synthetic purchase fixture
+    /// (scripts/inject-itunes-purchase-atoms.py) is flagged, ordinary
+    /// AAC/ALAC fixtures are not — even though they carry a ©too encoder
+    /// atom — and purchase atoms alone never imply Apple Digital Master.
+    #[test]
+    fn itunes_purchase_atoms_detected_without_adm_claim() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codec");
+        let purchase = detect_itunes_markers(&dir.join("aac-itunes-purchase.m4a"));
+        assert!(purchase.is_itunes_purchase);
+        assert!(!purchase.is_apple_digital_master);
+
+        for file in [
+            "aac-lc-44100-256k.m4a",
+            "aac-lc-48000-256k.m4a",
+            "alac-44100-16.m4a",
+            "alac-96000-24.m4a",
+        ] {
+            assert_eq!(
+                detect_itunes_markers(&dir.join(file)),
+                ItunesMarkers::default(),
+                "{file} must not be flagged as iTunes purchase / ADM"
+            );
+        }
+        assert_eq!(
+            detect_itunes_markers(&dir.join("missing.m4a")),
+            ItunesMarkers::default()
+        );
+    }
+
+    #[test]
+    fn itunes_freeform_gapless_atoms_are_not_purchase_but_explicit_adm_name_is() {
+        fn atom(typ: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+            let mut out = ((8 + payload.len()) as u32).to_be_bytes().to_vec();
+            out.extend_from_slice(typ);
+            out.extend_from_slice(payload);
+            out
+        }
+        fn freeform(name: &str) -> Vec<u8> {
+            let mut mean_payload = vec![0u8; 4];
+            mean_payload.extend_from_slice(b"com.apple.iTunes");
+            let mut name_payload = vec![0u8; 4];
+            name_payload.extend_from_slice(name.as_bytes());
+            let mut data_payload = vec![0u8; 8];
+            data_payload.extend_from_slice(b"1");
+            let mut body = atom(b"mean", &mean_payload);
+            body.extend(atom(b"name", &name_payload));
+            body.extend(atom(b"data", &data_payload));
+            atom(b"----", &body)
+        }
+        fn wrap_ilst(atoms: Vec<u8>) -> Vec<u8> {
+            let ilst = atom(b"ilst", &atoms);
+            let mut meta_body = vec![0u8; 4];
+            meta_body.extend(ilst);
+            let meta = atom(b"meta", &meta_body);
+            let udta = atom(b"udta", &meta);
+            atom(b"moov", &udta)
+        }
+
+        // iTunSMPB (gapless) is written by ordinary iTunes rips too.
+        let gapless = wrap_ilst(freeform("iTunSMPB"));
+        assert_eq!(
+            scan_mp4_bytes_for_itunes_markers(&gapless),
+            ItunesMarkers::default()
+        );
+
+        // Only an explicit ADM marker name flips the ADM flag.
+        let adm = wrap_ilst(freeform("AppleDigitalMaster"));
+        let markers = scan_mp4_bytes_for_itunes_markers(&adm);
+        assert!(markers.is_apple_digital_master);
+        assert!(!markers.is_itunes_purchase);
     }
 }

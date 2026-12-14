@@ -497,6 +497,14 @@ class EchoPlaybackService : MediaLibraryService() {
     private var proactiveLookaheadForSeq: Int = -1
     private var eofAutonomousRunnable: Runnable? = null
     private var consecutiveNativeSkips: Int = 0
+    // Playback policy synced from JS settings (persisted so background
+    // autonomous recovery respects it before the WebView hydrates).
+    // Defaults: auto-skip confirmed-unplayable ON, local offline mode ON.
+    @Volatile
+    private var autoSkipUnplayableEnabled: Boolean = true
+    @Volatile
+    private var localOfflineModeEnabled: Boolean = true
+    private var nativeNetworkRetryAttempts: Int = 0
     @Volatile
     private var isScreenOn: Boolean = true
     @Volatile
@@ -1606,6 +1614,9 @@ class EchoPlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         activeService = this
+        val policyPrefs = getSharedPreferences(POLICY_PREFS_NAME, Context.MODE_PRIVATE)
+        autoSkipUnplayableEnabled = policyPrefs.getBoolean(KEY_AUTO_SKIP_UNPLAYABLE, true)
+        localOfflineModeEnabled = policyPrefs.getBoolean(KEY_LOCAL_OFFLINE_MODE, true)
 
         ensureMediaNotificationChannel()
         setMediaNotificationProvider(
@@ -1861,9 +1872,8 @@ class EchoPlaybackService : MediaLibraryService() {
                             }
                             return@Runnable
                         }
-                        if (exoPlayer.repeatMode != Player.REPEAT_MODE_ONE && advanceToQueuedNextNative(preferCrossfade = false)) {
-                            return@Runnable
-                        }
+                        // Premature EOF is a network-class interruption: pause on
+                        // the same track, never auto-advance to the next song.
                         player.pause()
                         bridgeListener?.onError("PREMATURE_EOF", "音訊流提前中斷，已暫停在當前進度", expectedSeq)
                         syncWidgetState()
@@ -2003,6 +2013,7 @@ class EchoPlaybackService : MediaLibraryService() {
                     if (playbackState == Player.STATE_READY) {
                         retriedCurrentError = false
                         consecutiveNativeSkips = 0
+                        nativeNetworkRetryAttempts = 0
                         val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
                         val pos = player.currentPosition.coerceAtLeast(0L)
                         lastPlayingPositionMs = pos
@@ -2057,6 +2068,12 @@ class EchoPlaybackService : MediaLibraryService() {
                                 recoveryFallbackRunnable = null
                                 if (expectedSeq != currentTrackSeq || !isPlayerReady() || deckIdx != activeDeckIndex) return@Runnable
                                 if (player.isPlaying) return@Runnable
+                                if (!autoSkipUnplayableEnabled) {
+                                    player.pause()
+                                    bridgeListener?.onError("TRIAL_SNIPPET", "當前源僅為試聽片段，已停在原曲", expectedSeq)
+                                    syncWidgetState()
+                                    return@Runnable
+                                }
                                 PlaybackFlightRecorder.record(applicationContext, "TRIAL_AUTO_SKIP", "seq=$expectedSeq -> advancing")
                                 if (exoPlayer.repeatMode != Player.REPEAT_MODE_ONE && advanceToQueuedNextNative(preferCrossfade = false)) {
                                     consecutiveNativeSkips += 1
@@ -2223,6 +2240,46 @@ class EchoPlaybackService : MediaLibraryService() {
                     return
                 }
 
+                val isLocalEntry = isLocalAudioUri(activeEntry?.url)
+                val errorClass = classifyPlaybackErrorClass(
+                    errorCode = error.errorCodeName,
+                    message = listOfNotNull(
+                        invalidCodeEx?.let { "HTTP ${it.responseCode}" },
+                        errMsg,
+                    ).joinToString(" "),
+                    isLocalTrack = isLocalEntry,
+                )
+                if (isLocalEntry) {
+                    // Local file error (SAF permission / SD / moved file / decode):
+                    // JS recovery reloads the file itself once, then stops on the
+                    // same track. Native layer must never advance or resolve an
+                    // online matched stream as a replacement.
+                    val localFallback = Runnable {
+                        if (expectedSeq != currentTrackSeq || !isPlayerReady() || deckIdx != activeDeckIndex) return@Runnable
+                        if (player.isPlaying) return@Runnable
+                        player.pause()
+                        // Decode-unsupported must surface its real reason, not
+                        // the generic moved-file message. Still stops on the
+                        // same track; never advances.
+                        val isDecodeUnsupported = classifyPlaybackErrorClass(
+                            errorCode = error.errorCodeName,
+                            message = errMsg,
+                            isLocalTrack = false,
+                        ) == "decode_unsupported"
+                        bridgeListener?.onError(
+                            if (isDecodeUnsupported) "DECODE_UNSUPPORTED" else "LOCAL_FILE_ERROR",
+                            if (isDecodeUnsupported) errMsg else "本地檔案讀取失敗，已停在原曲（檔案可能已被移動或權限失效，點播放重試）",
+                            expectedSeq,
+                        )
+                        syncWidgetState()
+                    }
+                    recoveryFallbackRunnable = localFallback
+                    mainHandler.postDelayed(localFallback, RECOVERY_FALLBACK_TIMEOUT_MS)
+                    scheduleDelayedLockRelease(BACKGROUND_LOCK_GRACE_MS)
+                    syncWidgetState()
+                    return
+                }
+
                 val isStartOfTrack = isStartOfTrackFailure(savedPosMs)
                 val fallback = Runnable {
                     if (expectedSeq != currentTrackSeq || !isPlayerReady() || deckIdx != activeDeckIndex) return@Runnable
@@ -2244,9 +2301,15 @@ class EchoPlaybackService : MediaLibraryService() {
                         expectedSeq = expectedSeq,
                         resumePosMs = savedPosMs,
                         isStartOfTrack = isStartOfTrack,
-                        preferSkipOnFailure = isStartOfTrack,
+                        preferSkipOnFailure = shouldNativeAutoSkip(
+                            errorClass,
+                            isStartOfTrack,
+                            autoSkipUnplayableEnabled,
+                            consecutiveNativeSkips,
+                        ),
                         errorCode = error.errorCodeName,
                         errMsg = errMsg,
+                        errorClass = errorClass,
                     )
                 }
                 recoveryFallbackRunnable = fallback
@@ -2817,9 +2880,20 @@ class EchoPlaybackService : MediaLibraryService() {
         preferSkipOnFailure: Boolean,
         errorCode: String,
         errMsg: String,
+        errorClass: String = "unknown",
     ) {
         nativeAutonomousJob?.cancel()
         val activeEntry = queuedTracks.firstOrNull()
+        if (isLocalAudioUri(activeEntry?.url) || errorClass == "local") {
+            // Local files play the file itself; never online-match or advance.
+            mainHandler.post {
+                if (expectedSeq != currentTrackSeq || !isPlayerReady()) return@post
+                scheduleDelayedLockRelease(BACKGROUND_LOCK_GRACE_MS)
+                bridgeListener?.onError(errorCode, errMsg, expectedSeq)
+                syncWidgetState()
+            }
+            return
+        }
         val catalogMatch = findCatalogTrackForEntry(activeEntry)
         val fallbackTrack = catalogMatch?.second ?: activeEntry?.takeIf { it.hash.isNotBlank() }?.let { e ->
             NativeCatalogTrack(
@@ -2877,8 +2951,36 @@ class EchoPlaybackService : MediaLibraryService() {
                 }
             }
 
-            // Step 2: Mid-song (>= 5s) NEVER skips unexpectedly — pause in-place and preserve progress.
-            if (!isStartOfTrack && !preferSkipOnFailure) {
+            // Step 2: Only a confirmed-unplayable start-of-track failure with the
+            // user setting on may advance. Mid-song, network, local and unknown
+            // errors stay on the same track; network errors retry in place with
+            // exponential backoff (1/2/4/8/15s, max 5) before pausing.
+            val mayAdvance = preferSkipOnFailure && shouldNativeAutoSkip(
+                errorClass,
+                isStartOfTrack,
+                autoSkipUnplayableEnabled,
+                consecutiveNativeSkips,
+            )
+            if (!mayAdvance) {
+                if ((errorClass == "network" || errorClass == "unknown") &&
+                    nativeNetworkRetryAttempts < MAX_NATIVE_NETWORK_RETRIES
+                ) {
+                    nativeNetworkRetryAttempts += 1
+                    val delayMs = nativeNetworkBackoffMs(nativeNetworkRetryAttempts)
+                    mainHandler.postDelayed({
+                        if (expectedSeq != currentTrackSeq || !isPlayerReady()) return@postDelayed
+                        launchNativeAutonomousRecoveryOrAdvance(
+                            expectedSeq = expectedSeq,
+                            resumePosMs = resumePosMs,
+                            isStartOfTrack = isStartOfTrack,
+                            preferSkipOnFailure = false,
+                            errorCode = errorCode,
+                            errMsg = errMsg,
+                            errorClass = errorClass,
+                        )
+                    }, delayMs)
+                    return@launch
+                }
                 mainHandler.post {
                     if (expectedSeq != currentTrackSeq || !isPlayerReady()) return@post
                     scheduleDelayedLockRelease(BACKGROUND_LOCK_GRACE_MS)
@@ -4447,6 +4549,19 @@ class EchoPlaybackService : MediaLibraryService() {
         }
     }
 
+    fun setPlaybackPolicy(autoSkipUnplayable: Boolean, localOfflineMode: Boolean) {
+        autoSkipUnplayableEnabled = autoSkipUnplayable
+        localOfflineModeEnabled = localOfflineMode
+        try {
+            getSharedPreferences(POLICY_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_AUTO_SKIP_UNPLAYABLE, autoSkipUnplayable)
+                .putBoolean(KEY_LOCAL_OFFLINE_MODE, localOfflineMode)
+                .apply()
+        } catch (_: Exception) {
+        }
+    }
+
     fun setPlayModeState(mode: String) = mainHandler.post {
         if (currentPlayMode != mode) {
             currentPlayMode = mode
@@ -5468,6 +5583,14 @@ class EchoPlaybackService : MediaLibraryService() {
 
     private fun loadAndCacheArtworkSync(hdUrl: String): CachedArtwork? {
         if (hdUrl.isEmpty()) return null
+        // Local offline mode: a local file never fetches a remote cover.
+        if (localOfflineModeEnabled &&
+            (hdUrl.startsWith("http://", ignoreCase = true) || hdUrl.startsWith("https://", ignoreCase = true)) &&
+            resolveLocalArtworkFile(hdUrl) == null &&
+            isLocalAudioUri(queuedTracks.firstOrNull()?.url)
+        ) {
+            return null
+        }
         artworkMemoryCache.get(hdUrl)?.let { return it }
         return try {
             val localFile = resolveLocalArtworkFile(hdUrl)
@@ -5510,7 +5633,9 @@ class EchoPlaybackService : MediaLibraryService() {
 
     private fun prewarmUpcomingArtworks(entries: List<QueuedTrackEntry>) {
         if (entries.isEmpty()) return
-        val urls = entries.take(5).map { normalizeArtworkUrl(it.metadata.coverUrl) }.filter { it.isNotEmpty() }.distinct()
+        val urls = entries.take(5)
+            .filter { !(localOfflineModeEnabled && isLocalAudioUri(it.url)) }
+            .map { normalizeArtworkUrl(it.metadata.coverUrl) }.filter { it.isNotEmpty() }.distinct()
         for (hdUrl in urls) {
             if (artworkMemoryCache.get(hdUrl) != null) continue
             if (!artworkInFlight.add(hdUrl)) continue
@@ -5863,8 +5988,109 @@ class EchoPlaybackService : MediaLibraryService() {
 
         fun isLocalAudioUri(uri: String?): Boolean {
             val clean = uri?.trim().orEmpty()
-            return clean.startsWith("content://", ignoreCase = true) ||
-                clean.startsWith("file://", ignoreCase = true)
+            if (clean.isEmpty()) return false
+            if (clean.startsWith("content://", ignoreCase = true) ||
+                clean.startsWith("file://", ignoreCase = true) ||
+                clean.startsWith("asset://", ignoreCase = true) ||
+                clean.startsWith("blob:", ignoreCase = true)
+            ) {
+                return true
+            }
+            // Capacitor file bridge / Tauri asset protocol serve on-device files.
+            if (clean.contains("/_capacitor_file_") ||
+                clean.startsWith("http://asset.localhost/", ignoreCase = true) ||
+                clean.startsWith("https://asset.localhost/", ignoreCase = true)
+            ) {
+                return true
+            }
+            // Bare filesystem paths from local-music plugins / scanners.
+            return clean.startsWith("/storage/") || clean.startsWith("/sdcard/") ||
+                clean.startsWith("/mnt/") || clean.startsWith("/data/") ||
+                Regex("^[a-zA-Z]:\\\\").containsMatchIn(clean)
+        }
+
+        const val POLICY_PREFS_NAME = "melune_playback_policy"
+        const val KEY_AUTO_SKIP_UNPLAYABLE = "auto_skip_unplayable"
+        const val KEY_LOCAL_OFFLINE_MODE = "local_offline_mode"
+        const val MAX_NATIVE_NETWORK_RETRIES = 5
+
+        /** Delay before native network retry attempt N (1-based): 1/2/4/8/15s. */
+        fun nativeNetworkBackoffMs(attempt: Int): Long {
+            val table = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
+            val idx = (attempt.coerceAtLeast(1) - 1).coerceAtMost(table.lastIndex)
+            return table[idx]
+        }
+
+        /**
+         * Mirrors the JS classifyPlaybackError policy:
+         * "network" / "expired_link" / "unplayable" / "local" / "unknown".
+         * Network, local and unknown errors must never auto-skip.
+         */
+        fun classifyPlaybackErrorClass(
+            errorCode: String?,
+            message: String?,
+            isLocalTrack: Boolean,
+        ): String {
+            if (isLocalTrack) return "local"
+            val text = "${errorCode.orEmpty()} ${message.orEmpty()}".lowercase()
+            if (text.contains("trial") || text.contains("試聽片段") || text.contains("试听片段")) {
+                return "unplayable"
+            }
+            if (text.contains("decoding_format_unsupported") ||
+                text.contains("decoding_format_exceeds") ||
+                text.contains("decoder_init_failed") ||
+                text.contains("parsing_container_unsupported") ||
+                text.contains("parsing_manifest_unsupported") ||
+                text.contains("codec") || text.contains("decode") ||
+                text.contains("解碼") || text.contains("解码")
+            ) {
+                return "decode_unsupported"
+            }
+            val status = Regex("\\b(401|403|404|408|410|416|425|429|451|500|502|503|504)\\b")
+                .find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            if (status == 401 || status == 403 || status == 410) return "expired_link"
+            if (status == 404 || status == 451) return "unplayable"
+            if (status == 408 || status == 416 || status == 425 || status == 429 || status >= 500) {
+                return "network"
+            }
+            if (text.contains("forbidden") || text.contains("unauthorized") ||
+                text.contains("expired") || text.contains("直鏈") || text.contains("直链")
+            ) {
+                return "expired_link"
+            }
+            if (text.contains("版權") || text.contains("版权") || text.contains("not found")) {
+                return "unplayable"
+            }
+            if (text.contains("premature_eof") || text.contains("timeout") ||
+                text.contains("timed out") || text.contains("socket") ||
+                text.contains("network") || text.contains("dns") ||
+                text.contains("unknown host") || text.contains("unreachable") ||
+                text.contains("reset") || text.contains("broken pipe") ||
+                text.contains("range") || text.contains("too many requests") ||
+                text.contains("offline") || text.contains("ioexception") ||
+                text.contains("source error") || text.contains("網路") ||
+                text.contains("网络") || text.contains("斷線") || text.contains("断线") ||
+                text.contains("傳輸中斷") || text.contains("传输中断")
+            ) {
+                return "network"
+            }
+            return "unknown"
+        }
+
+        /**
+         * Native autonomous advance is allowed only for a confirmed-unplayable
+         * (or expired-after-refresh) start-of-track failure with the user
+         * setting on. Network/local/unknown never advance.
+         */
+        fun shouldNativeAutoSkip(
+            errorClass: String,
+            isStartOfTrack: Boolean,
+            autoSkipEnabled: Boolean,
+            consecutiveSkips: Int,
+        ): Boolean {
+            if (!autoSkipEnabled || !isStartOfTrack) return false
+            if (consecutiveSkips >= MAX_CONSECUTIVE_NATIVE_SKIPS) return false
+            return errorClass == "unplayable" || errorClass == "expired_link"
         }
 
         /**

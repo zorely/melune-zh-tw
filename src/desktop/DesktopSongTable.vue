@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import AudioBadges from '@/components/AudioBadges.vue';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconPlayerPlayFilled from '@iconify/icons-tabler/player-play-filled';
@@ -806,6 +807,12 @@ defineExpose({
               >
                 VIP
               </span>
+              <AudioBadges
+                class="shrink-0"
+                :spec="{ codec: entry.song.codec, bitDepth: entry.song.bitDepth, sampleRate: entry.song.sampleRate }"
+                :song="entry.song"
+                show-spec
+              />
             </div>
           </div>
 

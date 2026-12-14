@@ -962,6 +962,42 @@ async function handleCopyDiagnostics() {
       <!-- Multi-Source Audio Priority Routing (Apple Grouped Inset) -->
       <AudioSourcePriorityCard variant="mobile" @open-plugins="emit('switch-to-plugins')" />
 
+      <!-- Auto-skip only confirmed-unplayable tracks (network/local never skip) -->
+      <label class="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer" data-auto-skip-unplayable-setting>
+        <div class="min-w-0">
+          <div class="text-[14px] font-medium text-[var(--text-primary)] leading-snug">
+            {{ t('settings.autoSkipUnplayableTitle') }}
+          </div>
+          <div class="text-[11px] text-[var(--text-secondary)] leading-snug mt-0.5">
+            {{ t('settings.autoSkipUnplayableSub') }}
+          </div>
+        </div>
+        <input
+          v-model="settings.autoSkipUnplayableEnabled"
+          type="checkbox"
+          class="ios-switch shrink-0"
+          data-auto-skip-unplayable-toggle
+        />
+      </label>
+
+      <!-- Local playback offline mode (zero network for local files) -->
+      <label class="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer" data-local-offline-setting>
+        <div class="min-w-0">
+          <div class="text-[14px] font-medium text-[var(--text-primary)] leading-snug">
+            {{ t('settings.localOfflineTitle') }}
+          </div>
+          <div class="text-[11px] text-[var(--text-secondary)] leading-snug mt-0.5">
+            {{ t('settings.localOfflineSub') }}
+          </div>
+        </div>
+        <input
+          v-model="settings.localOfflineModeEnabled"
+          type="checkbox"
+          class="ios-switch shrink-0"
+          data-local-offline-toggle
+        />
+      </label>
+
       <!-- Default Landscape Stage Mode -->
       <div
         v-if="landscapeDefaultModeOptions.length > 0"

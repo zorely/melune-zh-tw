@@ -262,8 +262,8 @@ async function scanLibrary() {
     hasScanned.value = true;
     // Sync scanned local library immediately to PC Lossless NAS gateway for Mobile streaming
     void connect.syncPcLocalLibraryToNas(tracks.value);
-    // Immediately hydrate offline/cached/large covers + silently auto-match up to 40 missing covers
-    void runCoverHydration(true);
+    // Hydrate offline/cached covers; online cover matching only when local offline mode is off (explicit button always allowed)
+    void runCoverHydration(!settings.localOfflineModeEnabled);
   } finally {
     scanning.value = false;
   }
@@ -310,7 +310,7 @@ async function importAudioFiles() {
     const songs = probed.map(localTrackToSong);
     void player.playQueue(songs, 0);
     ui.showToast(t('desktop.local.importedAndPlayed', { count: songs.length }));
-    void runCoverHydration(true);
+    void runCoverHydration(!settings.localOfflineModeEnabled);
   } finally {
     scanning.value = false;
   }
@@ -330,7 +330,7 @@ async function onDropZoneDrop(e: DragEvent) {
   hasScanned.value = true;
   void player.playQueue(songs, 0);
   ui.showToast(t('desktop.local.importedAndPlayed', { count: songs.length }));
-  void runCoverHydration(true);
+  void runCoverHydration(!settings.localOfflineModeEnabled);
 }
 
 function playAll(shuffle = false) {

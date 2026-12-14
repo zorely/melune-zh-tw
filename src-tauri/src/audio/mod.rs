@@ -1264,12 +1264,26 @@ impl AudioEngineState {
             Err(err) => {
                 self.is_buffering.store(false, Ordering::Relaxed);
                 self.emit_state(false, false, false, seq);
+                // Surface the HTTP status in the code so the frontend can
+                // classify network (5xx/429) vs expired-link (401/403) vs
+                // unplayable (404); the frontend owns retry/skip policy and
+                // this layer never auto-advances on its own.
+                let http_status = err
+                    .split("HTTP ")
+                    .nth(1)
+                    .and_then(|rest| rest.get(..3))
+                    .filter(|code| code.chars().all(|c| c.is_ascii_digit()))
+                    .map(|code| code.to_string());
+                let error_code = match http_status {
+                    Some(code) => format!("STREAM_FETCH_HTTP_{code}"),
+                    None => "STREAM_FETCH_ERROR".to_string(),
+                };
                 let _ = self.app.emit(
                     "echo-player://playback-recovery",
                     PlaybackRecoveryEvent {
                         reason: "stream_error".to_string(),
                         position_ms: start_pos,
-                        error_code: "STREAM_FETCH_ERROR".to_string(),
+                        error_code,
                         message: err.clone(),
                         track_seq: seq,
                     },

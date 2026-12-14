@@ -98,6 +98,7 @@ export interface PersistedSettings {
   sleepComfortEnabled: boolean;
   lyricOffsets: Record<string, number>;
   showTranslation: boolean;
+  lyricsToTraditional: boolean;
   showRomanization?: boolean;
   showCoverLyricsPreview: boolean;
   coverLyricsFontSize?: LyricFontSize;
@@ -149,7 +150,7 @@ const DEFAULTS: PersistedSettings = {
   accentMode: 'dynamic',
   liquidGlassPreset: DEFAULT_LIQUID_GLASS_PRESET,
   liquidGlassIntensity: DEFAULT_LIQUID_GLASS_INTENSITY,
-  locale: 'system',
+  locale: 'zh-TW', // Melune 台灣正體版：預設正體中文（台灣）
   lyricFontSize: 'standard',
   lyricRenderMode: 'karaoke',
   quality: 'flac',
@@ -173,6 +174,7 @@ const DEFAULTS: PersistedSettings = {
   sleepComfortEnabled: true,
   lyricOffsets: {},
   showTranslation: true,
+  lyricsToTraditional: true,
   showRomanization: true,
   showCoverLyricsPreview: true,
   coverLyricsFontSize: 'large',
@@ -187,7 +189,7 @@ const DEFAULTS: PersistedSettings = {
   desktopLyricsShowInApp: false,
   landscapeDefaultMode: 'studio',
   hapticsEnabled: true,
-  autoCheckUpdate: true,
+  autoCheckUpdate: false, // Melune 台灣正體版：預設關閉，避免上游簡體版更新覆蓋繁體版
   audioCacheMaxMb: 2048,
   updateMirrorMode: 'auto',
   updateChannel: 'stable',
@@ -410,6 +412,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const sleepComfortEnabled = ref<boolean>(DEFAULTS.sleepComfortEnabled);
   const lyricOffsets = ref<Record<string, number>>({});
   const showTranslation = ref<boolean>(DEFAULTS.showTranslation);
+  const lyricsToTraditional = ref<boolean>(DEFAULTS.lyricsToTraditional);
   const showRomanization = ref<boolean>(DEFAULTS.showRomanization ?? true);
   const showCoverLyricsPreview = ref<boolean>(DEFAULTS.showCoverLyricsPreview);
   const coverLyricsFontSize = ref<LyricFontSize>(DEFAULTS.coverLyricsFontSize ?? 'large');
@@ -756,6 +759,8 @@ export const useSettingsStore = defineStore('settings', () => {
     lyricOffsets.value =
       saved.lyricOffsets && typeof saved.lyricOffsets === 'object' ? { ...saved.lyricOffsets } : {};
     showTranslation.value = saved.showTranslation ?? DEFAULTS.showTranslation;
+    lyricsToTraditional.value =
+      typeof saved.lyricsToTraditional === 'boolean' ? saved.lyricsToTraditional : DEFAULTS.lyricsToTraditional;
     showRomanization.value =
       typeof saved.showRomanization === 'boolean' ? saved.showRomanization : (DEFAULTS.showRomanization ?? true);
     showCoverLyricsPreview.value = saved.showCoverLyricsPreview ?? DEFAULTS.showCoverLyricsPreview;
@@ -897,6 +902,7 @@ export const useSettingsStore = defineStore('settings', () => {
       sleepComfortEnabled,
       lyricOffsets,
       showTranslation,
+      lyricsToTraditional,
       showRomanization,
       showCoverLyricsPreview,
       coverLyricsFontSize,
@@ -1007,6 +1013,7 @@ export const useSettingsStore = defineStore('settings', () => {
       sleepComfortEnabled: sleepComfortEnabled.value,
       lyricOffsets: { ...lyricOffsets.value },
       showTranslation: showTranslation.value,
+      lyricsToTraditional: lyricsToTraditional.value,
       showRomanization: showRomanization.value,
       showCoverLyricsPreview: showCoverLyricsPreview.value,
       coverLyricsFontSize: coverLyricsFontSize.value,
@@ -1098,6 +1105,7 @@ export const useSettingsStore = defineStore('settings', () => {
       lyricOffsets.value = { ...saved.lyricOffsets };
     }
     if (typeof saved.showTranslation === 'boolean') showTranslation.value = saved.showTranslation;
+    if (typeof saved.lyricsToTraditional === 'boolean') lyricsToTraditional.value = saved.lyricsToTraditional;
     if (typeof saved.showRomanization === 'boolean') showRomanization.value = saved.showRomanization;
     if (typeof saved.showCoverLyricsPreview === 'boolean') showCoverLyricsPreview.value = saved.showCoverLyricsPreview;
     if (saved.coverLyricsFontSize !== undefined) {
@@ -1400,6 +1408,7 @@ export const useSettingsStore = defineStore('settings', () => {
     pushLoudnessConfigToNative,
     lyricOffsets,
     showTranslation,
+    lyricsToTraditional,
     showRomanization,
     showCoverLyricsPreview,
     coverLyricsFontSize,

@@ -96,7 +96,7 @@ const visibleTasks = computed<DesktopDownloadTask[]>(() => {
 
 const shortDirLabel = computed(() => {
   const raw = downloads.downloadDir.trim();
-  if (!raw) return 'Music / MELUNE';
+  if (!raw) return 'Music / MIYIN';
   const parts = raw.replace(/\\/g, '/').split('/').filter(Boolean);
   return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : raw;
 });

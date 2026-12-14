@@ -166,7 +166,7 @@ onUnmounted(() => {
 
       <!-- Bottom Subtle Signature -->
       <div class="pb-[calc(var(--safe-bottom)+26px)] text-[11px] tracking-[0.18em] uppercase text-white/35 relative z-10">
-        MELUNE · AUDIO SANCTUARY
+        MIYIN · AUDIO SANCTUARY
       </div>
     </div>
   </Transition>

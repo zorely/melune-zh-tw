@@ -6,7 +6,9 @@ export type { UpdateChannel };
 
 export type UpdatePlatform = 'android' | 'desktop';
 
-export const APP_REPO = 'HaydenXue/puretone';
+// zh-TW fork: update checks point at this fork so upstream releases cannot overwrite the Traditional Chinese build.
+// Upstream project: https://github.com/HaydenXue/puretone (author Hayden Xue, GPL-3.0).
+export const APP_REPO = 'zorely/melune-zh-tw';
 export const APP_REPO_URL = `https://github.com/${APP_REPO}`;
 export const APP_RELEASES_URL = `${APP_REPO_URL}/releases`;
 export const APP_AUTHOR = 'HaydenXue';

@@ -1,0 +1,197 @@
+name: MELUNE zh-TW ARM64 Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/zh-tw-build.yml'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  android-arm64:
+    name: Android ARM64 APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Ensure Android SDK 35
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - name: Install frontend dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Frontend typecheck and tests
+        run: |
+          pnpm typecheck
+          pnpm test
+      - name: Build web bundle and sync Capacitor
+        run: |
+          pnpm build
+          npx cap sync android
+      - name: Decode zh-TW signing keystore
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            echo "zh-TW signing keystore ready."
+          else
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret missing; refusing unsigned APK."
+            exit 1
+          fi
+      - name: Android unit tests and assemble release APK (arm64-v8a)
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease
+      - name: Package APK
+        run: |
+          mkdir -p dist-zh-tw
+          cp android/app/build/outputs/apk/release/app-release.apk dist-zh-tw/Miyin-zh-TW-Android-ARM64.apk
+          ls -la dist-zh-tw
+          sha256sum dist-zh-tw/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Miyin-zh-TW-Android-ARM64
+          path: dist-zh-tw/Miyin-zh-TW-Android-ARM64.apk
+          retention-days: 30
+
+  macos-arm64:
+    name: macOS ARM64 DMG
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Install frontend dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Frontend typecheck and tests
+        run: |
+          pnpm typecheck
+          pnpm test
+      - name: Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Build Tauri app and DMG (aarch64)
+        run: npx --yes @tauri-apps/cli@2 build --target aarch64-apple-darwin --bundles dmg,app
+      - name: Package DMG
+        run: |
+          mkdir -p dist-zh-tw
+          DMG=$(find src-tauri/target/aarch64-apple-darwin/release/bundle/dmg -name '*.dmg' | head -1)
+          echo "DMG: $DMG"
+          cp "$DMG" dist-zh-tw/Miyin-zh-TW-macOS-ARM64.dmg
+          ls -la dist-zh-tw
+          shasum -a 256 dist-zh-tw/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Miyin-zh-TW-macOS-ARM64
+          path: dist-zh-tw/Miyin-zh-TW-macOS-ARM64.dmg
+          retention-days: 30
+
+  windows-arm64:
+    name: Windows ARM64 Portable
+    runs-on: windows-11-arm
+    steps:
+      - name: Preserve LF line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Install frontend dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Frontend typecheck and tests
+        run: |
+          pnpm typecheck
+          pnpm test
+      - name: Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Build Tauri exe (aarch64, no installer bundle)
+        shell: pwsh
+        run: |
+          npx --yes @tauri-apps/cli@2 build --target aarch64-pc-windows-msvc --no-bundle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Assemble portable zip
+        shell: pwsh
+        run: |
+          $outDir = Join-Path $PWD "dist-zh-tw"
+          $stage = Join-Path $outDir "Miyin-zh-TW-Windows-ARM64-Portable"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          $exe = "src-tauri\target\aarch64-pc-windows-msvc\release\melune-desktop.exe"
+          if (-not (Test-Path $exe)) { throw "exe not found: $exe" }
+          Copy-Item $exe (Join-Path $stage "MIYIN.exe") -Force
+          $dll = Get-ChildItem -Path "src-tauri\target\aarch64-pc-windows-msvc\release\build" -Filter "WebView2Loader.dll" -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\arm64\\WebView2Loader\.dll$' } | Select-Object -First 1
+          if (-not $dll) {
+            $dll = Get-ChildItem -Path "src-tauri\target\aarch64-pc-windows-msvc\release\build" -Filter "WebView2Loader.dll" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if ($dll) {
+            Write-Host "WebView2Loader: $($dll.FullName)"
+            Copy-Item $dll.FullName (Join-Path $stage "WebView2Loader.dll") -Force
+          } else {
+            Write-Warning "WebView2Loader.dll not found in build output"
+          }
+          @(
+            "迷音 · MIYIN 台灣正體中文版（與原版彌音共存） (Windows ARM64 免安裝便攜版)",
+            "==============================================================",
+            "1. 雙擊 MIYIN.exe 直接執行，無需安裝。",
+            "2. 請保持 WebView2Loader.dll 與 MIYIN.exe 在同一目錄。",
+            "3. 本版為 GPL-3.0 開源專案 HaydenXue/puretone 的繁體中文修改版。"
+          ) | Set-Content -Path (Join-Path $stage "使用說明.txt") -Encoding UTF8
+          Compress-Archive -Path "$stage\*" -DestinationPath (Join-Path $outDir "Miyin-zh-TW-Windows-ARM64-Portable.zip") -Force
+          Get-ChildItem $outDir
+          Get-FileHash (Join-Path $outDir "Miyin-zh-TW-Windows-ARM64-Portable.zip") -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Miyin-zh-TW-Windows-ARM64
+          path: dist-zh-tw/Miyin-zh-TW-Windows-ARM64-Portable.zip
+          retention-days: 30

@@ -12,7 +12,10 @@ use lofty::config::WriteOptions;
 use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::prelude::*;
 use lofty::probe::Probe;
-use lofty::tag::{ItemKey, Tag, TagItem, TagType};
+use lofty::config::ParseOptions;
+use lofty::file::AudioFile;
+use lofty::mp4::{Mp4Codec, Mp4File};
+use lofty::tag::{ItemKey, ItemValue, Tag, TagItem, TagType};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 use md5::Md5;
@@ -24,8 +27,9 @@ use walkdir::WalkDir;
 
 use crate::http::HttpState;
 
-const AUDIO_EXTENSIONS: [&str; 11] = [
-    "flac", "mp3", "wav", "m4a", "aac", "ogg", "opus", "alac", "dsf", "dff", "dsd",
+const AUDIO_EXTENSIONS: [&str; 16] = [
+    "flac", "mp3", "wav", "m4a", "aac", "ogg", "opus", "alac", "dsf", "dff", "dsd", "aiff",
+    "aif", "ac3", "eac3", "mp4",
 ];
 
 const CLOUD_UPLOAD_EXTENSIONS: [&str; 9] = [
@@ -222,13 +226,45 @@ fn mime_for_ext(ext: &str) -> &'static str {
         "flac" => "audio/flac",
         "mp3" => "audio/mpeg",
         "wav" => "audio/wav",
-        "m4a" | "alac" => "audio/mp4",
+        "m4a" | "alac" | "mp4" => "audio/mp4",
         "aac" => "audio/aac",
+        "aiff" | "aif" => "audio/aiff",
+        "ac3" => "audio/ac3",
+        "eac3" => "audio/eac3",
         "ogg" => "audio/ogg",
         "opus" => "audio/opus",
         "dsf" | "dsd" => "audio/dsf",
         "dff" => "audio/dff",
         _ => "application/octet-stream",
+    }
+}
+
+/// True only when lofty's MP4-specific properties positively identify an
+/// ALAC stream inside an `.m4a` / `.mp4` container. The generic
+/// `TaggedFile::properties()` (FileProperties) does not carry a codec, so
+/// this re-reads the file as `Mp4File`; any failure means "unknown" and the
+/// caller keeps the honest container label instead of guessing.
+fn mp4_container_is_alac(path: &Path) -> bool {
+    let Ok(mut file) = File::open(path) else {
+        return false;
+    };
+    match Mp4File::read_from(&mut file, ParseOptions::new()) {
+        Ok(mp4) => matches!(mp4.properties().codec(), Mp4Codec::ALAC),
+        Err(_) => false,
+    }
+}
+
+/// Honest display label for a local file: container extension by default,
+/// upgraded to ALAC only on positive codec identification (see above).
+fn format_label_for_ext(ext: &str, path: &Path) -> String {
+    if crate::audio::dsd::is_dsd_extension(ext) {
+        return "DSD".to_string();
+    }
+    match ext {
+        "m4a" | "mp4" if mp4_container_is_alac(path) => "ALAC".to_string(),
+        "aif" | "aiff" => "AIFF".to_string(),
+        "eac3" => "E-AC3".to_string(),
+        _ => ext.to_uppercase(),
     }
 }
 
@@ -502,11 +538,7 @@ fn probe_single_audio_file(path: &Path, cover_cache_dir: &Path) -> Option<LocalA
         folder: folder_name,
         relative_path: full_path,
         mime_type: mime_for_ext(&ext).to_string(),
-        format: if crate::audio::dsd::is_dsd_extension(&ext) {
-            "DSD".to_string()
-        } else {
-            ext.to_uppercase()
-        },
+        format: format_label_for_ext(&ext, path),
         date_added,
         cover_file_path,
         cover_data_url,
@@ -870,7 +902,7 @@ pub async fn echo_sys_scan_local_audio(
                     folder: folder_name,
                     relative_path: full_path,
                     mime_type: mime_for_ext(&ext).to_string(),
-                    format: ext.to_uppercase(),
+                    format: format_label_for_ext(&ext, path),
                     date_added,
                     cover_file_path,
                     cover_data_url,
@@ -1372,21 +1404,238 @@ pub async fn echo_sys_scan_folder_upload_paths(
         .map_err(|e| format!("扫描文件夹任务失败: {e}"))?
 }
 
+const MAX_LYRICS_FILE_BYTES: u64 = 2 * 1024 * 1024;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalLyricsResult {
+    pub embedded_lyrics: Option<String>,
+    pub sidecar_lyrics: Option<String>,
+}
+
+fn percent_decode_lossy(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+            if let Ok(v) = u8::from_str_radix(hex, 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Resolves a frontend-supplied local path that may be a bare filesystem
+/// path or a `file://` URI (Windows `file:///C:/...`, macOS
+/// `file:///Users/...`, percent-encoded, or UNC `file://server/share`).
+/// Bare paths are returned untouched (no percent-decoding), so a literal
+/// `%20` in a real file name survives.
+pub(crate) fn resolve_local_path_input(raw: &str) -> PathBuf {
+    let mut trimmed = raw.trim();
+    if trimmed.len() >= 2 && trimmed.starts_with('"') && trimmed.ends_with('"') {
+        trimmed = &trimmed[1..trimmed.len() - 1];
+    }
+    let is_file_uri = trimmed
+        .get(..7)
+        .map(|prefix| prefix.eq_ignore_ascii_case("file://"))
+        .unwrap_or(false);
+    if !is_file_uri {
+        return PathBuf::from(trimmed);
+    }
+    let rest = percent_decode_lossy(&trimmed[7..]);
+    // file://localhost/Users/... -> /Users/...
+    let rest = match rest.strip_prefix("localhost") {
+        Some(after) if after.starts_with('/') => after.to_string(),
+        _ => rest,
+    };
+    let bytes = rest.as_bytes();
+    // file:///C:/Music/a.flac (rest = "/C:/Music/a.flac") -> C:\Music\a.flac
+    if bytes.len() >= 3
+        && bytes[0] == b'/'
+        && bytes[1].is_ascii_alphabetic()
+        && bytes[2] == b':'
+    {
+        return PathBuf::from(rest[1..].replace('/', "\\"));
+    }
+    // file://C:/Music/a.flac -> C:\Music\a.flac
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return PathBuf::from(rest.replace('/', "\\"));
+    }
+    // file:///Users/kai/a.flac -> /Users/kai/a.flac (already absolute)
+    if rest.starts_with('/') {
+        return PathBuf::from(rest);
+    }
+    // file://server/share/a.flac -> \\server\share\a.flac (UNC)
+    if rest.contains('/') {
+        return PathBuf::from(format!("\\\\{}", rest.replace('/', "\\")));
+    }
+    PathBuf::from(rest)
+}
+
 fn normalize_local_fs_path_basic(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if let Some(stripped) = trimmed.strip_prefix("file:///") {
-        if stripped.len() >= 2 && stripped.as_bytes()[1] == b':' {
-            return stripped.replace('/', "\\");
+    resolve_local_path_input(raw).to_string_lossy().to_string()
+}
+
+/// Same-directory `.lrc` candidates for an audio file, most specific first:
+/// `song.lrc`, `song.LRC` (case-sensitive filesystems), `song.flac.lrc`.
+fn sidecar_lyrics_candidates(audio_path: &Path) -> Vec<PathBuf> {
+    let mut candidates = vec![
+        audio_path.with_extension("lrc"),
+        audio_path.with_extension("LRC"),
+    ];
+    if let Some(file_name) = audio_path.file_name().and_then(|n| n.to_str()) {
+        if let Some(parent) = audio_path.parent() {
+            candidates.push(parent.join(format!("{file_name}.lrc")));
         }
-        return format!("/{stripped}");
     }
-    if let Some(stripped) = trimmed.strip_prefix("file://") {
-        if stripped.len() >= 2 && stripped.as_bytes()[1] == b':' {
-            return stripped.replace('/', "\\");
+    // No dedup: on case-insensitive filesystems `song.lrc` / `song.LRC`
+    // may compare equal as paths, and re-reading the same file is harmless.
+    candidates
+}
+
+fn clean_lyrics_text(text: &str) -> Option<String> {
+    let cleaned = text
+        .trim_start_matches('\u{feff}')
+        .trim_end_matches(['\0', '\r', '\n', ' ', '\t']);
+    if cleaned.trim().is_empty() {
+        None
+    } else {
+        Some(cleaned.to_string())
+    }
+}
+
+/// Decodes raw `.lrc` bytes: BOM-aware UTF-8 / UTF-16 first, then strict
+/// UTF-8, otherwise GB18030 vs Big5 scored by replacement / private-use /
+/// control characters (ties prefer GB18030, the more common LRC encoding;
+/// Big5 text usually produces private-use code points when misread as
+/// GB18030, which is what lets it win when it should).
+fn decode_lyrics_bytes(bytes: &[u8]) -> Option<String> {
+    if bytes.is_empty() {
+        return None;
+    }
+    if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        return clean_lyrics_text(&String::from_utf8_lossy(&bytes[3..]));
+    }
+    if bytes.starts_with(&[0xFF, 0xFE]) {
+        let (text, _, _) = encoding_rs::UTF_16LE.decode(bytes);
+        return clean_lyrics_text(&text);
+    }
+    if bytes.starts_with(&[0xFE, 0xFF]) {
+        let (text, _, _) = encoding_rs::UTF_16BE.decode(bytes);
+        return clean_lyrics_text(&text);
+    }
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return clean_lyrics_text(text);
+    }
+    fn penalty(text: &str) -> usize {
+        text.chars()
+            .map(|c| match c {
+                '\u{fffd}' => 100,
+                '\u{e000}'..='\u{f8ff}' => 50,
+                c if c.is_control() && !matches!(c, '\n' | '\r' | '\t') => 50,
+                _ => 0,
+            })
+            .sum()
+    }
+    let (gb_text, _, _) = encoding_rs::GB18030.decode(bytes);
+    let (big5_text, _, _) = encoding_rs::BIG5.decode(bytes);
+    if penalty(&big5_text) < penalty(&gb_text) {
+        clean_lyrics_text(&big5_text)
+    } else {
+        clean_lyrics_text(&gb_text)
+    }
+}
+
+fn read_sidecar_lyrics(audio_path: &Path) -> Option<String> {
+    for candidate in sidecar_lyrics_candidates(audio_path) {
+        let Ok(meta) = fs::metadata(&candidate) else {
+            continue;
+        };
+        if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_LYRICS_FILE_BYTES {
+            continue;
         }
-        return stripped.to_string();
+        if let Ok(bytes) = fs::read(&candidate) {
+            if let Some(text) = decode_lyrics_bytes(&bytes) {
+                return Some(text);
+            }
+        }
     }
-    trimmed.to_string()
+    None
+}
+
+fn is_native_lyrics_key(name: &str) -> bool {
+    matches!(
+        name.trim().to_uppercase().as_str(),
+        "LYRICS"
+            | "UNSYNCEDLYRICS"
+            | "UNSYNCED LYRICS"
+            | "USLT"
+            | "\u{00a9}LYR"
+            | "LYR"
+    )
+}
+
+/// Embedded lyrics via lofty across all tags. `ItemKey::Lyrics` is lofty's
+/// normalized key for MP4 `©lyr`, ID3v2 `USLT`, and Vorbis `LYRICS`; the
+/// second pass also catches un-normalized native keys (e.g. Vorbis
+/// `UNSYNCEDLYRICS`) that lofty 0.22 leaves as `ItemKey::Unknown`.
+fn extract_embedded_lyrics(path: &Path) -> Option<String> {
+    let tagged = Probe::open(path).ok()?.read().ok()?;
+    for tag in tagged.tags() {
+        if let Some(text) = tag.get_string(&ItemKey::Lyrics) {
+            if text.len() as u64 <= MAX_LYRICS_FILE_BYTES {
+                if let Some(cleaned) = clean_lyrics_text(text) {
+                    return Some(cleaned);
+                }
+            }
+        }
+    }
+    for tag in tagged.tags() {
+        for item in tag.items() {
+            let is_lyrics = match item.key() {
+                ItemKey::Lyrics => true,
+                ItemKey::Unknown(name) => is_native_lyrics_key(name),
+                _ => false,
+            };
+            if !is_lyrics {
+                continue;
+            }
+            if let ItemValue::Text(text) = item.value() {
+                if text.len() as u64 <= MAX_LYRICS_FILE_BYTES {
+                    if let Some(cleaned) = clean_lyrics_text(text) {
+                        return Some(cleaned);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Reads embedded tag lyrics and same-name `.lrc` sidecar lyrics for a
+/// local audio file. Either field is `None` when absent; the frontend
+/// decides which source wins.
+#[tauri::command]
+pub async fn echo_sys_read_local_lyrics(path: String) -> Result<LocalLyricsResult, String> {
+    if path.trim().is_empty() {
+        return Err("路徑為空，無法讀取歌詞".to_string());
+    }
+    tokio::task::spawn_blocking(move || {
+        let resolved = resolve_local_path_input(&path);
+        LocalLyricsResult {
+            embedded_lyrics: extract_embedded_lyrics(&resolved),
+            sidecar_lyrics: read_sidecar_lyrics(&resolved),
+        }
+    })
+    .await
+    .map_err(|e| format!("讀取本地歌詞失敗: {e}"))
 }
 
 #[cfg(test)]
@@ -1453,5 +1702,116 @@ mod tests {
         assert_eq!(scanned.skipped_too_large, 0);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolves_file_uris_and_bare_paths() {
+        assert_eq!(
+            resolve_local_path_input("file:///Users/kai/Music/a%20b.flac"),
+            PathBuf::from("/Users/kai/Music/a b.flac")
+        );
+        assert_eq!(
+            resolve_local_path_input("file:///C:/Music/a%20b.flac"),
+            PathBuf::from("C:\\Music\\a b.flac")
+        );
+        assert_eq!(
+            resolve_local_path_input("file://C:/Music/a.flac"),
+            PathBuf::from("C:\\Music\\a.flac")
+        );
+        assert_eq!(
+            resolve_local_path_input("file://localhost/Users/kai/a.flac"),
+            PathBuf::from("/Users/kai/a.flac")
+        );
+        assert_eq!(
+            resolve_local_path_input("file://server/share/a.flac"),
+            PathBuf::from("\\\\server\\share\\a.flac")
+        );
+        // Bare paths are untouched, including a literal %20 in the name.
+        assert_eq!(
+            resolve_local_path_input("/Users/kai/a%20b.flac"),
+            PathBuf::from("/Users/kai/a%20b.flac")
+        );
+        assert_eq!(
+            resolve_local_path_input("C:\\Music\\a.flac"),
+            PathBuf::from("C:\\Music\\a.flac")
+        );
+    }
+
+    #[test]
+    fn derives_sidecar_lyrics_candidates() {
+        let candidates = sidecar_lyrics_candidates(Path::new("/music/song.flac"));
+        assert_eq!(candidates[0], PathBuf::from("/music/song.lrc"));
+        assert_eq!(candidates[1], PathBuf::from("/music/song.LRC"));
+        assert_eq!(candidates[2], PathBuf::from("/music/song.flac.lrc"));
+    }
+
+    #[test]
+    fn decodes_lyrics_in_common_encodings() {
+        assert_eq!(
+            decode_lyrics_bytes("[00:01.00]歌詞".as_bytes()).as_deref(),
+            Some("[00:01.00]歌詞")
+        );
+        // UTF-8 BOM
+        let mut bom = vec![0xEF, 0xBB, 0xBF];
+        bom.extend_from_slice("歌詞".as_bytes());
+        assert_eq!(decode_lyrics_bytes(&bom).as_deref(), Some("歌詞"));
+        // UTF-16LE with BOM: 歌詞
+        assert_eq!(
+            decode_lyrics_bytes(&[0xFF, 0xFE, 0x4C, 0x6B, 0x5E, 0x8A]).as_deref(),
+            Some("歌詞")
+        );
+        // GBK: 这是歌词
+        assert_eq!(
+            decode_lyrics_bytes(&[0xD5, 0xE2, 0xCA, 0xC7, 0xB8, 0xE8, 0xB4, 0xCA]).as_deref(),
+            Some("这是歌词")
+        );
+        // Big5: [00:01.00]這是我的歌詞啊
+        assert_eq!(
+            decode_lyrics_bytes(&[
+                0x5B, 0x30, 0x30, 0x3A, 0x30, 0x31, 0x2E, 0x30, 0x30, 0x5D, 0xB3, 0x6F, 0xAC,
+                0x4F, 0xA7, 0xDA, 0xAA, 0xBA, 0xBA, 0x71, 0xB5, 0xFC, 0xB0, 0xDA,
+            ])
+            .as_deref(),
+            Some("[00:01.00]這是我的歌詞啊")
+        );
+        assert_eq!(decode_lyrics_bytes(b""), None);
+        assert_eq!(decode_lyrics_bytes(b"  \r\n"), None);
+    }
+
+    #[test]
+    fn reads_sidecar_lrc_next_to_audio_file() {
+        let dir = std::env::temp_dir().join(format!("melune_lyrics_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let audio = dir.join("song.flac");
+        fs::write(&audio, b"fake").unwrap();
+        // GBK-encoded sidecar: 这是歌词
+        fs::write(
+            dir.join("song.lrc"),
+            [0xD5, 0xE2, 0xCA, 0xC7, 0xB8, 0xE8, 0xB4, 0xCA],
+        )
+        .unwrap();
+        assert_eq!(read_sidecar_lyrics(&audio).as_deref(), Some("这是歌词"));
+        assert_eq!(read_sidecar_lyrics(&dir.join("missing.mp3")), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn new_format_extensions_have_mime_and_honest_labels() {
+        assert_eq!(mime_for_ext("aiff"), "audio/aiff");
+        assert_eq!(mime_for_ext("aif"), "audio/aiff");
+        assert_eq!(mime_for_ext("ac3"), "audio/ac3");
+        assert_eq!(mime_for_ext("eac3"), "audio/eac3");
+        assert_eq!(mime_for_ext("mp4"), "audio/mp4");
+        for ext in ["aiff", "aif", "ac3", "eac3", "mp4"] {
+            assert!(AUDIO_EXTENSIONS.contains(&ext), "{ext} missing");
+            // Cloud upload stays with the KuGou-supported set.
+            assert!(!CLOUD_UPLOAD_EXTENSIONS.contains(&ext), "{ext} leaked");
+        }
+        assert_eq!(format_label_for_ext("aif", Path::new("x.aif")), "AIFF");
+        assert_eq!(format_label_for_ext("eac3", Path::new("x.eac3")), "E-AC3");
+        assert_eq!(format_label_for_ext("flac", Path::new("x.flac")), "FLAC");
+        // Unreadable / non-ALAC MP4 containers keep the container label.
+        assert_eq!(format_label_for_ext("m4a", Path::new("missing.m4a")), "M4A");
     }
 }

@@ -331,7 +331,7 @@ async function handlePairPeerWithPin() {
       hostIp: pinTargetPeer.value.hostIp,
       port: pinTargetPeer.value.port,
       pin: pinInput.value,
-      clientDeviceName: connect.hostInfo.deviceName || '弥音电脑端',
+      clientDeviceName: connect.hostInfo.deviceName || '迷音电脑端',
     });
     if (res.ok && res.host) {
       ui.showToast(`已成功配对并连接「${res.host.deviceName}」`);
@@ -519,7 +519,7 @@ async function handleSyncWebDavNow() {
           <div class="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-tertiary)] mb-1">
             MELUNE CONTINUITY
           </div>
-          <h1 class="dt-apple-title truncate">弥音接力</h1>
+          <h1 class="dt-apple-title truncate">迷音接力</h1>
           <p class="text-[13px] text-[var(--text-secondary)] mt-1.5 mb-0">
             零后端局域网直连 —— 毫秒精准播放接力、手机免下载直听电脑无损 NAS 曲库（FLAC / Hi-Res / DSD）
           </p>
@@ -626,7 +626,7 @@ async function handleSyncWebDavNow() {
               </div>
 
               <p class="m-0 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-                打开弥音手机版「扩展中心 → 弥音接力」抽屉扫码即可永久配对；也可直接用手机浏览器扫码打开免安装网页遥控器。
+                打开迷音手机版「扩展中心 → 迷音接力」抽屉扫码即可永久配对；也可直接用手机浏览器扫码打开免安装网页遥控器。
               </p>
 
               <div class="flex items-center justify-center sm:justify-start gap-2.5 flex-wrap pt-0.5">
@@ -652,7 +652,7 @@ async function handleSyncWebDavNow() {
               已启用同账号 HMAC 自动指纹 —— <strong>手机登录同一账号接入同 Wi-Fi 自动免密互认</strong>
             </span>
             <span v-else>
-              使用弥音手机版扫码一次即可永久记住本台电脑，所有通信仅在家庭局域网内完成。
+              使用迷音手机版扫码一次即可永久记住本台电脑，所有通信仅在家庭局域网内完成。
             </span>
           </div>
           <!-- Smart Linkage Preferences + Multi-Device Peer Control -->
@@ -1085,7 +1085,7 @@ async function handleSyncWebDavNow() {
                   </div>
                 </div>
 
-                <!-- Sub-Tab 2: One-Click Wireless Local Track Transfer (PC FLAC/DSD -> Phone Music/MELUNE/) -->
+                <!-- Sub-Tab 2: One-Click Wireless Local Track Transfer (PC FLAC/DSD -> Phone Music/MIYIN/) -->
                 <div v-else-if="remoteSubTab === 'transfer'" class="space-y-2" data-desktop-wireless-transfer>
                   <div class="flex items-center justify-between gap-2">
                     <div class="relative flex-1 min-w-0">
@@ -1175,7 +1175,7 @@ async function handleSyncWebDavNow() {
               v-else-if="!nearbyRemotePeers.length"
               class="py-4 px-3 text-center rounded-[14px] bg-[var(--bg-subtle)] text-[12px] text-[var(--text-secondary)] leading-relaxed"
             >
-              在手机或平板的「弥音接力」开启「允许作为被控端」（平板默认已开启），电脑即可直接反向遥控、互推歌曲或串流对方曲库。
+              在手机或平板的「迷音接力」开启「允许作为被控端」（平板默认已开启），电脑即可直接反向遥控、互推歌曲或串流对方曲库。
             </div>
           </section>
 
@@ -1379,7 +1379,7 @@ async function handleSyncWebDavNow() {
           </div>
 
           <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-[12px] bg-[var(--bg-subtle)]">
-            <div class="text-[12.5px] font-medium text-[var(--text-primary)]">启动弥音时自动静默同步双端档案</div>
+            <div class="text-[12.5px] font-medium text-[var(--text-primary)]">启动迷音时自动静默同步双端档案</div>
             <button
               type="button"
               role="switch"

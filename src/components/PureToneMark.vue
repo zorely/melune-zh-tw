@@ -22,7 +22,7 @@ const boxSize = computed(() => props.size || 32);
       borderRadius: `${Math.round(boxSize * 0.235)}px`,
     }"
     role="img"
-    aria-label="MELUNE Logo"
+    aria-label="MIYIN Logo"
   >
     <svg
       viewBox="0 0 108 108"

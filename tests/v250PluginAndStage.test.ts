@@ -115,7 +115,7 @@ describe('v2.5.0 melune-ext/v1 Plugin Protocol, Sandbox Isolation & Compliance D
     expect(normalizeRegistryUrl('http://insecure.example/reg.json')).toBe('');
 
     const share = buildMelunePluginShareLink('xhd2005/melune-plugins', 'melune-team-vip');
-    expect(share.startsWith('melune://ext/install?')).toBe(true);
+    expect(share.startsWith('miyin://ext/install?')).toBe(true);
 
     const parsed = parseMeluneExtensionDeepLink(share);
     expect(parsed).toEqual({

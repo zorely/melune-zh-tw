@@ -499,7 +499,7 @@ function fallbackSubtitle(id: string, enabled: boolean): string {
             发现 {{ plugins.availableUpdatesCount }} 款插件可独立更新
           </div>
           <div class="text-[11.5px] text-[var(--text-secondary)] truncate">
-            无需更新弥音软件，数据 100% 无损保留
+            无需更新迷音软件，数据 100% 无损保留
           </div>
         </div>
         <button

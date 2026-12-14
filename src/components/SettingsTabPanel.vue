@@ -624,7 +624,7 @@ async function handleCopyDiagnostics() {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown';
   const playbackDiag = await echoPlayer.getPlaybackDiagnostics().catch(() => null);
   const infoLines = [
-    `App: MELUNE v${appVersion.value}`,
+    `App: MIYIN v${appVersion.value}`,
     `Channel: ${settings.updateChannel} (${settings.updateMirrorMode})`,
     `Theme: ${settings.appearance} / ${settings.accentMode} / Glass=${settings.liquidGlassPreset}`,
     `KeepScreenOn: ${settings.keepScreenOnMode}`,
@@ -1460,7 +1460,7 @@ async function handleCopyDiagnostics() {
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
                 <span class="text-[15px] font-bold text-[var(--text-primary)] tabular-nums truncate">
-                  MELUNE v{{ appVersion }}
+                  MIYIN v{{ appVersion }}
                 </span>
                 <span class="px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[10px] font-semibold text-[var(--text-secondary)] shrink-0">
                   {{ settings.updateChannel === 'beta' ? t('update.releaseBetaShort') : t('update.releaseStable') }}
@@ -1714,7 +1714,7 @@ async function handleCopyDiagnostics() {
                 </span>
                 <div class="min-w-0">
                   <div class="text-[13px] font-bold text-[var(--text-primary)] truncate">
-                    喜欢弥音？去 GitHub 点颗 Star 支持开源
+                    喜欢迷音？去 GitHub 点颗 Star 支持开源
                   </div>
                   <div class="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
                     完全免费无广告，你的 Star 是持续迭代的最大动力

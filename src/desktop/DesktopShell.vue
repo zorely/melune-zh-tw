@@ -437,7 +437,7 @@ async function activatePcConnectRuntime() {
           hash: '',
           title: cleanTitle,
           artist: ev.fromDeviceName || '局域网直传',
-          album: '弥音无线传歌',
+          album: '迷音无线传歌',
           duration: 0,
           coverUrl: '',
           resolvedUrl: ev.path,
@@ -446,13 +446,13 @@ async function activatePcConnectRuntime() {
       }
     },
     onPeerConnected(peer) {
-      ui.showToast(`「${peer.deviceName || '弥音手机端'}」已连接本台电脑`, 2600);
+      ui.showToast(`「${peer.deviceName || '迷音手机端'}」已连接本台电脑`, 2600);
     },
     onPeerDisconnected(ev) {
       const label = ev.deviceName || '移动设备';
       const msg =
         ev.reason === 'client_disconnect'
-          ? `「${label}」已主动断开弥音接力连接`
+          ? `「${label}」已主动断开迷音接力连接`
           : ev.reason === 'host_revoked'
             ? `已移除设备「${label}」的连接授权`
             : `「${label}」已离线断开连接`;

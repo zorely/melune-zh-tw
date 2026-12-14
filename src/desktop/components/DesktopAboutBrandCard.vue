@@ -46,7 +46,7 @@ async function openUrl(url: string) {
 async function copyDiagnostics() {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown';
   const info = [
-    `App: MELUNE Desktop v${appVersion.value}`,
+    `App: MIYIN Desktop v${appVersion.value}`,
     `Author: @${APP_AUTHOR} (https://melune.eu.cc)`,
     `Channel: ${settings.updateChannel} (${settings.updateMirrorMode})`,
     `Theme: ${settings.appearance} / ${settings.accentMode} / Scale ${settings.desktopUiScale}%`,
@@ -261,7 +261,7 @@ async function copyDiagnostics() {
             <span class="text-[14px] leading-none">★</span>
           </span>
           <div>
-            <div class="text-[13.5px] font-semibold text-[var(--text-primary)]">喜欢弥音？去 GitHub 点颗 Star 支持开源</div>
+            <div class="text-[13.5px] font-semibold text-[var(--text-primary)]">喜欢迷音？去 GitHub 点颗 Star 支持开源</div>
             <div class="text-[11.5px] text-[var(--text-secondary)]">完全免费无广告 · HaydenXue/puretone</div>
           </div>
         </div>

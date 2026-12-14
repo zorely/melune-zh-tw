@@ -546,12 +546,17 @@ class EchoPlaybackService : MediaLibraryService() {
             mime == MimeTypes.AUDIO_AAC || codecs.contains("mp4a") -> "AAC"
             mime == MimeTypes.AUDIO_OPUS || codecs.contains("opus") -> "OPUS"
             mime == MimeTypes.AUDIO_VORBIS || mime == MimeTypes.AUDIO_OGG || codecs.contains("vorbis") -> "OGG"
+            mime == MimeTypes.AUDIO_E_AC3 || codecs.contains("ec-3") -> "EAC3"
+            mime == MimeTypes.AUDIO_AC3 || codecs.contains("ac-3") -> "AC3"
             mime == MimeTypes.AUDIO_RAW || mime == MimeTypes.AUDIO_WAV -> {
                 val activeUrl = decks[activeDeckIndex].currentEntry?.url ?: ""
-                if (activeUrl.endsWith(".dsf", ignoreCase = true) || activeUrl.endsWith(".dff", ignoreCase = true)) {
-                    "DSD"
-                } else {
-                    "PCM"
+                when {
+                    activeUrl.endsWith(".dsf", ignoreCase = true) ||
+                        activeUrl.endsWith(".dff", ignoreCase = true) -> "DSD"
+                    activeUrl.endsWith(".aiff", ignoreCase = true) ||
+                        activeUrl.endsWith(".aif", ignoreCase = true) -> "AIFF"
+                    activeUrl.endsWith(".wav", ignoreCase = true) -> "WAV"
+                    else -> "PCM"
                 }
             }
             mime.startsWith("audio/") -> mime.removePrefix("audio/").uppercase()
@@ -1640,7 +1645,16 @@ class EchoPlaybackService : MediaLibraryService() {
             )
         val extractorsFactory = ExtractorsFactory {
             val base = defaultExtractors.createExtractors()
-            Array(base.size + 1) { idx -> if (idx == 0) DsdExtractor() else base[idx - 1] }
+            // Custom extractors first (DSD, then AIFF which Media3 lacks); the defaults
+            // cover AC3/E-AC3 (Ac3Extractor), AAC (Adts/Mp4), ALAC (Mp4) and WAV, with
+            // decoding left to the device MediaCodec — not guaranteed on every device.
+            Array(base.size + 2) { idx ->
+                when (idx) {
+                    0 -> DsdExtractor()
+                    1 -> AiffExtractor()
+                    else -> base[idx - 2]
+                }
+            }
         }
 
         val audioAttributes = AudioAttributes.Builder()
@@ -2178,6 +2192,14 @@ class EchoPlaybackService : MediaLibraryService() {
                     .firstOrNull()
                 val errMsg = if (isLanNas && invalidCodeEx != null) {
                     "PC NAS HTTP ${invalidCodeEx.responseCode}: ${invalidCodeEx.responseMessage ?: "连接异常"}"
+                } else if (error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
+                    error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+                ) {
+                    // AC3/E-AC3/ALAC etc. rely on the device MediaCodec; many devices ship
+                    // no AC3/ALAC decoder, so say so honestly instead of a generic failure.
+                    "此裝置不支援此音訊格式的解碼（AC3／E-AC3／ALAC 等需裝置內建解碼器），無法播放此曲目"
                 } else {
                     error.message ?: "音频流加载中断"
                 }
@@ -5741,8 +5763,8 @@ class EchoPlaybackService : MediaLibraryService() {
         private const val CACHE_PREFS_NAME = "melune_cache_prefs"
         private const val KEY_AUDIO_CACHE_MAX_MB = "audio_cache_max_mb"
         const val MAX_PREVIOUS_TRACK_HISTORY = 15
-        const val ACTION_TOGGLE_FAVORITE = "com.xhd2005.puretone.ACTION_TOGGLE_FAVORITE"
-        const val ACTION_CYCLE_PLAY_MODE = "com.xhd2005.puretone.ACTION_CYCLE_PLAY_MODE"
+        const val ACTION_TOGGLE_FAVORITE = "tw.zorely.miyin.ACTION_TOGGLE_FAVORITE"
+        const val ACTION_CYCLE_PLAY_MODE = "tw.zorely.miyin.ACTION_CYCLE_PLAY_MODE"
         private const val DEFAULT_NOTIFICATION_ACCENT = 0xFF1A2D70.toInt()
 
         private val desktopLyricsListeners = CopyOnWriteArraySet<DesktopLyricsStateListener>()
@@ -6218,7 +6240,7 @@ class EchoPlaybackService : MediaLibraryService() {
             }
         }
 
-        const val ACTION_SLEEP_TIMER_EXPIRED = "com.xhd2005.puretone.action.SLEEP_TIMER_EXPIRED"
+        const val ACTION_SLEEP_TIMER_EXPIRED = "tw.zorely.miyin.action.SLEEP_TIMER_EXPIRED"
 
         fun computeSleepRemainingMs(deadlineElapsedMs: Long, nowElapsedMs: Long): Long {
             if (deadlineElapsedMs <= 0L) return 0L

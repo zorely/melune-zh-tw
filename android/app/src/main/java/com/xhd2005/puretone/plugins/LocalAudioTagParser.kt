@@ -114,22 +114,22 @@ object LocalAudioTagParser {
         return null
     }
 
-    private fun decodeVorbisCommentPayload(payload: ByteArray): ExtractedAudioTags? {
+    /**
+     * Raw (key, value) entries of a Vorbis Comment payload (FLAC block type 4 / Ogg),
+     * keys upper-cased, values as stored (UTF-8). Empty list on malformed payload.
+     */
+    fun parseVorbisCommentEntries(payload: ByteArray): List<Pair<String, String>> {
         var offset = 0
-        if (payload.size < 8) return null
+        if (payload.size < 8) return emptyList()
         val vendorLen = readLittleEndianInt(payload, offset)
         offset += 4
-        if (vendorLen < 0 || offset + vendorLen + 4 > payload.size) return null
+        if (vendorLen < 0 || offset + vendorLen + 4 > payload.size) return emptyList()
         offset += vendorLen
 
         val commentCount = readLittleEndianInt(payload, offset).coerceIn(0, 256)
         offset += 4
 
-        var title = ""
-        var artist = ""
-        var albumArtist = ""
-        var album = ""
-
+        val entries = ArrayList<Pair<String, String>>()
         for (i in 0 until commentCount) {
             if (offset + 4 > payload.size) break
             val len = readLittleEndianInt(payload, offset)
@@ -139,8 +139,20 @@ object LocalAudioTagParser {
             offset += len
             val eq = entry.indexOf('=')
             if (eq <= 0) continue
-            val key = entry.substring(0, eq).trim().uppercase()
-            val value = repairMojibake(entry.substring(eq + 1))
+            entries.add(entry.substring(0, eq).trim().uppercase() to entry.substring(eq + 1))
+        }
+        return entries
+    }
+
+    private fun decodeVorbisCommentPayload(payload: ByteArray): ExtractedAudioTags? {
+        if (payload.size < 8) return null
+        var title = ""
+        var artist = ""
+        var albumArtist = ""
+        var album = ""
+
+        for ((key, rawValue) in parseVorbisCommentEntries(payload)) {
+            val value = repairMojibake(rawValue)
             if (isUnknownTagValue(value)) continue
             when (key) {
                 "TITLE" -> if (title.isEmpty()) title = value
@@ -259,6 +271,523 @@ object LocalAudioTagParser {
             else -> repairMojibake(String(buf, dataStart, dataLen, StandardCharsets.ISO_8859_1))
         }
         return raw.replace("\u0000", " / ").trim().trim('/').trim()
+    }
+
+    // ---------------------------------------------------------------------
+    // Embedded lyrics extraction (pure / JVM-testable)
+    //
+    // Sources: ID3v2 USLT/SYLT (MP3, and the 'id3 ' chunk inside WAV/AIFF),
+    // FLAC Vorbis LYRICS / UNSYNCEDLYRICS, MP4 ©lyr (moov/udta/meta/ilst).
+    // All reads are capped; a missing or malformed tag yields null, never a guess.
+    // ---------------------------------------------------------------------
+
+    private const val LYRICS_HEAD_CAP_BYTES = 8 * 1024 * 1024
+    private const val LYRICS_TAG_CAP_BYTES = 16 * 1024 * 1024
+    private const val LYRICS_TEXT_CAP_CHARS = 2 * 1024 * 1024
+
+    /** Embedded lyrics from an in-memory copy of (the head of) an audio file. */
+    fun extractEmbeddedLyrics(bytes: ByteArray): String? =
+        extractEmbeddedLyrics(bytes.size.toLong()) { offset, length ->
+            if (offset < 0L || offset >= bytes.size || length <= 0) {
+                null
+            } else {
+                val end = minOf(bytes.size.toLong(), offset + length).toInt()
+                bytes.copyOfRange(offset.toInt(), end)
+            }
+        }
+
+    /**
+     * Embedded lyrics via random access, so metadata at the tail of the file is found
+     * without reading the whole file: MP4 moov-after-mdat, WAV/AIFF 'id3 ' chunk after
+     * the data chunk, FLAC comment block behind a large picture block, oversized ID3.
+     * [readAt] must return up to [length] bytes starting at the given offset (fewer at
+     * EOF, null when unreadable).
+     */
+    fun extractEmbeddedLyrics(fileSize: Long, readAt: (offset: Long, length: Int) -> ByteArray?): String? {
+        if (fileSize <= 0L) return null
+        val headLen = minOf(fileSize, LYRICS_HEAD_CAP_BYTES.toLong()).toInt()
+        val head = readAt(0L, headLen) ?: return null
+        if (head.isEmpty()) return null
+        extractEmbeddedLyricsFromHead(head)?.let { return it }
+        if (fileSize <= head.size) return null // whole file already searched
+
+        return runCatching {
+            when {
+                isId3Header(head, 0) -> {
+                    // Tag larger than the head window (e.g. huge cover art before USLT).
+                    val tagTotal = 10L + id3TagSize(head, 0)
+                    val want = minOf(fileSize, tagTotal, LYRICS_TAG_CAP_BYTES.toLong()).toInt()
+                    if (want > head.size) readAt(0L, want)?.let { parseId3Lyrics(it, 0) } else null
+                }
+                isFlacHeader(head, 0) -> extractFlacLyricsRandomAccess(fileSize, readAt)
+                isMp4Header(head) -> extractMp4LyricsRandomAccess(fileSize, readAt)
+                isRiffWaveHeader(head) -> extractChunkedId3Lyrics(fileSize, readAt, bigEndian = false)
+                isAiffHeader(head) -> extractChunkedId3Lyrics(fileSize, readAt, bigEndian = true)
+                else -> null
+            }
+        }.getOrNull()
+    }
+
+    private fun extractEmbeddedLyricsFromHead(head: ByteArray): String? {
+        return when {
+            isId3Header(head, 0) -> {
+                parseId3Lyrics(head, 0) ?: run {
+                    // Some FLAC files carry an ID3 tag in front of the fLaC marker.
+                    val flacOffset = 10 + id3TagSize(head, 0)
+                    if (flacOffset in 0 until head.size && isFlacHeader(head, flacOffset)) {
+                        parseFlacLyrics(head, flacOffset)
+                    } else {
+                        null
+                    }
+                }
+            }
+            isFlacHeader(head, 0) -> parseFlacLyrics(head, 0)
+            isMp4Header(head) -> parseMp4Lyrics(head, 0, head.size)
+            isRiffWaveHeader(head) -> parseRiffId3Lyrics(head, bigEndian = false)
+            isAiffHeader(head) -> parseRiffId3Lyrics(head, bigEndian = true)
+            else -> null
+        }
+    }
+
+    private fun isId3Header(bytes: ByteArray, offset: Int): Boolean =
+        offset + 3 <= bytes.size &&
+            bytes[offset] == 'I'.code.toByte() &&
+            bytes[offset + 1] == 'D'.code.toByte() &&
+            bytes[offset + 2] == '3'.code.toByte()
+
+    private fun isFlacHeader(bytes: ByteArray, offset: Int): Boolean =
+        offset + 4 <= bytes.size &&
+            bytes[offset] == 'f'.code.toByte() &&
+            bytes[offset + 1] == 'L'.code.toByte() &&
+            bytes[offset + 2] == 'a'.code.toByte() &&
+            bytes[offset + 3] == 'C'.code.toByte()
+
+    private fun isMp4Header(bytes: ByteArray): Boolean =
+        bytes.size >= 8 && String(bytes, 4, 4, StandardCharsets.US_ASCII) == "ftyp"
+
+    private fun isRiffWaveHeader(bytes: ByteArray): Boolean =
+        bytes.size >= 12 &&
+            String(bytes, 0, 4, StandardCharsets.US_ASCII) == "RIFF" &&
+            String(bytes, 8, 4, StandardCharsets.US_ASCII) == "WAVE"
+
+    private fun isAiffHeader(bytes: ByteArray): Boolean {
+        if (bytes.size < 12) return false
+        val formType = String(bytes, 8, 4, StandardCharsets.US_ASCII)
+        return String(bytes, 0, 4, StandardCharsets.US_ASCII) == "FORM" &&
+            (formType == "AIFF" || formType == "AIFC")
+    }
+
+    private fun id3TagSize(bytes: ByteArray, offset: Int): Int {
+        if (offset + 10 > bytes.size) return 0
+        return readSynchsafeInt(bytes, offset + 6)
+    }
+
+    /**
+     * USLT (preferred) / SYLT lyrics from an ID3v2.2–v2.4 tag starting at [offset].
+     * SYLT with millisecond timestamps is converted to LRC lines; frame-based SYLT
+     * degrades to plain lines. Returns null when neither frame holds text.
+     */
+    fun parseId3Lyrics(bytes: ByteArray, offset: Int = 0): String? {
+        if (!isId3Header(bytes, offset) || offset + 10 > bytes.size) return null
+        val majorVersion = bytes[offset + 3].toInt() and 0xFF
+        if (majorVersion !in 2..4) return null
+        val flags = bytes[offset + 5].toInt() and 0xFF
+        val tagEnd = minOf(bytes.size, offset + 10 + id3TagSize(bytes, offset))
+        var pos = offset + 10
+        if ((flags and 0x40) != 0 && majorVersion >= 3 && pos + 4 <= tagEnd) {
+            val extSize = if (majorVersion == 4) readSynchsafeInt(bytes, pos) else readBigEndianInt(bytes, pos) + 4
+            if (extSize in 4..(tagEnd - pos)) pos += extSize
+        }
+
+        var uslt: String? = null
+        var sylt: String? = null
+        val frameHeaderLen = if (majorVersion == 2) 6 else 10
+        while (pos + frameHeaderLen <= tagEnd) {
+            if (bytes[pos].toInt() == 0) break // padding
+            val frameId: String
+            val frameSize: Int
+            if (majorVersion == 2) {
+                frameId = String(bytes, pos, 3, StandardCharsets.ISO_8859_1)
+                frameSize = ((bytes[pos + 3].toInt() and 0xFF) shl 16) or
+                    ((bytes[pos + 4].toInt() and 0xFF) shl 8) or
+                    (bytes[pos + 5].toInt() and 0xFF)
+            } else {
+                frameId = String(bytes, pos, 4, StandardCharsets.ISO_8859_1)
+                frameSize = if (majorVersion == 4) {
+                    readSynchsafeInt(bytes, pos + 4)
+                } else {
+                    readBigEndianInt(bytes, pos + 4)
+                }
+            }
+            pos += frameHeaderLen
+            if (frameSize <= 0 || pos + frameSize > tagEnd) break
+            when (frameId) {
+                "USLT", "ULT" -> if (uslt == null) uslt = decodeUsltFrame(bytes, pos, frameSize)
+                "SYLT", "SLT" -> if (sylt == null) sylt = decodeSyltFrame(bytes, pos, frameSize)
+            }
+            if (uslt != null) return cleanLyricsText(uslt)
+            pos += frameSize
+        }
+        return cleanLyricsText(sylt)
+    }
+
+    private fun decodeUsltFrame(buf: ByteArray, offset: Int, length: Int): String? {
+        // encoding(1) + language(3) + descriptor(null-terminated) + text
+        if (length < 5) return null
+        val encoding = buf[offset].toInt() and 0xFF
+        val descStart = offset + 4
+        val textStart = skipId3Descriptor(buf, descStart, offset + length, encoding) ?: return null
+        if (textStart >= offset + length) return null
+        return decodeId3TextBytes(encoding, buf, textStart, offset + length - textStart)
+    }
+
+    private fun decodeSyltFrame(buf: ByteArray, offset: Int, length: Int): String? {
+        // encoding(1) + language(3) + timestampFormat(1) + contentType(1)
+        // + descriptor(null-terminated) + (text null-terminated + timestamp uint32)*
+        if (length < 7) return null
+        val encoding = buf[offset].toInt() and 0xFF
+        val timestampFormat = buf[offset + 4].toInt() and 0xFF
+        val end = offset + length
+        var pos = skipId3Descriptor(buf, offset + 6, end, encoding) ?: return null
+        val lines = StringBuilder()
+        var entries = 0
+        while (pos < end && entries < 10000) {
+            val textEnd = findId3Terminator(buf, pos, end, encoding) ?: break
+            val text = decodeId3TextBytes(encoding, buf, pos, textEnd - pos).trim()
+            val termLen = if (encoding == 1 || encoding == 2) 2 else 1
+            val tsPos = textEnd + termLen
+            if (tsPos + 4 > end) break
+            val timestamp = readBigEndianInt(buf, tsPos).toLong() and 0xFFFFFFFFL
+            if (text.isNotEmpty()) {
+                if (lines.isNotEmpty()) lines.append('\n')
+                if (timestampFormat == 2) {
+                    // milliseconds -> LRC [mm:ss.mmm]
+                    val mm = timestamp / 60000L
+                    val ss = (timestamp % 60000L) / 1000L
+                    val ms = timestamp % 1000L
+                    lines.append('[')
+                        .append(mm.toString().padStart(2, '0')).append(':')
+                        .append(ss.toString().padStart(2, '0')).append('.')
+                        .append(ms.toString().padStart(3, '0')).append(']')
+                }
+                lines.append(text)
+                entries += 1
+            }
+            pos = tsPos + 4
+        }
+        return lines.toString().ifEmpty { null }
+    }
+
+    /** Index just past a null-terminated ID3 descriptor, or null if unterminated. */
+    private fun skipId3Descriptor(buf: ByteArray, start: Int, end: Int, encoding: Int): Int? {
+        val term = findId3Terminator(buf, start, end, encoding) ?: return null
+        return term + if (encoding == 1 || encoding == 2) 2 else 1
+    }
+
+    private fun findId3Terminator(buf: ByteArray, start: Int, end: Int, encoding: Int): Int? {
+        if (encoding == 1 || encoding == 2) {
+            var i = start
+            while (i + 1 < end) {
+                if (buf[i].toInt() == 0 && buf[i + 1].toInt() == 0) return i
+                i += 2
+            }
+            return null
+        }
+        for (i in start until end) {
+            if (buf[i].toInt() == 0) return i
+        }
+        return null
+    }
+
+    private fun decodeId3TextBytes(encoding: Int, buf: ByteArray, offset: Int, length: Int): String {
+        if (length <= 0) return ""
+        val raw = when (encoding) {
+            0 -> repairMojibake(String(buf, offset, length, StandardCharsets.ISO_8859_1))
+            1 -> runCatching { String(buf, offset, length, StandardCharsets.UTF_16) }.getOrDefault("")
+            2 -> runCatching { String(buf, offset, length, StandardCharsets.UTF_16BE) }.getOrDefault("")
+            3 -> String(buf, offset, length, StandardCharsets.UTF_8)
+            else -> repairMojibake(String(buf, offset, length, StandardCharsets.ISO_8859_1))
+        }
+        return raw.replace("\u0000", "")
+    }
+
+    /** FLAC Vorbis LYRICS / UNSYNCEDLYRICS from bytes starting at the fLaC marker. */
+    fun parseFlacLyrics(bytes: ByteArray, offset: Int = 0): String? {
+        if (!isFlacHeader(bytes, offset)) return null
+        var pos = offset + 4
+        var blocksRead = 0
+        while (blocksRead < 32 && pos + 4 <= bytes.size) {
+            blocksRead += 1
+            val isLast = (bytes[pos].toInt() and 0x80) != 0
+            val blockType = bytes[pos].toInt() and 0x7F
+            val length = ((bytes[pos + 1].toInt() and 0xFF) shl 16) or
+                ((bytes[pos + 2].toInt() and 0xFF) shl 8) or
+                (bytes[pos + 3].toInt() and 0xFF)
+            pos += 4
+            if (length < 0 || pos + length > bytes.size) return null
+            if (blockType == 4) {
+                return lyricsFromVorbisEntries(parseVorbisCommentEntries(bytes.copyOfRange(pos, pos + length)))
+            }
+            pos += length
+            if (isLast) break
+        }
+        return null
+    }
+
+    private fun extractFlacLyricsRandomAccess(
+        fileSize: Long,
+        readAt: (offset: Long, length: Int) -> ByteArray?,
+    ): String? {
+        var pos = 4L
+        var blocksRead = 0
+        while (blocksRead < 32 && pos + 4 <= fileSize) {
+            blocksRead += 1
+            val hdr = readAt(pos, 4) ?: return null
+            if (hdr.size < 4) return null
+            val isLast = (hdr[0].toInt() and 0x80) != 0
+            val blockType = hdr[0].toInt() and 0x7F
+            val length = ((hdr[1].toInt() and 0xFF) shl 16) or
+                ((hdr[2].toInt() and 0xFF) shl 8) or
+                (hdr[3].toInt() and 0xFF)
+            pos += 4
+            if (blockType == 4) {
+                if (length !in 8..(4 * 1024 * 1024)) return null
+                val payload = readAt(pos, length) ?: return null
+                return lyricsFromVorbisEntries(parseVorbisCommentEntries(payload))
+            }
+            pos += length.toLong()
+            if (isLast) break
+        }
+        return null
+    }
+
+    private fun lyricsFromVorbisEntries(entries: List<Pair<String, String>>): String? {
+        for ((key, value) in entries) {
+            if (key == "LYRICS" || key == "UNSYNCEDLYRICS" || key == "UNSYNCED LYRICS") {
+                cleanLyricsText(repairMojibake(value))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /**
+     * MP4/M4A ©lyr lyrics: walks moov/udta/meta/ilst atoms within [start, end).
+     * [bytes] may be a whole file head or a lone moov atom read from the tail.
+     */
+    fun parseMp4Lyrics(bytes: ByteArray, start: Int = 0, end: Int = bytes.size): String? {
+        return findMp4LyricsAtom(bytes, start, end, depth = 0)
+    }
+
+    private fun findMp4LyricsAtom(bytes: ByteArray, start: Int, end: Int, depth: Int): String? {
+        if (depth > 6) return null
+        var pos = start
+        while (pos + 8 <= end) {
+            val size32 = readBigEndianInt(bytes, pos).toLong() and 0xFFFFFFFFL
+            val type = String(bytes, pos + 4, 4, StandardCharsets.ISO_8859_1)
+            var headerLen = 8
+            val atomSize: Long = when (size32) {
+                0L -> (end - pos).toLong()
+                1L -> {
+                    if (pos + 16 > end) return null
+                    headerLen = 16
+                    readBigEndianLong(bytes, pos + 8)
+                }
+                else -> size32
+            }
+            if (atomSize < headerLen) return null
+            val atomEnd = minOf(end.toLong(), pos + atomSize).toInt()
+            val bodyStart = pos + headerLen
+            when (type) {
+                "moov", "udta", "ilst" ->
+                    findMp4LyricsAtom(bytes, bodyStart, atomEnd, depth + 1)?.let { return it }
+                "meta" -> {
+                    // meta carries 4 bytes of version/flags before its child atoms.
+                    if (bodyStart + 4 <= atomEnd) {
+                        findMp4LyricsAtom(bytes, bodyStart + 4, atomEnd, depth + 1)?.let { return it }
+                    }
+                }
+                "\u00A9lyr" -> return decodeMp4LyricsItem(bytes, bodyStart, atomEnd)
+            }
+            if (pos + atomSize <= pos) return null
+            pos = (pos + atomSize).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            if (atomSize >= (end - start).toLong()) break
+        }
+        return null
+    }
+
+    private fun decodeMp4LyricsItem(bytes: ByteArray, start: Int, end: Int): String? {
+        // ©lyr contains a 'data' atom: size + 'data' + type indicator(4) + locale(4) + text.
+        var pos = start
+        while (pos + 8 <= end) {
+            val size32 = readBigEndianInt(bytes, pos).toLong() and 0xFFFFFFFFL
+            val type = String(bytes, pos + 4, 4, StandardCharsets.ISO_8859_1)
+            if (size32 < 8L) return null
+            val atomEnd = minOf(end.toLong(), pos + size32).toInt()
+            if (type == "data") {
+                val textStart = pos + 16
+                if (textStart >= atomEnd) return null
+                val dataType = if (pos + 12 <= end) readBigEndianInt(bytes, pos + 8) else 1
+                val text = if (dataType == 2) {
+                    runCatching {
+                        String(bytes, textStart, atomEnd - textStart, StandardCharsets.UTF_16BE)
+                    }.getOrDefault("")
+                } else {
+                    String(bytes, textStart, atomEnd - textStart, StandardCharsets.UTF_8)
+                }
+                return cleanLyricsText(text.replace("\u0000", ""))
+            }
+            pos = (pos + size32).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
+        return null
+    }
+
+    private fun extractMp4LyricsRandomAccess(
+        fileSize: Long,
+        readAt: (offset: Long, length: Int) -> ByteArray?,
+    ): String? {
+        var pos = 0L
+        var atomsSeen = 0
+        while (pos + 8 <= fileSize && atomsSeen < 64) {
+            atomsSeen += 1
+            val hdr = readAt(pos, 16) ?: return null
+            if (hdr.size < 8) return null
+            val size32 = readBigEndianInt(hdr, 0).toLong() and 0xFFFFFFFFL
+            val type = String(hdr, 4, 4, StandardCharsets.US_ASCII)
+            val atomSize: Long = when (size32) {
+                0L -> fileSize - pos
+                1L -> if (hdr.size >= 16) readBigEndianLong(hdr, 8) else return null
+                else -> size32
+            }
+            if (atomSize < 8L) return null
+            if (type == "moov") {
+                if (atomSize > LYRICS_TAG_CAP_BYTES) return null // huge moov: give up, don't OOM
+                val moov = readAt(pos, atomSize.toInt()) ?: return null
+                return parseMp4Lyrics(moov, 0, moov.size)
+            }
+            pos += atomSize
+        }
+        return null
+    }
+
+    /** WAV (RIFF, little-endian sizes) / AIFF (FORM, big-endian sizes) 'id3 ' chunk. */
+    private fun parseRiffId3Lyrics(bytes: ByteArray, bigEndian: Boolean): String? {
+        var pos = 12
+        var chunksSeen = 0
+        while (pos + 8 <= bytes.size && chunksSeen < 128) {
+            chunksSeen += 1
+            val chunkId = String(bytes, pos, 4, StandardCharsets.US_ASCII)
+            val chunkSize = if (bigEndian) {
+                readBigEndianInt(bytes, pos + 4).toLong() and 0xFFFFFFFFL
+            } else {
+                readLittleEndianInt(bytes, pos + 4).toLong() and 0xFFFFFFFFL
+            }
+            val bodyStart = pos + 8
+            if (chunkId.equals("id3 ", ignoreCase = true) || chunkId == "ID3 ") {
+                val avail = minOf(chunkSize, (bytes.size - bodyStart).toLong()).toInt()
+                if (avail > 10) return parseId3Lyrics(bytes.copyOfRange(bodyStart, bodyStart + avail), 0)
+                return null
+            }
+            val padded = chunkSize + (chunkSize and 1L)
+            if (padded <= 0L || bodyStart + padded > bytes.size) return null
+            pos = (bodyStart + padded).toInt()
+        }
+        return null
+    }
+
+    private fun extractChunkedId3Lyrics(
+        fileSize: Long,
+        readAt: (offset: Long, length: Int) -> ByteArray?,
+        bigEndian: Boolean,
+    ): String? {
+        var pos = 12L
+        var chunksSeen = 0
+        while (pos + 8 <= fileSize && chunksSeen < 128) {
+            chunksSeen += 1
+            val hdr = readAt(pos, 8) ?: return null
+            if (hdr.size < 8) return null
+            val chunkId = String(hdr, 0, 4, StandardCharsets.US_ASCII)
+            val chunkSize = if (bigEndian) {
+                readBigEndianInt(hdr, 4).toLong() and 0xFFFFFFFFL
+            } else {
+                readLittleEndianInt(hdr, 4).toLong() and 0xFFFFFFFFL
+            }
+            val bodyStart = pos + 8
+            if (chunkId.equals("id3 ", ignoreCase = true) || chunkId == "ID3 ") {
+                val want = minOf(chunkSize, LYRICS_TAG_CAP_BYTES.toLong()).toInt()
+                if (want <= 10) return null
+                val payload = readAt(bodyStart, want) ?: return null
+                return parseId3Lyrics(payload, 0)
+            }
+            val padded = chunkSize + (chunkSize and 1L)
+            if (padded <= 0L) return null
+            pos = bodyStart + padded
+        }
+        return null
+    }
+
+    private fun cleanLyricsText(raw: String?): String? {
+        val clean = raw?.replace("\uFEFF", "")?.replace("\r\n", "\n")?.replace('\r', '\n')?.trim().orEmpty()
+        if (clean.isEmpty()) return null
+        return if (clean.length > LYRICS_TEXT_CAP_CHARS) clean.substring(0, LYRICS_TEXT_CAP_CHARS) else clean
+    }
+
+    /**
+     * Decodes a sidecar .lrc file: BOM-aware, strict UTF-8 first, then GB18030 vs Big5
+     * scored by replacement/private-use characters (Big5 is common in Taiwan libraries
+     * and GB18030 strict decoding would otherwise swallow it as mojibake).
+     */
+    fun decodeLyricsBytes(bytes: ByteArray): String? {
+        if (bytes.isEmpty()) return null
+        val capped = if (bytes.size > 2 * 1024 * 1024) bytes.copyOf(2 * 1024 * 1024) else bytes
+        if (capped.size >= 3 &&
+            capped[0] == 0xEF.toByte() && capped[1] == 0xBB.toByte() && capped[2] == 0xBF.toByte()
+        ) {
+            return cleanLyricsText(String(capped, 3, capped.size - 3, StandardCharsets.UTF_8))
+        }
+        if (capped.size >= 2 && capped[0] == 0xFF.toByte() && capped[1] == 0xFE.toByte()) {
+            return cleanLyricsText(String(capped, StandardCharsets.UTF_16LE))
+        }
+        if (capped.size >= 2 && capped[0] == 0xFE.toByte() && capped[1] == 0xFF.toByte()) {
+            return cleanLyricsText(String(capped, StandardCharsets.UTF_16BE))
+        }
+        decodeStrict(capped, StandardCharsets.UTF_8)?.let { return cleanLyricsText(it) }
+
+        val gb = runCatching { String(capped, GB18030) }.getOrNull()
+        val big5 = runCatching { String(capped, Charset.forName("Big5")) }.getOrNull()
+        val best = when {
+            gb == null -> big5
+            big5 == null -> gb
+            else -> if (mojibakeScore(big5) < mojibakeScore(gb)) big5 else gb
+        }
+        return cleanLyricsText(best)
+    }
+
+    private fun decodeStrict(bytes: ByteArray, charset: Charset): String? = runCatching {
+        charset.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            .decode(java.nio.ByteBuffer.wrap(bytes))
+            .toString()
+    }.getOrNull()
+
+    private fun mojibakeScore(text: String): Int {
+        var score = 0
+        for (ch in text) {
+            when {
+                ch == '\uFFFD' -> score += 10
+                ch.code in 0xE000..0xF8FF -> score += 3 // private use: typical Big5-as-GB artifact
+                ch.code < 0x20 && ch != '\n' && ch != '\r' && ch != '\t' -> score += 5
+            }
+        }
+        return score
+    }
+
+    private fun readBigEndianLong(buf: ByteArray, offset: Int): Long {
+        var v = 0L
+        for (i in 0 until 8) {
+            v = (v shl 8) or (buf[offset + i].toLong() and 0xFFL)
+        }
+        return v
     }
 
     fun parseEmbeddedTagsFromUri(context: Context, contentUri: String, formatHint: String): ExtractedAudioTags? {

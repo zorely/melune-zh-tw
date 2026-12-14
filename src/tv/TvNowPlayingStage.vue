@@ -519,7 +519,7 @@ onUnmounted(() => {
 
           <div class="w-full max-w-[420px] space-y-1">
             <h2 class="tv-ktv-title">{{ song?.title || '等待点歌播放' }}</h2>
-            <p class="tv-ktv-artist">{{ song?.artist || '弥音 MELUNE TV' }}</p>
+            <p class="tv-ktv-artist">{{ song?.artist || '迷音 MIYIN TV' }}</p>
           </div>
 
           <!-- D-Pad Focusable 10-Foot Scrubber (Left/Right +-10s seek + Climax Jump) -->
@@ -859,7 +859,7 @@ onUnmounted(() => {
                   </span>
                   <span class="text-[12px] font-semibold text-white/50">OLED 防烧屏画报模式 · 按任意键返回</span>
                 </div>
-                <h1 class="tv-poster-song-title">{{ song?.title || '弥音 MELUNE TV' }}</h1>
+                <h1 class="tv-poster-song-title">{{ song?.title || '迷音 MIYIN TV' }}</h1>
                 <p class="tv-poster-song-artist">{{ song?.artist || '客厅 Hi-Res 沉浸画报' }}</p>
               </div>
 

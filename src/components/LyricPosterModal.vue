@@ -240,7 +240,7 @@ async function handleSavePoster() {
   echoSystem.haptic('medium');
   try {
     const dataUrl = await renderLyricPosterToDataUrl(buildRenderConfig(1));
-    const ok = await echoSystem.saveImageToGallery(dataUrl, `MELUNE_${Date.now()}.png`);
+    const ok = await echoSystem.saveImageToGallery(dataUrl, `MIYIN_${Date.now()}.png`);
     ui.showToast(ok ? t('poster.savedToast') : t('poster.saveFailed'));
   } catch {
     ui.showToast(t('poster.saveFailed'));
@@ -255,7 +255,7 @@ async function handleSharePoster() {
   echoSystem.haptic('light');
   try {
     const dataUrl = await renderLyricPosterToDataUrl(buildRenderConfig(1));
-    const res = await echoSystem.shareImage(dataUrl, `${song.value.title} · MELUNE`);
+    const res = await echoSystem.shareImage(dataUrl, `${song.value.title} · MIYIN`);
     if (!res.launched && res.message) {
       ui.showToast(res.message);
     }

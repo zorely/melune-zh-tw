@@ -174,7 +174,7 @@ function openFullConnectView() {
             <Icon :icon="iconDevices" class="w-4.5 h-4.5" />
           </div>
           <div class="min-w-0">
-            <div class="text-[13.5px] font-bold text-[var(--text-primary)] truncate">弥音接力 2.0</div>
+            <div class="text-[13.5px] font-bold text-[var(--text-primary)] truncate">迷音接力 2.0</div>
             <div class="text-[11px] text-[var(--text-secondary)] truncate">
               {{ connect.hostInfo.accountFp ? '同 Wi-Fi 同账号自动免密互联' : '同 Wi-Fi 扫码即刻接力与遥控' }}
             </div>
@@ -376,7 +376,7 @@ function openFullConnectView() {
         <div class="min-w-0 flex-1 space-y-1">
           <div class="text-[12px] font-semibold text-[var(--text-primary)]">同 Wi-Fi 自动发现三端</div>
           <div class="text-[11px] text-[var(--text-secondary)] leading-snug">
-            打开手机/平板弥音自动免密互认，或直接扫码配对
+            打开手机/平板迷音自动免密互认，或直接扫码配对
           </div>
           <div class="text-[11px] font-mono font-bold am-accent-text">
             配对码：{{ formattedPin }}

@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -605,6 +605,171 @@ pub fn compute_probed_duration_ms(
     }
 }
 
+
+/// AC3 / E-AC3 (Dolby Digital) has no Symphonia decoder. Local files with
+/// these extensions are transcoded once to a cached stereo WAV by the
+/// *system* ffmpeg if one is installed; nothing is bundled or downloaded,
+/// and streaming sources never take this path.
+pub(crate) fn is_ac3_extension(ext: &str) -> bool {
+    matches!(ext.to_ascii_lowercase().as_str(), "ac3" | "eac3")
+}
+
+fn ffmpeg_binary_name() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    }
+}
+
+/// Candidate ffmpeg locations: PATH first, then the usual macOS install
+/// prefixes (GUI apps launched from Finder often inherit a minimal PATH
+/// without Homebrew), then beside the executable.
+fn ffmpeg_candidates() -> Vec<PathBuf> {
+    let name = ffmpeg_binary_name();
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            if !dir.as_os_str().is_empty() {
+                candidates.push(dir.join(name));
+            }
+        }
+    }
+    if cfg!(target_os = "macos") {
+        candidates.push(PathBuf::from("/opt/homebrew/bin/ffmpeg"));
+        candidates.push(PathBuf::from("/usr/local/bin/ffmpeg"));
+        candidates.push(PathBuf::from("/usr/bin/ffmpeg"));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join(name));
+        }
+    }
+    candidates
+}
+
+fn find_ffmpeg() -> Option<PathBuf> {
+    ffmpeg_candidates().into_iter().find(|c| c.is_file())
+}
+
+fn ac3_cache_file_name(source: &Path, size_bytes: u64, modified_secs: u64) -> String {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    source.to_string_lossy().hash(&mut hasher);
+    size_bytes.hash(&mut hasher);
+    modified_secs.hash(&mut hasher);
+    format!("ac3_{:016x}.wav", hasher.finish())
+}
+
+fn transcode_ac3_to_cached_wav(source: &Path) -> Result<PathBuf, String> {
+    let meta = std::fs::metadata(source)
+        .map_err(|e| format!("無法讀取 AC3/E-AC3 檔案資訊: {e}"))?;
+    let modified_secs = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let cache_dir = std::env::temp_dir().join("melune-ac3-cache");
+    let cached = cache_dir.join(ac3_cache_file_name(source, meta.len(), modified_secs));
+    if std::fs::metadata(&cached).map(|m| m.len() > 0).unwrap_or(false) {
+        return Ok(cached);
+    }
+
+    let Some(ffmpeg) = find_ffmpeg() else {
+        return Err(
+            "此檔案為 AC3/E-AC3 格式，內建解碼器不支援，且系統找不到 ffmpeg。\
+             請先安裝 ffmpeg（macOS 可用 Homebrew：brew install ffmpeg；\
+             Windows 請安裝 ffmpeg 並加入 PATH），或先將檔案轉成 FLAC/WAV/MP3 再播放。"
+                .to_string(),
+        );
+    };
+
+    std::fs::create_dir_all(&cache_dir)
+        .map_err(|e| format!("無法建立 AC3 轉碼暫存目錄: {e}"))?;
+    static TRANSCODE_COUNTER: AtomicU64 = AtomicU64::new(0);
+    let unique = TRANSCODE_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = cache_dir.join(format!(
+        ".{}.{}.{}.part.wav",
+        cached
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "ac3".to_string()),
+        std::process::id(),
+        unique
+    ));
+
+    let mut command = std::process::Command::new(&ffmpeg);
+    command
+        .arg("-nostdin")
+        .arg("-v")
+        .arg("error")
+        .arg("-y")
+        .arg("-i")
+        .arg(source)
+        .arg("-map")
+        .arg("0:a:0")
+        .arg("-vn")
+        .arg("-ac")
+        .arg("2")
+        .arg("-c:a")
+        .arg("pcm_s16le")
+        .arg("-f")
+        .arg("wav")
+        .arg(&tmp_path);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW: never flash a console window during playback.
+        command.creation_flags(0x0800_0000);
+    }
+    let output = command
+        .output()
+        .map_err(|e| format!("無法啟動系統 ffmpeg 轉碼 AC3/E-AC3: {e}"))?;
+    if !output.status.success()
+        || !std::fs::metadata(&tmp_path).map(|m| m.len() > 0).unwrap_or(false)
+    {
+        let _ = std::fs::remove_file(&tmp_path);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let tail: String = stderr
+            .trim()
+            .chars()
+            .rev()
+            .take(300)
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect();
+        return Err(format!(
+            "使用系統 ffmpeg 轉碼 AC3/E-AC3 失敗（{tail}）。\
+             可確認 ffmpeg 是否能正常解碼此檔案，或先轉成 FLAC/WAV 再播放。"
+        ));
+    }
+    // Another deck may have produced the same cache file meanwhile.
+    if std::fs::metadata(&cached).map(|m| m.len() > 0).unwrap_or(false) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Ok(cached);
+    }
+    std::fs::rename(&tmp_path, &cached)
+        .map_err(|e| format!("無法保存 AC3 轉碼暫存檔: {e}"))?;
+    Ok(cached)
+}
+
+/// Returns the path that should actually be decoded: the source itself,
+/// except AC3/E-AC3 local files, which become a cached transcoded WAV.
+fn resolve_local_decode_path(file_path: &Path) -> Result<PathBuf, String> {
+    let ext = file_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default();
+    if is_ac3_extension(ext) {
+        transcode_ac3_to_cached_wav(file_path)
+    } else {
+        Ok(file_path.to_path_buf())
+    }
+}
+
 /// Pure-Rust Symphonia + linear-interpolated speed/rate resampler + frame-accurate cpal playback loop.
 pub fn run_playback_file(
     file_path: &Path,
@@ -615,8 +780,9 @@ pub fn run_playback_file(
     on_ended: impl FnOnce() + Send + 'static,
     on_error: impl FnOnce(String) + Send + 'static,
 ) -> Result<(), String> {
-    let file = File::open(file_path).map_err(|e| format!("无法打开音频文件: {e}"))?;
-    let ext = file_path
+    let decode_path = resolve_local_decode_path(file_path)?;
+    let file = File::open(&decode_path).map_err(|e| format!("无法打开音频文件: {e}"))?;
+    let ext = decode_path
         .extension()
         .and_then(|e| e.to_str())
         .filter(|e| *e != "bin" && *e != "part");
@@ -991,9 +1157,16 @@ pub fn decode_file_into_deck(
             on_error,
         );
     }
-    let byte_len = std::fs::metadata(file_path).ok().map(|m| m.len());
-    let file = File::open(file_path).map_err(|e| format!("无法打开音频文件: {e}"))?;
-    let ext = file_path
+    let decode_path = match resolve_local_decode_path(file_path) {
+        Ok(p) => p,
+        Err(msg) => {
+            on_error(msg.clone());
+            return Err(msg);
+        }
+    };
+    let byte_len = std::fs::metadata(&decode_path).ok().map(|m| m.len());
+    let file = File::open(&decode_path).map_err(|e| format!("无法打开音频文件: {e}"))?;
+    let ext = decode_path
         .extension()
         .and_then(|e| e.to_str())
         .filter(|e| *e != "bin" && *e != "part");
@@ -1523,5 +1696,40 @@ mod tests {
             pick_preferred_stereo_name("头戴式耳机 (WH-1000XM5 免提)", &zh_devices).as_deref(),
             Some("耳机 (WH-1000XM5 立体声)")
         );
+    }
+
+    #[test]
+    fn ac3_fallback_only_triggers_for_ac3_extensions() {
+        assert!(is_ac3_extension("ac3"));
+        assert!(is_ac3_extension("EAC3"));
+        assert!(!is_ac3_extension("mp4"));
+        assert!(!is_ac3_extension("flac"));
+        // Non-AC3 local paths pass through untouched (no ffmpeg involved).
+        assert_eq!(
+            resolve_local_decode_path(Path::new("/music/song.flac")).unwrap(),
+            PathBuf::from("/music/song.flac")
+        );
+    }
+
+    #[test]
+    fn ac3_cache_name_is_stable_and_source_sensitive() {
+        let a = ac3_cache_file_name(Path::new("/music/song.ac3"), 1234, 5678);
+        let b = ac3_cache_file_name(Path::new("/music/song.ac3"), 1234, 5678);
+        let changed = ac3_cache_file_name(Path::new("/music/song.ac3"), 9999, 5678);
+        assert_eq!(a, b);
+        assert_ne!(a, changed);
+        assert!(a.starts_with("ac3_") && a.ends_with(".wav"));
+    }
+
+    #[test]
+    fn ffmpeg_candidates_use_platform_binary_name() {
+        let expected = if cfg!(target_os = "windows") {
+            "ffmpeg.exe"
+        } else {
+            "ffmpeg"
+        };
+        assert!(ffmpeg_candidates()
+            .iter()
+            .all(|c| c.file_name().map(|n| n == expected).unwrap_or(false)));
     }
 }

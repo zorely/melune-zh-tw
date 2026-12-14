@@ -207,7 +207,7 @@ onUnmounted(() => {
 
           <div class="min-w-0 flex-1">
             <div class="tray-song-title">
-              {{ state.title || '弥音 · MELUNE' }}
+              {{ state.title || '迷音 · MIYIN' }}
             </div>
             <div class="tray-song-artist">
               {{ state.artist || '准备好沉浸于纯净无损之声' }}
@@ -308,7 +308,7 @@ onUnmounted(() => {
           <span class="tray-row-icon">
             <Icon :icon="iconAppWindow" class="w-4 h-4" />
           </span>
-          <span class="tray-row-label">显示弥音主窗口</span>
+          <span class="tray-row-label">显示迷音主窗口</span>
         </button>
 
         <button type="button" class="tray-menu-row" @click="sendAction('toggle_mini')">
@@ -358,7 +358,7 @@ onUnmounted(() => {
           <span class="tray-row-icon">
             <Icon :icon="iconPower" class="w-4 h-4" />
           </span>
-          <span class="tray-row-label">退出弥音 · MELUNE</span>
+          <span class="tray-row-label">退出迷音 · MIYIN</span>
         </button>
       </div>
     </div>

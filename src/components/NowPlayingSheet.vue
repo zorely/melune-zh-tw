@@ -1946,6 +1946,18 @@ onUnmounted(() => {
                 <Icon :icon="iconLanguage" class="w-5 h-5" />
               </button>
               <button
+                v-if="ui.nowPlayingMode === 'lyrics'"
+                type="button"
+                class="np-circle-btn np-glass-chip am-tap text-[13px] font-bold"
+                :class="{ '!bg-white/30 !text-white': settings.lyricsToTraditional }"
+                :aria-label="t('np.lyricsToTraditional')"
+                :aria-pressed="settings.lyricsToTraditional"
+                data-np-traditional-btn
+                @click="settings.lyricsToTraditional = !settings.lyricsToTraditional; echoSystem.haptic('selection')"
+              >
+                繁
+              </button>
+              <button
                 v-if="plugins.hasLandscapeCapability && plugins.isPlayerShortcutVisible('melune-folia')"
                 type="button"
                 class="np-circle-btn np-glass-chip am-tap"
@@ -2352,7 +2364,7 @@ onUnmounted(() => {
               type="button"
               class="np-tool-btn relative am-tap"
               :class="{ 'is-on': ui.connectSheetOpen, 'text-white': connect.hasLivePeers && !ui.connectSheetOpen }"
-              aria-label="弥音接力"
+              aria-label="迷音接力"
               data-np-connect-btn
               @click="ui.openConnectSheet()"
             >
@@ -2608,7 +2620,7 @@ onUnmounted(() => {
                   type="button"
                   class="np-tool-btn relative am-tap"
                   :class="{ 'is-on': ui.connectSheetOpen, 'text-white': connect.hasLivePeers && !ui.connectSheetOpen }"
-                  aria-label="弥音接力"
+                  aria-label="迷音接力"
                   @click="ui.openConnectSheet()"
                 >
                   <Icon :icon="iconDevices" class="w-5.5 h-5.5" />
@@ -2691,6 +2703,17 @@ onUnmounted(() => {
                       @click="settings.showTranslation = !settings.showTranslation; echoSystem.haptic('selection')"
                     >
                       <Icon :icon="iconLanguage" class="w-4.5 h-4.5" />
+                    </button>
+                    <button
+                      type="button"
+                      class="np-circle-btn np-glass-chip am-tap text-[12px] font-bold"
+                      :class="{ '!bg-white/30 !text-white': settings.lyricsToTraditional }"
+                      :aria-label="t('np.lyricsToTraditional')"
+                      :aria-pressed="settings.lyricsToTraditional"
+                      data-np-traditional-btn
+                      @click="settings.lyricsToTraditional = !settings.lyricsToTraditional; echoSystem.haptic('selection')"
+                    >
+                      繁
                     </button>
                   </template>
                   <template v-else>

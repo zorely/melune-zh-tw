@@ -62,7 +62,7 @@ describe('MELUNE v2.4.1 core upgrades', () => {
 
     const autoManifests = buildManifestCandidateUrls('auto', 'https://my-cf.example.com');
     expect(autoManifests[0].url).toBe(
-      'https://my-cf.example.com/https://raw.githubusercontent.com/HaydenXue/puretone/updates/latest.json',
+      'https://my-cf.example.com/https://raw.githubusercontent.com/zorely/melune-zh-tw/updates/latest.json',
     );
     expect(autoManifests.some((m) => m.url.includes('fastly.jsdelivr.net'))).toBe(true);
     expect(autoManifests[autoManifests.length - 1].kind).toBe('github-api');

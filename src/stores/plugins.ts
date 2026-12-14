@@ -1111,7 +1111,7 @@ export const usePluginsStore = defineStore('plugins', () => {
     const ui = useUiStore();
     if (!isAppVersionCompatible(manifest)) {
       if (!options.silentToast) {
-        ui.showToast(`「${manifest.name}」需要弥音 v${manifest.minAppVersion} 及以上版本`, 3400);
+        ui.showToast(`「${manifest.name}」需要迷音 v${manifest.minAppVersion} 及以上版本`, 3400);
       }
       return false;
     }
@@ -1181,7 +1181,7 @@ export const usePluginsStore = defineStore('plugins', () => {
       const parsed = parseLocalPluginBundleJson(rawJsonText);
       const manifest = parsed.manifest;
       if (!isAppVersionCompatible(manifest)) {
-        ui.showToast(`「${manifest.name}」需要弥音 v${manifest.minAppVersion} 及以上版本`, 3400);
+        ui.showToast(`「${manifest.name}」需要迷音 v${manifest.minAppVersion} 及以上版本`, 3400);
         return false;
       }
       installingId.value = manifest.id;

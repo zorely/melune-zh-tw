@@ -6,7 +6,7 @@ import type { PinnedSource } from '@/types/music';
 const PINNED_STORAGE_KEY = 'unblock.pinned.v2';
 
 export interface PureToneBackupPayload {
-  app: 'MELUNE' | 'PureTone';
+  app: 'MIYIN' | 'MELUNE' | 'PureTone';
   schemaVersion: 1;
   exportedAt: string;
   /** Strictly excludes account cookies / tokens for privacy safety */
@@ -24,7 +24,7 @@ export function buildPureToneBackupJson(input: {
   pinnedSources: Record<string, PinnedSource>;
 }): string {
   const payload: PureToneBackupPayload = {
-    app: 'MELUNE',
+    app: 'MIYIN',
     schemaVersion: 1,
     exportedAt: new Date().toISOString(),
     stats: input.stats,
@@ -40,7 +40,7 @@ export function buildPureToneBackupJson(input: {
 export function parsePureToneBackupJson(raw: string): PureToneBackupPayload {
   const trimmed = String(raw || '').trim();
   if (!trimmed) {
-    throw new Error('请粘贴有效的 弥音 · MELUNE 备份 JSON 内容');
+    throw new Error('请粘贴有效的 迷音 · MIYIN 备份 JSON 内容');
   }
   let parsed: any;
   try {
@@ -48,8 +48,8 @@ export function parsePureToneBackupJson(raw: string): PureToneBackupPayload {
   } catch {
     throw new Error('JSON 格式错误，请检查是否完整复制');
   }
-  if (!parsed || typeof parsed !== 'object' || (parsed.app !== 'MELUNE' && parsed.app !== 'PureTone')) {
-    throw new Error('非 弥音 · MELUNE 备份格式（缺少 app 标识）');
+  if (!parsed || typeof parsed !== 'object' || (parsed.app !== 'MIYIN' && parsed.app !== 'MELUNE' && parsed.app !== 'PureTone')) {
+    throw new Error('非 迷音 · MIYIN 备份格式（缺少 app 标识）');
   }
   const stats = parsed.stats && typeof parsed.stats === 'object' ? parsed.stats : {};
   const settings = parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {};

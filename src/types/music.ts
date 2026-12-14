@@ -96,7 +96,7 @@ export interface ParsedLyrics {
   hasWordTiming: boolean;
   hasTranslation: boolean;
   hasRomanization?: boolean;
-  source: 'kugou-krc' | 'kugou-lrc' | 'netease' | 'lrclib' | 'none';
+  source: 'kugou-krc' | 'kugou-lrc' | 'netease' | 'lrclib' | 'local-lrc' | 'embedded' | 'none';
 }
 
 export interface VipTierStatus {

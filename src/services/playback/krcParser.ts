@@ -3,6 +3,7 @@ import { Buffer } from 'buffer';
 import type { LyricLine, LyricWord, ParsedLyrics, Song } from '@/types/music';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 import { nativeHttpRequest } from '@/native/echoHttp';
+import { echoSystem, type LocalLyricsResult } from '@/native/echoSystem';
 import { pluginRuntime } from '@/services/plugins/pluginRuntime';
 
 // Standard KuGou KRC XOR decryption key (16 bytes)
@@ -195,6 +196,87 @@ export function parseLrcText(
   };
 }
 
+const LRC_TIMESTAMP_RE = /\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]/;
+const LRC_METADATA_RE = /^\[(?:ti|ar|al|by|offset|length|re|ve|id|hash|sign|qq|total|language)\s*:[^\]]*\]$/i;
+// Enhanced-LRC per-word tags like <00:12.50>
+const ENHANCED_LRC_WORD_TAG_RE = /<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g;
+
+export function hasLrcTimestamps(text: string): boolean {
+  return LRC_TIMESTAMP_RE.test(String(text || ''));
+}
+
+/**
+ * Parse plain (untimed) lyrics text: one line per lyric line, spread evenly
+ * across the track duration (4s per line when the duration is unknown).
+ */
+export function parsePlainLyricsText(
+  text: string,
+  durationSec: number,
+  source: ParsedLyrics['source'] = 'embedded',
+): ParsedLyrics {
+  const texts = String(text || '')
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((raw) =>
+      raw
+        .replace(ENHANCED_LRC_WORD_TAG_RE, '')
+        .replace(/\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]/g, '')
+        .trim(),
+    )
+    .filter((line) => line.length > 0 && !LRC_METADATA_RE.test(line));
+
+  const totalMs =
+    Number.isFinite(durationSec) && durationSec > 0 ? Math.round(durationSec * 1000) : texts.length * 4000;
+  const slotMs = texts.length > 0 ? totalMs / texts.length : 0;
+  const lines: LyricLine[] = texts.map((lineText, idx) => {
+    const startMs = Math.round(idx * slotMs);
+    const endMs = Math.round((idx + 1) * slotMs);
+    return { startMs, endMs: Math.max(startMs + 300, endMs), text: lineText };
+  });
+
+  return {
+    lines,
+    hasWordTiming: false,
+    hasTranslation: false,
+    hasRomanization: false,
+    source,
+  };
+}
+
+/**
+ * Pick lyrics from a local file result, in priority order:
+ * sidecar .lrc (timed or plain) > embedded tag lyrics (timed or plain).
+ * Returns null when neither yields any line.
+ */
+export function pickLocalLyrics(
+  result: LocalLyricsResult | null | undefined,
+  durationSec: number,
+): ParsedLyrics | null {
+  if (!result) return null;
+  const candidates: Array<{ text: string | null; source: 'local-lrc' | 'embedded' }> = [
+    { text: result.sidecarLyrics, source: 'local-lrc' },
+    { text: result.embeddedLyrics, source: 'embedded' },
+  ];
+  for (const { text, source } of candidates) {
+    const clean = String(text || '').trim();
+    if (!clean) continue;
+    const parsed = hasLrcTimestamps(clean)
+      ? parseLrcText(clean.replace(ENHANCED_LRC_WORD_TAG_RE, ''), undefined, source)
+      : parsePlainLyricsText(clean, durationSec, source);
+    if (parsed.lines.length > 0) return parsed;
+  }
+  return null;
+}
+
+/** Filesystem path / content URI for a local song, or '' when not local. */
+export function getLocalSongPath(song: Song): string {
+  const localPath = String(song.localFilePath || '').trim();
+  if (localPath) return localPath;
+  const resolved = String(song.resolvedUrl || '').trim();
+  if (/^(?:file|content):\/\//i.test(resolved)) return resolved;
+  return '';
+}
+
 async function fetchNeteaseFallbackLyrics(song: Song): Promise<ParsedLyrics | null> {
   try {
     const kw = encodeURIComponent(`${song.title} ${song.artist}`.trim());
@@ -253,10 +335,23 @@ export function clearLyricsCache(): void {
 }
 
 export async function fetchLyricsForSong(song: Song): Promise<ParsedLyrics> {
-  const cacheKey = song.hash || `${song.artist}:${song.title}`;
+  const localPath = getLocalSongPath(song);
+  // Local songs are keyed by file path so their lyrics never mix with the
+  // online cache entries of a same-title streaming track (or vice versa).
+  const cacheKey = localPath ? `local:${localPath}` : song.hash || `${song.artist}:${song.title}`;
   const cached = lyricsCache.get(cacheKey);
   if (cached) {
     return pluginRuntime.applyLyricFilters(cached, song);
+  }
+
+  // 0. Local file: sidecar .lrc > embedded lyrics, before any online lookup
+  if (localPath) {
+    const localResult = await echoSystem.readLocalLyrics(localPath).catch(() => null);
+    const localLyrics = pickLocalLyrics(localResult, song.duration);
+    if (localLyrics) {
+      lyricsCache.set(cacheKey, localLyrics);
+      return pluginRuntime.applyLyricFilters(localLyrics, song);
+    }
   }
 
   // 1. KuGou KRC (word-by-word + embedded translation)

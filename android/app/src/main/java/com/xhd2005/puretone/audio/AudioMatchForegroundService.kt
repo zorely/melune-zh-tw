@@ -147,8 +147,8 @@ class AudioMatchForegroundService : Service() {
         .build()
 
     companion object {
-        const val ACTION_START = "com.xhd2005.puretone.audio.ACTION_AUDIO_MATCH_START"
-        const val ACTION_STOP = "com.xhd2005.puretone.audio.ACTION_AUDIO_MATCH_STOP"
+        const val ACTION_START = "tw.zorely.miyin.audio.ACTION_AUDIO_MATCH_START"
+        const val ACTION_STOP = "tw.zorely.miyin.audio.ACTION_AUDIO_MATCH_STOP"
         const val EXTRA_MAX_DURATION_MS = "maxDurationMs"
         const val EXTRA_SHOW_CAPSULE = "showCapsule"
 

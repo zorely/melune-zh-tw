@@ -126,7 +126,7 @@ object DesktopLyricsOverlayManager : DesktopLyricsStateListener {
     private const val KEY_STYLE = "style"
     private const val KEY_SHOW_IN_FOREGROUND = "show_in_foreground"
 
-    const val ACTION_UNLOCK_DESKTOP_LYRICS = "com.xhd2005.puretone.ACTION_UNLOCK_DESKTOP_LYRICS"
+    const val ACTION_UNLOCK_DESKTOP_LYRICS = "tw.zorely.miyin.ACTION_UNLOCK_DESKTOP_LYRICS"
     private const val UNLOCK_CHANNEL_ID = "melune_desktop_lyrics_unlock_v1"
     private const val UNLOCK_NOTIFICATION_ID = 4109
 

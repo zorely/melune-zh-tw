@@ -313,7 +313,7 @@ const brokenBadgeLabel = computed(() => {
 
 const brokenHeadline = computed(() => {
   if (connect.connectionState === 'auth_expired') return '配对授权已失效，需要重新扫码配对';
-  if (connect.connectionState === 'pc_disabled') return '电脑端当前已关闭「弥音接力」插件';
+  if (connect.connectionState === 'pc_disabled') return '电脑端当前已关闭「迷音接力」插件';
   return '电脑已退出或不在同一 Wi-Fi 网络';
 });
 
@@ -1196,7 +1196,7 @@ async function handleSyncWebDavNow() {
               扫一扫连接电脑
             </div>
             <p class="m-0 text-[12.5px] text-[var(--text-secondary)] leading-relaxed">
-              在弥音 PC 端打开「弥音接力」扫码一次即可永久配对，支持毫秒续播接力、双端听歌档案同步与电脑无损 NAS 直连。
+              在迷音 PC 端打开「迷音接力」扫码一次即可永久配对，支持毫秒续播接力、双端听歌档案同步与电脑无损 NAS 直连。
             </p>
           </div>
 
@@ -1540,7 +1540,7 @@ async function handleSyncWebDavNow() {
           >
             <div class="text-[14px] font-bold text-[var(--text-primary)]">电脑端暂无可串流的本地歌曲</div>
             <div class="text-[12px] text-[var(--text-secondary)] leading-relaxed">
-              请在弥音 PC 端「本地音乐」添加目录并扫描一次，手机端刷新后即可直连播放。
+              请在迷音 PC 端「本地音乐」添加目录并扫描一次，手机端刷新后即可直连播放。
             </div>
           </section>
 

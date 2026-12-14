@@ -801,6 +801,22 @@ onUnmounted(() => {
             </button>
             <button
               type="button"
+              class="h-6 px-2 rounded-md border text-[11px] font-bold cursor-pointer transition-colors"
+              :class="
+                settings.lyricsToTraditional
+                  ? 'bg-[var(--dt-selected-row)] am-accent-text border-[var(--accent)]/30'
+                  : 'bg-transparent text-[var(--text-tertiary)] border-[var(--hairline)]'
+              "
+              :title="t('np.lyricsToTraditional')"
+              :aria-label="t('np.lyricsToTraditional')"
+              :aria-pressed="settings.lyricsToTraditional"
+              data-inspector-traditional-btn
+              @click="settings.lyricsToTraditional = !settings.lyricsToTraditional"
+            >
+              繁
+            </button>
+            <button
+              type="button"
               class="h-6 w-6 rounded-md border flex items-center justify-center cursor-pointer transition-colors"
               :class="
                 desktop.desktopLyricsState.visible

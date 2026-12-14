@@ -38,13 +38,14 @@ md-5 = "0.10"
 hex = "0.4"
 base64 = "0.22"
 
-symphonia = { version = "0.5", features = ["mp3", "flac", "aac", "isomp4", "ogg", "vorbis", "wav", "pcm", "alac"] }
+symphonia = { version = "0.5", features = ["mp3", "flac", "aac", "isomp4", "ogg", "vorbis", "wav", "aiff", "pcm", "alac"] }
 cpal = "0.15"
 ringbuf = "0.4"
 rustfft = "6"
 souvlaki = "0.8"
 
 lofty = "0.22"
+encoding_rs = "0.8"
 walkdir = "2"
 dirs = "5"
 url = "2"

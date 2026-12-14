@@ -13,7 +13,7 @@ const ui = useUiStore();
 const connectVisual = computed(() =>
   resolvePluginVisual({
     id: 'melune.connect',
-    name: '弥音接力',
+    name: '迷音接力',
     icon: 'devices',
     category: 'utility',
   } as any),
@@ -73,7 +73,7 @@ watch(
               </div>
               <div class="min-w-0 flex-1">
                 <h2 class="text-[17px] font-bold text-[var(--text-primary)] leading-tight truncate m-0">
-                  弥音接力
+                  迷音接力
                 </h2>
                 <div class="text-[12px] text-[var(--text-secondary)] mt-0.5 truncate flex items-center gap-1.5">
                   <template v-if="connect.activeRemoteHost && connect.connectionState === 'connected'">
@@ -91,7 +91,7 @@ watch(
                         connect.connectionState === 'auth_expired'
                           ? '配对令牌已失效 · 需重新扫码'
                           : connect.connectionState === 'pc_disabled'
-                            ? '电脑端未开启弥音接力'
+                            ? '电脑端未开启迷音接力'
                             : `${connect.activeRemoteHost.deviceName} · 已断开`
                       }}
                     </span>

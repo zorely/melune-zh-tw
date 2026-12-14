@@ -364,7 +364,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
 
       const ext = inferExtensionFromUrl(stream.url, stream.quality || task.quality);
       const baseFileName = formatDownloadBaseFileName(task.song, fileNameFormat.value);
-      const subfolder = task.subfolder ? `MELUNE/${task.subfolder}` : 'MELUNE';
+      const subfolder = task.subfolder ? `MELUNE/${task.subfolder}` : 'MIYIN';
 
       task.status = 'downloading';
       task.stageDetail = '连接下载服务器…';
@@ -669,7 +669,7 @@ export const useDesktopDownloadStore = defineStore('desktopDownloads', () => {
     const ui = useUiStore();
     const targetDir = downloadDir.value.trim();
     if (!targetDir) {
-      ui.showToast('默认下载目录（Music/MELUNE）已自动包含在本地音乐扫描范围内');
+      ui.showToast('默认下载目录（Music/MIYIN）已自动包含在本地音乐扫描范围内');
       return true;
     }
     const existing = await echoSystem.kvGetJson<string[]>(LOCAL_FOLDERS_KV_KEY, []).catch(() => []);

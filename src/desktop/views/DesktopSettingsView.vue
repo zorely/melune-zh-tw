@@ -227,7 +227,7 @@ const categories = computed<
     icon: iconInfoCircle,
     gradient: 'linear-gradient(135deg, #3456be 0%, #fa2d48 100%)',
     keywords:
-      'network update mirror channel stable beta github about brand philosophy author haydenxue xhd2005 melune changelog diagnostics disclaimer 更新 镜像 渠道 关于 弥音 品牌释义 作者 官网 日志 诊断',
+      'network update mirror channel stable beta github about brand philosophy author haydenxue xhd2005 melune changelog diagnostics disclaimer 更新 镜像 渠道 关于 迷音 品牌释义 作者 官网 日志 诊断',
   },
 ]);
 
@@ -1115,7 +1115,7 @@ function bandHeightPct(db: number): number {
                       <Icon v-if="settings.desktopFontFamily === f.id" :icon="iconCheck" class="w-4 h-4 am-accent-text" />
                     </div>
                     <div class="text-[12px] text-[var(--text-secondary)] mt-1 truncate" :style="{ fontFamily: f.previewFont }">
-                      弥音 · MELUNE Hi-Res 175Hz
+                      迷音 · MIYIN Hi-Res 175Hz
                     </div>
                   </button>
                 </div>

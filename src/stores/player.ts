@@ -35,6 +35,7 @@ import {
 } from '@/constants/songEffects';
 import { decidePlaybackRecovery, MAX_STREAM_RECOVERY_ATTEMPTS } from '@/services/playback/playbackRecovery';
 import { fetchLyricsForSong } from '@/services/playback/krcParser';
+import { convertToTraditional, ensureZhConvertLoaded, isZhConvertReady, zhConvertVersion } from '@/utils/zhConvert';
 import { DEFAULT_APPLE_PALETTE, extractPaletteFromCoverUrl, resolveAccentForeground } from '@/services/playback/coverPalette';
 import { getTrackKey } from '@/services/playback/trackUtils';
 import { pluginRuntime } from '@/services/plugins/pluginRuntime';
@@ -190,7 +191,9 @@ export const usePlayerStore = defineStore('player', () => {
   const songEffectFallbackForCurrent = ref<boolean>(false);
   const palette = ref<CoverPalette>(DEFAULT_APPLE_PALETTE);
 
-  const lyrics = ref<ParsedLyrics>({
+  // Raw lyrics exactly as fetched (usually Simplified). The exported
+  // `lyrics` computed below optionally converts them to Taiwan Traditional.
+  const rawLyrics = ref<ParsedLyrics>({
     lines: [],
     hasWordTiming: false,
     hasTranslation: false,
@@ -342,6 +345,30 @@ export const usePlayerStore = defineStore('player', () => {
 
   const settingsStore = useSettingsStore();
   const statsStore = useStatsStore();
+
+  const lyrics = computed<ParsedLyrics>(() => {
+    const raw = rawLyrics.value;
+    if (!settingsStore.lyricsToTraditional || raw.lines.length === 0) return raw;
+    // Track dictionary readiness so this recomputes once the lazy
+    // OpenCC chunk arrives; until then show the original text.
+    void zhConvertVersion.value;
+    if (!isZhConvertReady()) {
+      void ensureZhConvertLoaded();
+      return raw;
+    }
+    return {
+      ...raw,
+      lines: raw.lines.map((line) => ({
+        ...line,
+        text: convertToTraditional(line.text),
+        translation: line.translation ? convertToTraditional(line.translation) : line.translation,
+        // romanization is phonetic (pinyin/romaji): never converted
+        words: line.words
+          ? line.words.map((word) => ({ ...word, text: convertToTraditional(word.text) }))
+          : line.words,
+      })),
+    };
+  });
   const accountsStore = useAccountsStore();
 
   const currentSong = computed<Song | null>(() => {
@@ -1526,9 +1553,9 @@ export const usePlayerStore = defineStore('player', () => {
           needsRecoveryResumeOnPlay = true;
           playbackStalledReason.value = 'error';
           const nasMsg = /401|unauthorized/i.test(rawErr)
-            ? '电脑配对令牌已失效，请在「弥音接力」重新扫码配对'
+            ? '电脑配对令牌已失效，请在「迷音接力」重新扫码配对'
             : /503/i.test(rawErr)
-              ? '电脑端已关闭「弥音接力」插件，请重新开启'
+              ? '电脑端已关闭「迷音接力」插件，请重新开启'
               : /404/i.test(rawErr)
                 ? '电脑本地文件已移动或尚未同步索引，请在电脑端刷新本地曲库'
                 : '电脑无损 NAS 连接中断，请确认与电脑处于同一 Wi-Fi';
@@ -1867,12 +1894,12 @@ export const usePlayerStore = defineStore('player', () => {
 
   async function loadLyrics(song: Song) {
     lyricsLoading.value = true;
-    lyrics.value = { lines: [], hasWordTiming: false, hasTranslation: false, source: 'none' };
+    rawLyrics.value = { lines: [], hasWordTiming: false, hasTranslation: false, source: 'none' };
     const reqSeq = trackSeq;
     try {
       const parsed = await fetchLyricsForSong(song);
       if (reqSeq === trackSeq) {
-        lyrics.value = parsed;
+        rawLyrics.value = parsed;
       }
     } finally {
       if (reqSeq === trackSeq) lyricsLoading.value = false;

@@ -98,11 +98,11 @@ describe('v2.4.8 Auto-Update Settings & Trilingual Keys', () => {
     setActivePinia(createPinia());
   });
 
-  it('defaults autoCheckUpdate to true and persists across snapshots', async () => {
+  it('defaults autoCheckUpdate to false (zh-TW fork: no upstream overwrite) and persists across snapshots', async () => {
     const settings = useSettingsStore();
-    expect(settings.autoCheckUpdate).toBe(true);
-    await settings.importSnapshot({ autoCheckUpdate: false });
-    expect(settings.exportSnapshot().autoCheckUpdate).toBe(false);
+    expect(settings.autoCheckUpdate).toBe(false);
+    await settings.importSnapshot({ autoCheckUpdate: true });
+    expect(settings.exportSnapshot().autoCheckUpdate).toBe(true);
   });
 
   it('provides complete zh-CN, zh-TW, and en copy for update & OEM note keys', () => {

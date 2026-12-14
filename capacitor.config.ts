@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.xhd2005.puretone',
-  appName: 'MELUNE',
+  appId: 'tw.zorely.miyin',
+  appName: '迷音',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

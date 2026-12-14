@@ -757,7 +757,7 @@ onUnmounted(() => {
       <div class="tv-brand" data-tv-brand>
         <PureToneMark :size="32" class="tv-brand-logo shrink-0" />
         <div class="flex flex-col leading-none">
-          <span class="tv-brand-name">弥音</span>
+          <span class="tv-brand-name">迷音</span>
           <span class="tv-brand-en">MELUNE TV</span>
         </div>
       </div>
@@ -1686,7 +1686,7 @@ onUnmounted(() => {
         </span>
         <span class="min-w-0 flex-1">
           <span class="block text-[14.5px] font-bold text-white truncate">
-            {{ player.currentSong?.title || '弥音 MELUNE TV' }}
+            {{ player.currentSong?.title || '迷音 MIYIN TV' }}
           </span>
           <span class="block text-[12px] text-white/62 truncate">
             {{ currentLyricSnippet }}
@@ -1751,13 +1751,13 @@ onUnmounted(() => {
 
         <div class="flex-1 min-w-0 space-y-3">
           <div class="text-[22px] font-extrabold text-white">
-            {{ activeModal === 'login' ? '手机扫码登录弥音 TV' : '手机无线遥控客厅点歌' }}
+            {{ activeModal === 'login' ? '手机扫码登录迷音 TV' : '手机无线遥控客厅点歌' }}
           </div>
           <p class="text-[14px] text-white/72 m-0 leading-relaxed">
             {{
               activeModal === 'login'
                 ? loginQrStatus
-                : '在手机端打开 弥音 → 弥音接力 → 扫一扫，即可把客厅电视当无线点歌台，远程选歌、推队列、切 KTV 伴奏。'
+                : '在手机端打开 迷音 → 迷音接力 → 扫一扫，即可把客厅电视当无线点歌台，远程选歌、推队列、切 KTV 伴奏。'
             }}
           </p>
           <div v-if="activeModal === 'remote'" class="flex flex-wrap gap-2 text-[13px] font-mono">

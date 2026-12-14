@@ -1,0 +1,1 @@
+{"bundle":{"resources":{"icons/icon.ico":"melune-squircle-v281.ico","resources/WebView2Loader.dll":"WebView2Loader.dll"},"targets":["nsis"],"windows":{"nsis":{"displayLanguageSelector":false,"installerHooks":"nsis/hooks.nsh","installerIcon":"icons/icon.ico","languages":["TradChinese","SimpChinese","English"]}}}}

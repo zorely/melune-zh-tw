@@ -1,0 +1,1 @@
+{"bundle":{"macOS":{"minimumSystemVersion":"11.0","signingIdentity":"-"},"targets":["app","dmg"]}}

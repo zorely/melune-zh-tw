@@ -95,6 +95,12 @@ export interface LocalAudioTrackInfo {
   coverUrl?: string;
 }
 
+/** Local lyrics read from the audio file itself / a sidecar .lrc next to it. */
+export interface LocalLyricsResult {
+  embeddedLyrics: string | null;
+  sidecarLyrics: string | null;
+}
+
 export interface LocalAudioFolderInfo {
   name: string;
   path?: string;
@@ -281,6 +287,7 @@ export interface EchoSystemPluginInterface {
   readAudioFileSliceBase64(options: { uri: string; offset: number; length: number }): Promise<FileSliceBase64Result>;
   scanUploadFolderPaths(options: { treeUri: string }): Promise<ScanUploadFolderResult>;
   scanLocalAudio(options?: LocalAudioScanOptions): Promise<LocalAudioScanResult>;
+  readLocalLyrics(options: { uri: string }): Promise<LocalLyricsResult>;
   downloadAudioFile(options: DownloadAudioFileOptions): Promise<DownloadAudioFileResult>;
   cancelAudioDownload(options: { taskId: string }): Promise<{ cancelled: boolean }>;
   isIgnoringBatteryOptimizations(): Promise<{ ignored: boolean }>;
@@ -810,6 +817,30 @@ export const echoSystem = {
       return {
         ...t,
         coverUrl: t.coverDataUrl || t.coverUrl || (t.coverFilePath ? tauriConvertFileSrc(t.coverFilePath) : ''),
+      };
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * Read lyrics belonging to a local audio file: embedded tag lyrics and/or
+   * a sidecar .lrc. Desktop passes a filesystem path, Android a content/file
+   * URI. Returns null when unsupported or on any native failure.
+   */
+  async readLocalLyrics(pathOrUri: string): Promise<LocalLyricsResult | null> {
+    const target = String(pathOrUri || '').trim();
+    if (!target) return null;
+    try {
+      const res = isDesktopRuntime()
+        ? await tauriSystemBridge.readLocalLyrics(target)
+        : Capacitor.isNativePlatform()
+          ? await EchoSystemNative.readLocalLyrics({ uri: target })
+          : null;
+      if (!res) return null;
+      return {
+        embeddedLyrics: typeof res.embeddedLyrics === 'string' && res.embeddedLyrics.trim() ? res.embeddedLyrics : null,
+        sidecarLyrics: typeof res.sidecarLyrics === 'string' && res.sidecarLyrics.trim() ? res.sidecarLyrics : null,
       };
     } catch {
       return null;

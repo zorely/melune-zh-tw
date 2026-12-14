@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">MELUNE</string>
-    <string name="title_activity_main">MELUNE</string>
+    <string name="app_name">迷音</string>
+    <string name="title_activity_main">迷音</string>
     <string name="package_name">com.xhd2005.puretone</string>
     <string name="custom_url_scheme">com.xhd2005.puretone</string>
     <string name="widget_description">MELUNE 4×2 Music Player Widget</string>

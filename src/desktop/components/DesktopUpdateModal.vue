@@ -252,7 +252,7 @@ function closeModal() {
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2 flex-wrap">
                 <h2 class="text-[18px] font-bold tracking-tight text-[var(--text-primary)] m-0">
-                  发现弥音 PC 新版本
+                  发现迷音 PC 新版本
                 </h2>
                 <span
                   class="px-2 py-0.5 rounded-full text-[11px] font-bold"

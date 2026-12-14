@@ -814,7 +814,17 @@ fn echo_sys_set_theme(app: AppHandle, dark: bool) {
         let maximized = win.is_maximized().unwrap_or(false);
         apply_windows_rounded_corners(&win, !maximized);
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = dark;
+        let _ = window_vibrancy::apply_vibrancy(
+            &win,
+            window_vibrancy::NSVisualEffectMaterial::HudWindow,
+            None,
+            Some(16.0),
+        );
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         let _ = (&app, dark);
     }
@@ -1394,6 +1404,7 @@ pub fn run() {
             local_media::echo_sys_import_dropped_audio,
             local_media::echo_sys_scan_local_audio,
             local_media::echo_sys_read_cover_data_url,
+            local_media::echo_sys_read_local_lyrics,
             local_media::echo_sys_download_audio,
             local_media::echo_sys_cancel_download,
             local_media::echo_sys_probe_upload_file,

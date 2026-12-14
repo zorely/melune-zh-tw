@@ -126,6 +126,6 @@ export const PLUGIN_PERMISSION_META: Record<MelunePermission, { label: string; d
   'lifecycle.launch': { label: '启动与登录事件', desc: '允许按扩展内用户开关响应应用启动或登录完成事件' },
   'player.control': { label: '播放控制与队列', desc: '允许读取播放状态、定时暂停或直接播放扩展导入的曲目队列' },
   'media.local': { label: '本机音频只读扫描', desc: '仅通过系统 MediaStore 只读扫描本机音频并本地播放，绝不修改或删除文件' },
-  'media.download': { label: '本地音乐保存与下载', desc: '仅将用户主动点选下载的音频与歌词保存至 Music/MELUNE 或用户自选的 SAF 目录' },
+  'media.download': { label: '本地音乐保存与下载', desc: '仅将用户主动点选下载的音频与歌词保存至 Music/MIYIN 或用户自选的 SAF 目录' },
   'device.connect': { label: '多端局域网接力与云同步', desc: '允许开启本机局域网发现、手机遥控与 WebDAV 听歌档案同步，停用插件即完全休眠端口' },
 };

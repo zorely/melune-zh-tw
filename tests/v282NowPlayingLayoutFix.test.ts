@@ -94,12 +94,12 @@ describe('MELUNE v2.8.2 Android Hotfix — Zero-Overlap NowPlaying Cover & Top-B
 
     expect(pkg.version).toBe('2.8.3');
     expect(FALLBACK_APP_VERSION).toBe('2.8.3');
-    expect(gradle).toContain('applicationId "com.xhd2005.puretone"');
+    expect(gradle).toContain('applicationId "tw.zorely.miyin"');
     expect(gradle).toContain('versionCode 80');
     expect(gradle).toContain('versionName "2.8.3"');
 
     // Desktop remains isolated at 2.8.1 (no redundant desktop release)
-    expect(tauriConf.identifier).toBe('com.xhd2005.puretone');
+    expect(tauriConf.identifier).toBe('tw.zorely.miyin');
     expect(tauriConf.version).toBe('2.8.3');
     expect(cargo).toContain('version = "2.8.3"');
     expect(compareSemver('2.8.2', '2.8.1')).toBeGreaterThan(0);

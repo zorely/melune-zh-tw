@@ -20,13 +20,13 @@ import {
 
 describe('v2.4.6 Brand Philosophy & Splash Replay', () => {
   it('stores the verbatim 5-line 弥音 · MELUNE brand manifesto in zh-CN and localized variants', () => {
-    expect(zhCN['app.fullName']).toBe('弥音 · MELUNE');
+    expect(zhCN['app.fullName']).toBe('迷音 · MIYIN');
     expect(zhCN['about.miLine']).toBe('弥，是绵延，是充盈，也是声音穿越时间后的余韵。');
     expect(zhCN['about.yinLine']).toBe('音，是旋律，是情感，也是每个人独一无二的精神世界。');
-    expect(zhCN['about.vision']).toBe('弥音，希望让每一段旋律都拥有自己的空间，让每一种情绪都能找到共鸣。');
+    expect(zhCN['about.vision']).toBe('迷音，希望让每一段旋律都拥有自己的空间，让每一种情绪都能找到共鸣。');
     expect(zhCN['about.closing']).toBe('音乐终会停止，余音却可以绵延。');
     expect(zhCN['splash.headline']).toBe('音乐终会停止，余音却可以绵延。');
-    expect(zhCN['about.replaySplash']).toBe('重温弥音开屏');
+    expect(zhCN['about.replaySplash']).toBe('重温迷音开屏');
 
     for (const dict of [zhTW, enUS]) {
       expect(dict['splash.headline'].length).toBeGreaterThan(8);

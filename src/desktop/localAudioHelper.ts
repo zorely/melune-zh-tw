@@ -3,9 +3,10 @@ import { echoSystem } from '@/native/echoSystem';
 import { isDesktopRuntime, tauriConvertFileSrc } from '@/platform/runtime';
 import type { AudioQuality, Song } from '@/types/music';
 
-export const LOCAL_AUDIO_EXTENSIONS = ['flac', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'alac', 'dsf', 'dff', 'dsd'] as const;
+export const LOCAL_AUDIO_EXTENSIONS = ['flac', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'alac', 'aiff', 'aif', 'ac3', 'eac3', 'mp4', 'dsf', 'dff', 'dsd'] as const;
 const AUDIO_EXT_SET = new Set<string>(LOCAL_AUDIO_EXTENSIONS);
-const LOSSLESS_EXT_SET = new Set<string>(['flac', 'wav', 'alac', 'dsf', 'dff', 'dsd']);
+// m4a/mp4/ac3/eac3 are typically lossy containers/codecs: playable, but never labelled lossless/ALAC.
+const LOSSLESS_EXT_SET = new Set<string>(['flac', 'wav', 'alac', 'aiff', 'aif', 'dsf', 'dff', 'dsd']);
 const DSD_EXT_SET = new Set<string>(['dsf', 'dff', 'dsd']);
 const MAX_DROPPED_FILE_BYTES = 600 * 1024 * 1024;
 

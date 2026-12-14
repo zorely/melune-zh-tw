@@ -70,7 +70,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:host="ext"
-                    android:scheme="melune" />
+                    android:scheme="miyin" />
             </intent-filter>
         </activity>
 
@@ -136,7 +136,7 @@
             android:name=".overlay.DesktopLyricsUnlockReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.xhd2005.puretone.ACTION_UNLOCK_DESKTOP_LYRICS" />
+                <action android:name="tw.zorely.miyin.ACTION_UNLOCK_DESKTOP_LYRICS" />
             </intent-filter>
         </receiver>
 

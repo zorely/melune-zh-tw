@@ -59,7 +59,7 @@ export function normalizeRegistryUrl(rawInput: string): string {
  */
 export function parseMeluneExtensionDeepLink(rawUri: string): PendingPluginInstallIntent | null {
   const clean = String(rawUri || '').trim();
-  if (!clean.toLowerCase().startsWith('melune://')) return null;
+  if (!/^miyin:\/\//i.test(clean) && !/^melune:\/\//i.test(clean)) return null; // accept upstream melune:// links too
 
   let parsed: URL;
   try {
@@ -68,7 +68,8 @@ export function parseMeluneExtensionDeepLink(rawUri: string): PendingPluginInsta
     return null;
   }
 
-  if (parsed.protocol.toLowerCase() !== 'melune:') return null;
+  const protocol = parsed.protocol.toLowerCase();
+  if (protocol !== 'miyin:' && protocol !== 'melune:') return null;
   if (parsed.hostname.toLowerCase() !== 'ext') return null;
 
   const actionPath = parsed.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
@@ -102,7 +103,7 @@ export function buildMelunePluginShareLink(registryUrl: string, pluginId?: strin
   const norm = normalizeRegistryUrl(registryUrl);
   if (!norm) return '';
   if (pluginId) {
-    return `melune://ext/install?registry=${encodeURIComponent(norm)}&id=${encodeURIComponent(pluginId)}`;
+    return `miyin://ext/install?registry=${encodeURIComponent(norm)}&id=${encodeURIComponent(pluginId)}`;
   }
-  return `melune://ext/registry?url=${encodeURIComponent(norm)}`;
+  return `miyin://ext/registry?url=${encodeURIComponent(norm)}`;
 }

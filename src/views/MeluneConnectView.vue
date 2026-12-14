@@ -96,7 +96,7 @@ async function handleScanQrConnect() {
       if (qr.error) ui.showToast(qr.error, 3000);
       return;
     }
-    const res = await connect.pairByQrContent(qr.content, '弥音手机版');
+    const res = await connect.pairByQrContent(qr.content, '迷音手机版');
     if (res.ok && res.host) {
       echoSystem.haptic('success');
       ui.showToast(`已扫码连接「${res.host.deviceName}」`);
@@ -117,7 +117,7 @@ async function handleManualPair() {
       hostIp: manualIp.value,
       port: 43828,
       pin: manualPin.value,
-      clientDeviceName: '弥音手机版',
+      clientDeviceName: '迷音手机版',
     });
     if (res.ok) {
       echoSystem.haptic('success');
@@ -228,7 +228,7 @@ async function syncWebDavNow() {
         >
           <Icon :icon="iconChevronLeft" class="w-5.5 h-5.5" />
         </button>
-        <span class="text-[16px] font-bold truncate">弥音接力 · PC 联动</span>
+        <span class="text-[16px] font-bold truncate">迷音接力 · PC 联动</span>
         <button
           type="button"
           class="w-9 h-9 rounded-full border-0 bg-transparent flex items-center justify-center text-[var(--text-secondary)] am-tap shrink-0"
@@ -311,7 +311,7 @@ async function syncWebDavNow() {
                 {{ remotePb.title || '电脑等待播放' }}
               </div>
               <div class="text-[12px] truncate" style="color: var(--ml-hero-sub);">
-                {{ remotePb.artist || '弥音 PC' }}
+                {{ remotePb.artist || '迷音 PC' }}
               </div>
               <div v-if="remotePb.lyricLine" class="text-[11px] am-accent-text truncate mt-0.5">
                 {{ remotePb.lyricLine }}
@@ -417,7 +417,7 @@ async function syncWebDavNow() {
               扫一扫即刻连接电脑
             </div>
             <p class="m-0 mt-1 text-[12px] leading-relaxed" style="color: var(--ml-hero-sub);">
-              打开电脑端「弥音接力」二维码对准一扫即可配对，无需手填 IP；同 Wi-Fi 登录同账号亦会自动免密互认。
+              打开电脑端「迷音接力」二维码对准一扫即可配对，无需手填 IP；同 Wi-Fi 登录同账号亦会自动免密互认。
             </p>
           </div>
         </div>
@@ -437,7 +437,7 @@ async function syncWebDavNow() {
       <!-- Auto-Discovered LAN PCs + Collapsible Manual Fallback -->
       <section class="rounded-[18px] p-4 bg-[var(--bg-card)] border border-[var(--hairline)] space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[13.5px] font-bold">局域网自动发现的弥音电脑</span>
+          <span class="text-[13.5px] font-bold">局域网自动发现的迷音电脑</span>
           <span class="text-[11px] text-[var(--text-tertiary)] tabular-nums">
             {{ connect.discoveredHosts.length }} 台在线
           </span>
@@ -462,7 +462,7 @@ async function syncWebDavNow() {
           </button>
         </div>
         <p v-else class="m-0 text-[12px] text-[var(--text-secondary)] leading-relaxed">
-          在同一 Wi-Fi 下启用电脑端「弥音接力」插件后将自动出现在此列表。
+          在同一 Wi-Fi 下启用电脑端「迷音接力」插件后将自动出现在此列表。
         </p>
 
         <!-- Collapsible Manual IP / PIN Fallback (Strict min-w-0 w-full for zero overflow!) -->

@@ -66,9 +66,9 @@ export function getLocalClientPlatform(): string {
 
 export function getDefaultLocalClientName(): string {
   const plat = getLocalClientPlatform();
-  if (plat === 'desktop') return '弥音电脑端';
-  if (plat === 'android-tablet') return '弥音平板端';
-  return '弥音手机端';
+  if (plat === 'desktop') return '迷音电脑端';
+  if (plat === 'android-tablet') return '迷音平板端';
+  return '迷音手机端';
 }
 
 export const PAUSE_CONTINUE_WINDOW_MS = 15 * 60 * 1000;
@@ -491,7 +491,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
       (next === 'offline' || next === 'auth_expired' || next === 'pc_disabled' || next === 'disconnected') &&
       disconnectReason
     ) {
-      const hostName = activeRemoteHost.value?.deviceName || '弥音 PC';
+      const hostName = activeRemoteHost.value?.deviceName || '迷音 PC';
       disconnectNoticeSeq += 1;
       lastDisconnectNotice.value = {
         deviceName: hostName,
@@ -937,7 +937,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
           fileName: String(d.fileName || ''),
           path: String(d.path || ''),
           sizeBytes: Number(d.sizeBytes || 0),
-          fromDeviceName: String(d.fromDeviceName || '弥音电脑端'),
+          fromDeviceName: String(d.fromDeviceName || '迷音电脑端'),
           autoPlay: Boolean(d.autoPlay),
         };
         receivedTracks.value = [rec, ...receivedTracks.value].slice(0, 20);
@@ -954,7 +954,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
           kind: 'connect',
           title: '设备已连接本机',
           subtitle: String(d.hostIp || ''),
-          deviceName: String(d.deviceName || '弥音设备'),
+          deviceName: String(d.deviceName || '迷音设备'),
         });
         handlers.onPeerConnected?.(d as unknown as ConnectPeerInfo);
       } else if (ev.type === 'peer-disconnected') {
@@ -1089,7 +1089,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
             title: activeSong.title,
             artist: activeSong.artist,
             coverUrl: activeSong.coverUrl,
-            fromDeviceName: ev.fromDeviceName || '弥音手机端',
+            fromDeviceName: ev.fromDeviceName || '迷音手机端',
             queue,
             currentIndex: idx,
             positionMs: Number(p.positionMs ?? 0),
@@ -1111,7 +1111,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
           kind: 'pull',
           title: `收到接力播放`,
           subtitle: activeSong ? `${activeSong.title} · ${activeSong.artist}` : `${queue.length} 首队列`,
-          deviceName: ev.fromDeviceName || '弥音设备',
+          deviceName: ev.fromDeviceName || '迷音设备',
         });
       });
       await tauriConnectBridge.onHandoffPulled((ev) => {
@@ -1122,7 +1122,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
           kind: 'push',
           title: '播放已流转出去',
           subtitle: `继续在「${ev.toDeviceName}」播放`,
-          deviceName: ev.toDeviceName || '弥音设备',
+          deviceName: ev.toDeviceName || '迷音设备',
         });
       });
       await tauriConnectBridge.onQueueInsertNext((ev) => {
@@ -1134,9 +1134,9 @@ export const useConnectStore = defineStore('meluneConnect', () => {
             kind: 'insert_next',
             title: '对方插播下一首',
             subtitle: `${s.title} · ${s.artist}`,
-            deviceName: ev.fromDeviceName || '弥音设备',
+            deviceName: ev.fromDeviceName || '迷音设备',
           });
-          handlers.onQueueInsertNext?.(s, ev.fromDeviceName || '弥音设备');
+          handlers.onQueueInsertNext?.(s, ev.fromDeviceName || '迷音设备');
         }
       });
       await tauriConnectBridge.onStatsMerge((ev) => {
@@ -1150,7 +1150,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
           kind: 'transfer',
           title: '收到无线无损曲目',
           subtitle: ev.fileName,
-          deviceName: ev.fromDeviceName || '弥音设备',
+          deviceName: ev.fromDeviceName || '迷音设备',
         });
         handlers.onTrackReceived?.(ev);
       });
@@ -1161,7 +1161,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
           kind: 'connect',
           title: '设备已连接本机',
           subtitle: peer.hostIp || '',
-          deviceName: peer.deviceName || '弥音设备',
+          deviceName: peer.deviceName || '迷音设备',
         });
         handlers.onPeerConnected?.(peer);
       });
@@ -1172,7 +1172,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
           kind: 'disconnect',
           title: '设备已断开',
           subtitle: ev.reason || '',
-          deviceName: ev.deviceName || '弥音设备',
+          deviceName: ev.deviceName || '迷音设备',
         });
         handlers.onPeerDisconnected?.(ev);
       });
@@ -1523,7 +1523,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
         remoteStatus.value = null;
         transitionConnectionState(
           'pc_disabled',
-          '电脑端已停用「弥音接力」插件或关闭发现服务',
+          '电脑端已停用「迷音接力」插件或关闭发现服务',
           'pc_disabled',
         );
         return false;
@@ -1760,7 +1760,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
           lastActionError.value = '配对令牌已失效，请重新扫码配对';
           transitionConnectionState('auth_expired', lastActionError.value, 'auth_expired');
         } else if (res.status === 503) {
-          lastActionError.value = '电脑端未开启「弥音接力」插件';
+          lastActionError.value = '电脑端未开启「迷音接力」插件';
           transitionConnectionState('pc_disabled', lastActionError.value, 'pc_disabled');
         }
         return false;
@@ -1831,7 +1831,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
           lastActionError.value = '配对令牌已失效，请重新扫码配对';
           transitionConnectionState('auth_expired', lastActionError.value, 'auth_expired');
         } else if (res.status === 503) {
-          lastActionError.value = '电脑端已停用「弥音接力」插件';
+          lastActionError.value = '电脑端已停用「迷音接力」插件';
           transitionConnectionState('pc_disabled', lastActionError.value, 'pc_disabled');
         } else {
           lastActionError.value = `推送失败 (HTTP ${res.status})`;
@@ -1911,7 +1911,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
           lastActionError.value = '配对令牌已失效，请重新扫码配对';
           transitionConnectionState('auth_expired', lastActionError.value, 'auth_expired');
         } else if (res.status === 503) {
-          lastActionError.value = '电脑端已停用「弥音接力」插件';
+          lastActionError.value = '电脑端已停用「迷音接力」插件';
           transitionConnectionState('pc_disabled', lastActionError.value, 'pc_disabled');
         } else {
           lastActionError.value = `拉取队列失败 (HTTP ${res.status})`;
@@ -1936,7 +1936,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
     }
     let host = activeRemoteHost.value;
     if (!host) {
-      return { ok: false, message: '请先在「弥音接力」中连接手机或平板' };
+      return { ok: false, message: '请先在「迷音接力」中连接手机或平板' };
     }
     transferringTrack.value = true;
     try {
@@ -2040,7 +2040,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
       }
       activeRemoteHost.value = null;
       remoteStatus.value = null;
-      transitionConnectionState('disconnected', '「弥音接力」插件已停用，已断开多端连接', 'plugin_disabled');
+      transitionConnectionState('disconnected', '「迷音接力」插件已停用，已断开多端连接', 'plugin_disabled');
     }
   }
 
@@ -2096,8 +2096,8 @@ export const useConnectStore = defineStore('meluneConnect', () => {
           return { ok: false, message: '配对令牌已失效，请重新扫码配对' };
         }
         if (res.status === 503) {
-          transitionConnectionState('pc_disabled', '电脑端已停用「弥音接力」插件', 'pc_disabled');
-          return { ok: false, message: '电脑端已停用「弥音接力」插件' };
+          transitionConnectionState('pc_disabled', '电脑端已停用「迷音接力」插件', 'pc_disabled');
+          return { ok: false, message: '电脑端已停用「迷音接力」插件' };
         }
         return { ok: false, message: `同步失败 (HTTP ${res.status})` };
       } catch (err: any) {
@@ -2110,11 +2110,11 @@ export const useConnectStore = defineStore('meluneConnect', () => {
 
   async function pairByQrContent(
     rawQr: string,
-    clientDeviceName = '弥音手机端',
+    clientDeviceName = '迷音手机端',
   ): Promise<{ ok: boolean; host?: PairedConnectHost; error?: string }> {
     const parsed = parsePairingQrPayload(rawQr);
     if (!parsed) {
-      return { ok: false, error: '无法识别该二维码，请扫描电脑端「弥音接力」配对二维码' };
+      return { ok: false, error: '无法识别该二维码，请扫描电脑端「迷音接力」配对二维码' };
     }
     return pairWithHostByPin({
       hostIp: parsed.hostIp,
@@ -2168,7 +2168,7 @@ export const useConnectStore = defineStore('meluneConnect', () => {
           nasError.value = '配对令牌已失效，请重新扫码配对';
           transitionConnectionState('auth_expired', nasError.value, 'auth_expired');
         } else if (res.status === 503) {
-          nasError.value = '电脑端已停用「弥音接力」插件，请在电脑端重新开启';
+          nasError.value = '电脑端已停用「迷音接力」插件，请在电脑端重新开启';
           transitionConnectionState('pc_disabled', nasError.value, 'pc_disabled');
         } else {
           nasError.value = `读取电脑曲库失败 (HTTP ${res.status})`;

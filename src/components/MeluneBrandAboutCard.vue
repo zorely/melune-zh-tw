@@ -79,7 +79,7 @@ function openGithub() {
       <PureToneMark :size="props.variant === 'car' ? 46 : 52" class="ml-brand-logo shrink-0" />
       <div class="min-w-0 flex-1">
         <div class="ml-brand-title-row">
-          <h3 class="ml-brand-title">弥音 · MELUNE</h3>
+          <h3 class="ml-brand-title">迷音 · MIYIN</h3>
           <span class="ml-brand-ver">v{{ appVersion }} · GPL-3.0</span>
         </div>
         <p class="ml-brand-slogan">
@@ -90,8 +90,8 @@ function openGithub() {
 
     <div class="ml-brand-philosophy">
       <div class="ml-phil-item">
-        <span class="ml-phil-char">弥</span>
-        <span>满溢流转，随封面光影与多端场景自由呼吸</span>
+        <span class="ml-phil-char">迷</span>
+        <span>沉浸流轉，隨封面光影與多端場景自由呼吸</span>
       </div>
       <div class="ml-phil-item">
         <span class="ml-phil-char">音</span>
@@ -107,7 +107,7 @@ function openGithub() {
           <span class="ml-author-handle">@HaydenXue</span>
           <span class="ml-author-role">独立作者 · 开源维护</span>
         </div>
-        <div class="ml-author-repo">github.com/HaydenXue/puretone · 永久免费开源，严禁倒卖</div>
+        <div class="ml-author-repo">基於上游 github.com/HaydenXue/puretone（彌音 · MELUNE）· GPL-3.0 修改版，可與原版共存</div>
       </div>
     </div>
 

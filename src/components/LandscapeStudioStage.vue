@@ -596,6 +596,19 @@ onUnmounted(() => {
         </button>
 
         <button
+          v-if="rightPane === 'lyrics'"
+          type="button"
+          class="ls-chip-pill am-tap"
+          :class="{ 'is-on': settings.lyricsToTraditional }"
+          :aria-label="t('np.lyricsToTraditional')"
+          :aria-pressed="settings.lyricsToTraditional"
+          data-lyrics-to-traditional-btn
+          @click="settings.lyricsToTraditional = !settings.lyricsToTraditional; revealHud(true); echoSystem.haptic('selection')"
+        >
+          繁
+        </button>
+
+        <button
           v-if="rightPane === 'lyrics' && player.lyrics.hasTranslation"
           type="button"
           class="ls-chip-circle am-tap"

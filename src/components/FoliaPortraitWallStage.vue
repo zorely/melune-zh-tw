@@ -1156,7 +1156,7 @@ onUnmounted(() => {
               {{ player.currentSong?.title || '点选封面开始聆听' }}
             </div>
             <div class="text-[11px] text-white/65 truncate leading-tight mt-0.5">
-              {{ player.currentSong?.artist || '弥音 · Folia 封面视界' }}
+              {{ player.currentSong?.artist || '迷音 · Folia 封面视界' }}
             </div>
           </div>
           <button

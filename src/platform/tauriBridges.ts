@@ -24,6 +24,7 @@ import type {
   LocalAudioScanOptions,
   LocalAudioScanResult,
   LocalAudioTrackInfo,
+  LocalLyricsResult,
   PickedLocalFilesResult,
   PickedLocalFolderResult,
   ScanUploadFolderResult,
@@ -615,6 +616,9 @@ export const tauriSystemBridge = {
   },
   readCoverDataUrl(path: string): Promise<string | null> {
     return tauriInvoke<string | null>('echo_sys_read_cover_data_url', { path });
+  },
+  readLocalLyrics(path: string): Promise<LocalLyricsResult> {
+    return tauriInvoke<LocalLyricsResult>('echo_sys_read_local_lyrics', { path });
   },
   downloadAudioFile(options: DownloadAudioFileOptions): Promise<DownloadAudioFileResult> {
     return tauriInvoke<DownloadAudioFileResult>('echo_sys_download_audio', { options });

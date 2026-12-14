@@ -219,7 +219,7 @@ function onTouchCancel() {
         v-if="plugins.hasDeviceConnectCapability && connect.hasLivePeers"
         type="button"
         class="mini-btn relative am-tap"
-        aria-label="弥音接力 · 已发现电脑"
+        aria-label="迷音接力 · 已发现电脑"
         data-mini-connect-btn
         @click="ui.openConnectSheet()"
       >

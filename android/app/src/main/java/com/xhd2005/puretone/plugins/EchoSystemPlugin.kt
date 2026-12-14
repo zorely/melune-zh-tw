@@ -79,6 +79,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.OutputStream
+import java.nio.ByteBuffer
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -1119,6 +1120,12 @@ class EchoSystemPlugin : Plugin() {
                         "audio/m4a",
                         "audio/ogg",
                         "audio/aac",
+                        "audio/aiff",
+                        "audio/x-aiff",
+                        "audio/ac3",
+                        "audio/eac3",
+                        "audio/x-m4a",
+                        "audio/opus",
                         "application/ogg",
                     ),
                 )
@@ -1406,6 +1413,289 @@ class EchoSystemPlugin : Plugin() {
                 call.reject("读取音频分片失败: ${e.message}", e)
             }
         }
+    }
+
+    /**
+     * Local lyrics for one track: embedded tag lyrics (ID3 USLT/SYLT, FLAC Vorbis,
+     * MP4 \u00A9lyr, WAV/AIFF id3 chunk) plus a same-folder .lrc sidecar when reachable.
+     * Either field is JSON null when absent/unreachable; never rejects for a missing
+     * lyric, only for a missing uri parameter.
+     */
+    @PluginMethod
+    fun readLocalLyrics(call: PluginCall) {
+        val rawUri = call.getString("uri")?.trim().orEmpty()
+        if (rawUri.isEmpty()) {
+            call.reject("Missing uri")
+            return
+        }
+        ioExecutor.execute {
+            var embedded: String? = null
+            var sidecar: String? = null
+            try {
+                val uri = Uri.parse(rawUri)
+                embedded = runCatching { readEmbeddedLyrics(uri, rawUri) }.getOrNull()
+                sidecar = runCatching { readSidecarLyrics(uri, rawUri) }.getOrNull()
+            } catch (_: Exception) {
+            }
+            val result = JSObject()
+            if (embedded != null) {
+                result.put("embeddedLyrics", embedded)
+            } else {
+                result.put("embeddedLyrics", JSONObject.NULL)
+            }
+            if (sidecar != null) {
+                result.put("sidecarLyrics", sidecar)
+            } else {
+                result.put("sidecarLyrics", JSONObject.NULL)
+            }
+            call.resolve(result)
+        }
+    }
+
+    private fun readEmbeddedLyrics(uri: Uri, rawUri: String): String? {
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        return when {
+            scheme.isEmpty() || scheme == "file" -> {
+                val file = File(if (scheme == "file") (uri.path ?: rawUri) else rawUri)
+                if (!file.isFile) {
+                    null
+                } else {
+                    FileInputStream(file).use { fis ->
+                        extractLyricsFromChannel(fis.channel, file.length())
+                    }
+                }
+            }
+            scheme == "content" -> {
+                val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: return null
+                pfd.use {
+                    FileInputStream(it.fileDescriptor).use { fis ->
+                        val size = runCatching { fis.channel.size() }.getOrDefault(it.statSize)
+                        extractLyricsFromChannel(fis.channel, size)
+                    }
+                }
+            }
+            else -> null // http(s) etc.: local lyrics only
+        }
+    }
+
+    private fun extractLyricsFromChannel(channel: java.nio.channels.FileChannel, fileSize: Long): String? {
+        if (fileSize <= 0L) return null
+        return LocalAudioTagParser.extractEmbeddedLyrics(fileSize) { offset, length ->
+            runCatching {
+                channel.position(offset)
+                val buf = ByteArray(length)
+                val bb = ByteBuffer.wrap(buf)
+                var total = 0
+                while (total < length) {
+                    val n = channel.read(bb)
+                    if (n <= 0) break
+                    total += n
+                }
+                when {
+                    total <= 0 -> null
+                    total < length -> buf.copyOf(total)
+                    else -> buf
+                }
+            }.getOrNull()
+        }
+    }
+
+    private data class MediaStoreAudioInfo(
+        val dataPath: String,
+        val relativePath: String,
+        val displayName: String,
+    )
+
+    /** Normalizes media-documents uris (document/audio%3A123) to a MediaStore audio uri. */
+    private fun normalizeMediaStoreAudioUri(uri: Uri): Uri? {
+        if (uri.authority == "media") return uri
+        if (uri.authority == "com.android.providers.media.documents") {
+            val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull().orEmpty()
+            val id = docId.substringAfter("audio:", "").toLongOrNull() ?: return null
+            return ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+        }
+        return null
+    }
+
+    private fun queryMediaStoreAudioInfo(uri: Uri): MediaStoreAudioInfo? {
+        val mediaUri = normalizeMediaStoreAudioUri(uri) ?: return null
+        val cols = mutableListOf(OpenableColumns.DISPLAY_NAME)
+        @Suppress("DEPRECATION")
+        cols.add(MediaStore.Audio.Media.DATA)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            cols.add(MediaStore.Audio.Media.RELATIVE_PATH)
+        }
+        return runCatching {
+            context.contentResolver.query(mediaUri, cols.toTypedArray(), null, null, null)?.use { c ->
+                if (!c.moveToFirst()) return@use null
+                val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                @Suppress("DEPRECATION")
+                val dataIdx = c.getColumnIndex(MediaStore.Audio.Media.DATA)
+                val relIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    c.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                } else {
+                    -1
+                }
+                MediaStoreAudioInfo(
+                    dataPath = if (dataIdx >= 0) c.getString(dataIdx).orEmpty() else "",
+                    relativePath = if (relIdx >= 0) c.getString(relIdx).orEmpty() else "",
+                    displayName = if (nameIdx >= 0) c.getString(nameIdx).orEmpty() else "",
+                )
+            }
+        }.getOrNull()
+    }
+
+    private fun queryDisplayName(uri: Uri): String {
+        return runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) c.getString(idx).orEmpty() else ""
+                } else {
+                    ""
+                }
+            }.orEmpty()
+        }.getOrDefault("")
+    }
+
+    private fun readSidecarLyrics(uri: Uri, rawUri: String): String? {
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        val mediaInfo = if (scheme == "content") queryMediaStoreAudioInfo(uri) else null
+        val displayName = when {
+            mediaInfo != null && mediaInfo.displayName.isNotBlank() -> mediaInfo.displayName
+            scheme == "content" -> queryDisplayName(uri)
+                .ifBlank { uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':').orEmpty() }
+            else -> File(if (scheme == "file") (uri.path ?: rawUri) else rawUri).name
+        }
+        val baseName = displayName.substringBeforeLast('.', displayName).trim()
+        if (baseName.isEmpty()) return null
+        val sidecarNames = listOf("$baseName.lrc", "$baseName.LRC")
+
+        // 1) SAF tree document: sibling document inside the granted tree. This is the
+        //    only reliable route for SAF tracks (no filesystem path is exposed).
+        if (scheme == "content") {
+            readSafTreeSidecar(uri, sidecarNames)?.let { return it }
+        }
+
+        // 2) Real filesystem path: file:// / plain path, MediaStore DATA column, or an
+        //    external-storage document id. Scoped storage may still deny the read for
+        //    other apps' folders; that simply falls through to null.
+        val knownPath = when {
+            scheme.isEmpty() || scheme == "file" ->
+                if (scheme == "file") (uri.path ?: rawUri) else rawUri
+            mediaInfo != null && mediaInfo.dataPath.isNotBlank() -> mediaInfo.dataPath
+            scheme == "content" && uri.authority == "com.android.externalstorage.documents" ->
+                externalStoragePathFromDocId(
+                    runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull().orEmpty(),
+                )
+            else -> null
+        }
+        if (!knownPath.isNullOrBlank()) {
+            val parent = File(knownPath).parentFile
+            if (parent != null) {
+                for (name in sidecarNames) {
+                    readLyricsFileCapped(File(parent, name))?.let { return it }
+                }
+            }
+        }
+
+        // 3) MediaStore Files index lookup by folder + name (covers .lrc files that
+        //    MediaStore indexed even when direct file access is denied).
+        if (mediaInfo != null && mediaInfo.relativePath.isNotBlank()) {
+            readMediaStoreFilesSidecar(mediaInfo.relativePath, sidecarNames)?.let { return it }
+        }
+        return null
+    }
+
+    private fun readSafTreeSidecar(uri: Uri, sidecarNames: List<String>): String? {
+        if (!DocumentsContract.isTreeUri(uri)) return null
+        val authority = uri.authority ?: return null
+        val treeDocId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return null
+        val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+        if (docId == treeDocId) return null // uri points at the tree root, not a track
+        val slashIdx = docId.lastIndexOf('/')
+        val parentDocId = when {
+            slashIdx > 0 -> docId.substring(0, slashIdx)
+            docId.contains(':') -> docId.substringBefore(':') + ":"
+            else -> return null
+        }
+        val treeUri = DocumentsContract.buildTreeDocumentUri(authority, treeDocId)
+        for (name in sidecarNames) {
+            val siblingId = if (parentDocId.endsWith(":")) "$parentDocId$name" else "$parentDocId/$name"
+            val siblingUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, siblingId)
+            val text = runCatching {
+                context.contentResolver.openInputStream(siblingUri)?.use { readLyricsStreamCapped(it) }
+            }.getOrNull()
+            if (text != null) return text
+        }
+        return null
+    }
+
+    private fun externalStoragePathFromDocId(docId: String): String? {
+        val colonIdx = docId.indexOf(':')
+        if (colonIdx <= 0) return null
+        val volume = docId.substring(0, colonIdx)
+        val rel = docId.substring(colonIdx + 1).trimStart('/')
+        if (rel.isEmpty()) return null
+        val root = if (volume.equals("primary", ignoreCase = true)) {
+            "/storage/emulated/0"
+        } else {
+            "/storage/$volume"
+        }
+        return "$root/$rel"
+    }
+
+    private fun readMediaStoreFilesSidecar(relativePath: String, sidecarNames: List<String>): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val filesUri = MediaStore.Files.getContentUri("external")
+        val rel = if (relativePath.endsWith("/")) relativePath else "$relativePath/"
+        for (name in sidecarNames) {
+            val text = runCatching {
+                // Literal column names: RELATIVE_PATH/DISPLAY_NAME on the Files table.
+                context.contentResolver.query(
+                    filesUri,
+                    arrayOf("_id"),
+                    "relative_path = ? AND display_name = ?",
+                    arrayOf(rel, name),
+                    null,
+                )?.use { c ->
+                    if (!c.moveToFirst()) return@use null
+                    val id = c.getLong(0)
+                    val fileUri = ContentUris.withAppendedId(filesUri, id)
+                    context.contentResolver.openInputStream(fileUri)?.use { readLyricsStreamCapped(it) }
+                }
+            }.getOrNull()
+            if (text != null) return text
+        }
+        return null
+    }
+
+    private fun readLyricsFileCapped(file: File): String? {
+        if (!file.isFile || file.length() <= 0L) return null
+        return runCatching {
+            FileInputStream(file).use { readLyricsStreamCapped(it) }
+        }.getOrNull()
+    }
+
+    private fun readLyricsStreamCapped(input: java.io.InputStream): String? {
+        val cap = 2 * 1024 * 1024
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(32 * 1024)
+        var total = 0
+        while (total < cap) {
+            val n = input.read(buf, 0, minOf(buf.size, cap - total))
+            if (n <= 0) break
+            out.write(buf, 0, n)
+            total += n
+        }
+        if (total == 0) return null
+        return LocalAudioTagParser.decodeLyricsBytes(out.toByteArray())
     }
 
     @PluginMethod
@@ -2971,12 +3261,17 @@ class EchoSystemPlugin : Plugin() {
         notifyListeners("audioDownloadProgress", data)
     }
 
-    private fun resolveAudioMime(ext: String): String = when (ext) {
+    private fun resolveAudioMime(ext: String): String = when (ext.lowercase()) {
         "flac" -> "audio/flac"
-        "ogg" -> "audio/ogg"
-        "m4a" -> "audio/mp4"
+        "ogg", "opus" -> "audio/ogg"
+        "m4a", "mp4", "alac" -> "audio/mp4"
         "wav" -> "audio/wav"
         "aac" -> "audio/aac"
+        "aiff", "aif" -> "audio/aiff"
+        "ac3" -> "audio/ac3"
+        "eac3" -> "audio/eac3"
+        "ape" -> "audio/x-ape"
+        "wma" -> "audio/x-ms-wma"
         else -> "audio/mpeg"
     }
 
@@ -4087,7 +4382,7 @@ class EchoSystemPlugin : Plugin() {
             return digest.joinToString("") { "%02x".format(it) }
         }
 
-        private val AUDIO_EXT_REGEX = Regex("\\.(flac|mp3|m4a|ogg|wav|aac|ape|opus|wma|alac|aiff|dsf|dff|dsd)$", RegexOption.IGNORE_CASE)
+        private val AUDIO_EXT_REGEX = Regex("\\.(flac|mp3|m4a|mp4|ogg|wav|aac|ape|opus|wma|alac|aiff|aif|eac3|ac3|dsf|dff|dsd)$", RegexOption.IGNORE_CASE)
         private val EXCLUDED_VOICE_EXT_REGEX = Regex("\\.(amr|awb|3gp|3gpp|mid|midi|slk|silk)$", RegexOption.IGNORE_CASE)
         private val QUALITY_BRACKET_REGEX = Regex(
             "[\\[\\(【（]\\s*(flac|hq|sq|hr|hi-?res|320k|128k|mp3|wav|m4a|lossless|无损|母带|高品|试听|伴奏)?\\s*(flac|hq|sq|hr|hi-?res|320k|128k|lossless|无损|母带|高品)\\s*[\\]\\)】）]",
@@ -4379,27 +4674,46 @@ class EchoSystemPlugin : Plugin() {
         fun inferAudioFormatLabel(displayName: String?, mimeType: String?): String {
             val name = displayName?.trim()?.lowercase().orEmpty()
             val ext = name.substringAfterLast('.', "")
+            val mime = mimeType?.trim()?.lowercase().orEmpty()
             return when (ext) {
                 "flac" -> "FLAC"
                 "mp3" -> "MP3"
-                "m4a", "alac" -> "M4A"
+                // .m4a alone cannot tell AAC from ALAC; only label the codec when the
+                // mime actually says so, otherwise keep the honest container label.
+                "m4a" -> when {
+                    mime.contains("alac") -> "ALAC"
+                    mime.contains("aac") || mime.contains("mp4a") -> "AAC"
+                    else -> "M4A"
+                }
+                "mp4" -> when {
+                    mime.contains("alac") -> "ALAC"
+                    mime.contains("aac") || mime.contains("mp4a") -> "AAC"
+                    else -> "MP4"
+                }
+                "alac" -> "ALAC"
                 "ogg" -> "OGG"
                 "wav" -> "WAV"
                 "aac" -> "AAC"
                 "ape" -> "APE"
                 "opus" -> "OPUS"
                 "wma" -> "WMA"
+                "aiff", "aif" -> "AIFF"
+                "ac3" -> "AC3"
+                "eac3" -> "EAC3"
                 "dsf", "dff", "dsd" -> "DSD"
-                else -> {
-                    val mime = mimeType?.trim()?.lowercase().orEmpty()
-                    when {
-                        mime.contains("flac") -> "FLAC"
-                        mime.contains("mpeg") || mime.contains("mp3") -> "MP3"
-                        mime.contains("mp4") || mime.contains("m4a") || mime.contains("aac") -> "M4A"
-                        mime.contains("ogg") -> "OGG"
-                        mime.contains("wav") -> "WAV"
-                        else -> "AUDIO"
-                    }
+                else -> when {
+                    mime.contains("flac") -> "FLAC"
+                    mime.contains("mpeg") || mime.contains("mp3") -> "MP3"
+                    mime.contains("alac") -> "ALAC"
+                    mime.contains("eac3") || mime.contains("ec-3") -> "EAC3"
+                    mime.contains("ac3") || mime.contains("ac-3") -> "AC3"
+                    mime.contains("aiff") -> "AIFF"
+                    mime.contains("aac") || mime.contains("mp4a") -> "AAC"
+                    mime.contains("mp4") || mime.contains("m4a") -> "M4A"
+                    mime.contains("opus") -> "OPUS"
+                    mime.contains("ogg") -> "OGG"
+                    mime.contains("wav") -> "WAV"
+                    else -> "AUDIO"
                 }
             }
         }

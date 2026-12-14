@@ -886,7 +886,7 @@ onUnmounted(() => {
       <button
         type="button"
         class="car-rail-brand"
-        aria-label="弥音 MELUNE 车机"
+        aria-label="迷音 MIYIN 车机"
         data-car-brand
         @click="selectTab('discover')"
       >
@@ -948,7 +948,7 @@ onUnmounted(() => {
         </button>
 
         <div class="car-meta-block">
-          <h1 class="car-song-title">{{ song?.title || '弥音 MELUNE' }}</h1>
+          <h1 class="car-song-title">{{ song?.title || '迷音 MIYIN' }}</h1>
           <p class="car-song-artist">{{ song?.artist || '车载驾驶舱 · 随时启程' }}</p>
         </div>
 
@@ -1705,7 +1705,7 @@ onUnmounted(() => {
             <div class="py-3.5 flex items-center justify-between gap-4">
               <div class="min-w-0">
                 <div class="text-[16px] font-bold">启动车机自动续播</div>
-                <div class="text-[12.5px] opacity-60 mt-0.5">上车打开弥音自动恢复上次歌单与播放进度</div>
+                <div class="text-[12.5px] opacity-60 mt-0.5">上车打开迷音自动恢复上次歌单与播放进度</div>
               </div>
               <input v-model="settings.carAutoResumeOnLaunch" type="checkbox" class="car-switch shrink-0" data-car-auto-resume-switch />
             </div>
@@ -1819,7 +1819,7 @@ onUnmounted(() => {
           <Icon v-else :icon="iconQrcode" class="w-16 h-16 text-neutral-400" />
         </div>
         <div class="flex-1 min-w-0 space-y-3">
-          <div class="text-[20px] font-extrabold">手机扫码登录弥音车机</div>
+          <div class="text-[20px] font-extrabold">手机扫码登录迷音车机</div>
           <p class="text-[13.5px] opacity-70 m-0 leading-relaxed">{{ qrStatus }}</p>
           <div class="flex flex-wrap items-center gap-2.5 pt-1">
             <button type="button" class="car-action-chip is-accent" @click="refreshCarLoginQr">
@@ -1892,7 +1892,7 @@ onUnmounted(() => {
         </div>
 
         <div class="w-full text-center min-w-0">
-          <div class="text-[21px] font-extrabold text-white truncate leading-snug">{{ song?.title || '弥音 MELUNE' }}</div>
+          <div class="text-[21px] font-extrabold text-white truncate leading-snug">{{ song?.title || '迷音 MIYIN' }}</div>
           <div class="text-[14px] text-white/68 truncate mt-0.5">{{ song?.artist || '车载沉浸舞台' }}</div>
         </div>
 

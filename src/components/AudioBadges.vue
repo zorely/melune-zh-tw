@@ -38,7 +38,6 @@ const hasAny = computed(
   <span v-if="hasAny" class="audio-badges" :class="`is-${size}`" data-audio-badges>
     <span v-if="showHiRes" class="audio-badge-hires" data-hires-badge>
       <span class="audio-badge-hires-main">Hi-Res</span>
-      <span class="audio-badge-hires-sub">AUDIO</span>
     </span>
     <span v-if="purchaseLabel" class="audio-badge-purchase" data-purchase-badge>{{ purchaseLabel }}</span>
     <span v-if="atmosLabel" class="audio-badge-atmos" data-atmos-badge>{{ atmosLabel }}</span>
@@ -74,20 +73,12 @@ const hasAny = computed(
   font-size: 11px;
   font-style: italic;
 }
-.audio-badge-hires-sub {
-  font-size: 6.5px;
-  letter-spacing: 0.32em;
-  margin-top: 1px;
-}
 .is-md .audio-badge-hires {
   padding: 5px 10px 4px;
   border-radius: 5px;
 }
 .is-md .audio-badge-hires-main {
   font-size: 15px;
-}
-.is-md .audio-badge-hires-sub {
-  font-size: 8px;
 }
 /* Self-drawn black purchase badge (text only, no Apple trademark artwork). */
 .audio-badge-purchase {

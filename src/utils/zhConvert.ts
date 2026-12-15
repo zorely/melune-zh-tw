@@ -65,6 +65,17 @@ export function ensureZhConvertLoaded(): Promise<void> {
  * (and triggers that load); read zhConvertVersion in a computed to
  * re-render once conversion becomes available.
  */
+/**
+ * Display-layer conversion for song title / artist / album names (v2.2):
+ * Simplified Chinese tags render as Taiwan Traditional only when the UI
+ * locale is zh-TW; other locales and English names pass through untouched.
+ * Never writes back to the file tag or the stored song object.
+ */
+export function convertDisplayText(text: string, effectiveLocale: string): string {
+  if (!text || effectiveLocale !== 'zh-TW') return text;
+  return convertToTraditional(text);
+}
+
 export function convertToTraditional(text: string): string {
   if (!text) return text;
   if (!converter) {

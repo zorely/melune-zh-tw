@@ -341,8 +341,8 @@ describe('MELUNE v2.7.2-beta.5 Flicker Fix, Audio Layout, Orb 3-Tier Return, Wea
     expect(pkg.version).toBe('2.8.3');
     expect(FALLBACK_APP_VERSION).toBe('2.8.3');
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 82');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.1"');
+    expect(gradle).toContain('versionCode 83');
+    expect(gradle).toContain('versionName "2.8.3-miyin.2.2"');
 
     const notes = extractVersionChangelog(read('CHANGELOG.md'), '2.7.2-beta.5');
     expect(notes).toContain('SegmentedControl.vue');

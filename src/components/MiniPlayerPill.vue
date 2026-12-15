@@ -56,7 +56,7 @@ const subtitleText = computed(() => {
   if (player.isBuffering) {
     return t('player.buffering');
   }
-  return player.currentSong?.artist || '';
+  return player.currentDisplayArtist || '';
 });
 
 function handlePrimaryPlayOrRetry() {
@@ -172,7 +172,7 @@ function onTouchCancel() {
           <img
             v-if="player.currentSong.coverUrl"
             :src="player.currentSong.coverUrl"
-            :alt="player.currentSong.title"
+            :alt="player.currentDisplayTitle"
             class="w-full h-full object-cover"
           />
           <div v-else class="w-full h-full flex items-center justify-center bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
@@ -182,7 +182,7 @@ function onTouchCancel() {
 
         <div class="flex-1 min-w-0 pr-1">
           <div class="text-[15px] font-semibold truncate leading-tight text-[var(--text-primary)]">
-            {{ player.currentSong.title }}
+            {{ player.currentDisplayTitle }}
           </div>
           <div
             class="text-[12px] truncate leading-tight mt-0.5 flex items-center gap-1"

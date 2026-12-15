@@ -677,7 +677,7 @@ onUnmounted(() => {
                     v-if="displayedCoverUrl"
                     :src="displayedCoverUrl"
                     decoding="async"
-                    :alt="player.currentSong.title"
+                    :alt="player.currentDisplayTitle"
                     class="w-full h-full object-cover"
                   />
                   <div v-else class="w-full h-full flex items-center justify-center bg-white/10 text-white/40">
@@ -694,7 +694,7 @@ onUnmounted(() => {
                         v-if="displayedCoverUrl"
                         :src="displayedCoverUrl"
                         decoding="async"
-                        :alt="player.currentSong.title"
+                        :alt="player.currentDisplayTitle"
                         class="w-full h-full object-cover"
                       />
                       <div v-else class="w-full h-full flex items-center justify-center bg-white/10 text-white/40">
@@ -731,7 +731,7 @@ onUnmounted(() => {
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="text-[14.5px] font-bold text-white truncate leading-tight">
-                    {{ player.currentSong.title }}
+                    {{ player.currentDisplayTitle }}
                   </span>
                   <span
                     v-if="player.sourceTag"
@@ -745,7 +745,7 @@ onUnmounted(() => {
                   class="inline-flex items-center gap-0.5 max-w-full bg-transparent border-0 p-0 text-[11.5px] text-white/65 active:text-white text-left"
                   @click="openCurrentArtist"
                 >
-                  <span class="truncate">{{ player.currentSong.artist }}</span>
+                  <span class="truncate">{{ player.currentDisplayArtist }}</span>
                   <Icon :icon="iconChevronRight" class="w-3 h-3 opacity-60 shrink-0" />
                 </button>
               </div>
@@ -892,8 +892,8 @@ onUnmounted(() => {
                     <img v-if="row.item.coverUrl" :src="row.item.coverUrl" loading="lazy" decoding="async" class="w-full h-full object-cover" alt="" />
                   </div>
                   <div class="min-w-0 flex-1">
-                    <div class="text-[13px] font-medium text-white truncate">{{ row.item.title }}</div>
-                    <div class="text-[11px] text-white/55 truncate">{{ row.item.artist }}</div>
+                    <div class="text-[13px] font-medium text-white truncate">{{ player.displayTextOf(row.item.title) }}</div>
+                    <div class="text-[11px] text-white/55 truncate">{{ player.displayTextOf(row.item.artist) }}</div>
                   </div>
                   <button
                     type="button"

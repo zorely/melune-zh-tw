@@ -8,6 +8,7 @@ import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore } from '@/stores/settings';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
+import { zhConvertVersion } from '@/utils/zhConvert';
 import {
   clampFoliaCamera,
   clampFoliaZoom,
@@ -652,7 +653,7 @@ function renderCanvasFrame() {
         targetCtx.textBaseline = 'bottom';
         targetCtx.textAlign = 'left';
         targetCtx.font = `600 10px ${SYSTEM_FONT}`;
-        const caption = wrapCanvasText(targetCtx, cell.song.title, size - 12, 1)[0] || '';
+        const caption = wrapCanvasText(targetCtx, player.displayTextOf(cell.song.title), size - 12, 1)[0] || '';
         if (caption) targetCtx.fillText(caption, sx + 6, sy + size - 6);
       }
 
@@ -776,14 +777,14 @@ function renderCanvasFrame() {
     ctx.textBaseline = 'top';
     ctx.font = `700 ${Math.round(Math.max(12, hw * 0.056))}px ${SYSTEM_FONT}`;
     ctx.fillStyle = '#ffffff';
-    const titleLines = wrapCanvasText(ctx, h.song.title, innerW, 1);
+    const titleLines = wrapCanvasText(ctx, player.displayTextOf(h.song.title), innerW, 1);
     if (titleLines[0]) {
       ctx.fillText(titleLines[0], hx + pad, hy + pad);
     }
 
     ctx.font = `500 ${Math.round(Math.max(10.5, hw * 0.044))}px ${SYSTEM_FONT}`;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
-    const artistLines = wrapCanvasText(ctx, h.song.artist || '', innerW, 1);
+    const artistLines = wrapCanvasText(ctx, player.displayTextOf(h.song.artist || ''), innerW, 1);
     if (artistLines[0]) {
       ctx.fillText(artistLines[0], hx + pad, hy + pad + Math.round(hw * 0.075));
     }
@@ -879,7 +880,7 @@ function renderCanvasFrame() {
     } else {
       ctx.font = `700 ${Math.round(Math.max(15, hw * 0.072))}px ${SYSTEM_FONT}`;
       ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-      const fallbackText = h.song.album || h.song.artist || t('np.mosaicNoLyrics');
+      const fallbackText = player.displayTextOf(h.song.album || h.song.artist || '') || t('np.mosaicNoLyrics');
       const wrapped = wrapCanvasText(ctx, fallbackText, innerW, 2);
       wrapped.forEach((line, idx) => {
         ctx.fillText(line, hx + pad, lyricTop + idx * lyricLineH);
@@ -1273,6 +1274,7 @@ watch(
     props.stageOptions?.contrast,
     props.stageOptions?.highlightGlow,
     props.stageOptions?.autoRecenter,
+    zhConvertVersion.value,
   ],
   () => {
     markDirty();
@@ -1330,8 +1332,8 @@ onUnmounted(() => {
         top: `${hoveredTileMeta.screenY}px`,
       }"
     >
-      <span class="font-semibold truncate max-w-[180px]">{{ hoveredTileMeta.song.title }}</span>
-      <span class="opacity-65 truncate max-w-[120px]">{{ hoveredTileMeta.song.artist }}</span>
+      <span class="font-semibold truncate max-w-[180px]">{{ player.displayTextOf(hoveredTileMeta.song.title) }}</span>
+      <span class="opacity-65 truncate max-w-[120px]">{{ player.displayTextOf(hoveredTileMeta.song.artist) }}</span>
     </div>
     <div
       v-else-if="hoveredTileMeta && cleanHeroMode"
@@ -1341,8 +1343,8 @@ onUnmounted(() => {
         top: `${hoveredTileMeta.screenY}px`,
       }"
     >
-      <span class="font-semibold truncate max-w-[180px]">{{ hoveredTileMeta.song.title }}</span>
-      <span class="opacity-65 truncate max-w-[120px]">{{ hoveredTileMeta.song.artist }}</span>
+      <span class="font-semibold truncate max-w-[180px]">{{ player.displayTextOf(hoveredTileMeta.song.title) }}</span>
+      <span class="opacity-65 truncate max-w-[120px]">{{ player.displayTextOf(hoveredTileMeta.song.artist) }}</span>
     </div>
 
     <div class="fc-bottom-pills">

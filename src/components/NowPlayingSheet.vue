@@ -1893,7 +1893,7 @@ onUnmounted(() => {
                 v-if="slotUrls[slotId]"
                 :src="slotUrls[slotId]"
                 decoding="async"
-                :alt="slotId === centerSlotId ? player.currentSong.title : ''"
+                :alt="slotId === centerSlotId ? player.currentDisplayTitle : ''"
                 class="art-layer w-full h-full object-cover"
               />
               <div
@@ -1931,9 +1931,9 @@ onUnmounted(() => {
             >
               <div ref="miniSlotRef" class="np-mini-slot" aria-hidden="true" />
               <div class="np-mini-meta min-w-0 flex-1">
-                <div class="text-[16px] font-semibold text-white truncate">{{ player.currentSong.title }}</div>
+                <div class="text-[16px] font-semibold text-white truncate">{{ player.currentDisplayTitle }}</div>
                 <div class="text-[13px] text-white/65 truncate flex items-center gap-1.5">
-                  <span class="truncate">{{ player.currentSong.artist }}</span>
+                  <span class="truncate">{{ player.currentDisplayArtist }}</span>
                   <span
                     v-if="player.sleepTimerBadge"
                     class="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px] font-semibold text-white/90 tabular-nums shrink-0 inline-flex items-center gap-0.5"
@@ -2079,14 +2079,14 @@ onUnmounted(() => {
             <div class="np-meta-row">
               <div class="min-w-0 flex-1 pr-3">
                 <h1 class="text-[22px] font-bold text-white truncate tracking-tight leading-snug">
-                  {{ player.currentSong.title }}
+                  {{ player.currentDisplayTitle }}
                 </h1>
                 <button
                   type="button"
                   class="mt-0.5 max-w-full inline-flex items-center gap-0.5 bg-transparent border-0 p-0 text-[16px] text-white/70 active:text-white transition-colors text-left"
                   @click.stop="openCurrentArtist"
                 >
-                  <span class="truncate">{{ player.currentSong.artist }}</span>
+                  <span class="truncate">{{ player.currentDisplayArtist }}</span>
                   <Icon :icon="iconChevronRight" class="w-4 h-4 opacity-60 shrink-0" />
                 </button>
                 <div class="mt-1.5 text-white/85" data-np-meta-badges>
@@ -2225,9 +2225,9 @@ onUnmounted(() => {
                     class="text-[15px] font-medium truncate"
                     :class="row.index === player.currentIndex ? 'text-white' : 'text-white/90'"
                   >
-                    {{ row.item.title }}
+                    {{ player.displayTextOf(row.item.title) }}
                   </div>
-                  <div class="text-[13px] text-white/55 truncate">{{ row.item.artist }}</div>
+                  <div class="text-[13px] text-white/55 truncate">{{ player.displayTextOf(row.item.artist) }}</div>
                 </div>
                 <button
                   v-if="row.index !== player.currentIndex && row.index !== player.currentIndex + 1"
@@ -2485,7 +2485,7 @@ onUnmounted(() => {
                     v-if="displayedCoverUrl"
                     :src="displayedCoverUrl"
                     decoding="async"
-                    :alt="player.currentSong.title"
+                    :alt="player.currentDisplayTitle"
                     class="art-layer w-full h-full object-cover"
                   />
                   <div
@@ -2521,14 +2521,14 @@ onUnmounted(() => {
               <div class="flex items-center justify-between gap-2">
                 <div class="min-w-0 flex-1">
                   <h1 class="text-[20px] font-bold text-white truncate tracking-tight leading-snug m-0">
-                    {{ player.currentSong.title }}
+                    {{ player.currentDisplayTitle }}
                   </h1>
                   <button
                     type="button"
                     class="mt-0.5 max-w-full inline-flex items-center gap-0.5 bg-transparent border-0 p-0 text-[15px] text-white/70 active:text-white transition-colors text-left"
                     @click.stop="openCurrentArtist"
                   >
-                    <span class="truncate">{{ player.currentSong.artist }}</span>
+                    <span class="truncate">{{ player.currentDisplayArtist }}</span>
                     <Icon :icon="iconChevronRight" class="w-4 h-4 opacity-60 shrink-0" />
                   </button>
                 </div>
@@ -2812,9 +2812,9 @@ onUnmounted(() => {
                         class="text-[15px] font-medium truncate"
                         :class="row.index === player.currentIndex ? 'text-white' : 'text-white/90'"
                       >
-                        {{ row.item.title }}
+                        {{ player.displayTextOf(row.item.title) }}
                       </div>
-                      <div class="text-[13px] text-white/55 truncate">{{ row.item.artist }}</div>
+                      <div class="text-[13px] text-white/55 truncate">{{ player.displayTextOf(row.item.artist) }}</div>
                     </div>
                     <button
                       v-if="row.index !== player.currentIndex && row.index !== player.currentIndex + 1"

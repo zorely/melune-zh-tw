@@ -4,7 +4,7 @@ import {
   parsePlainLyricsText,
   pickLocalLyrics,
 } from '@/services/playback/krcParser';
-import { convertToTraditional, ensureZhConvertLoaded, isZhConvertReady } from '@/utils/zhConvert';
+import { convertDisplayText, convertToTraditional, ensureZhConvertLoaded, isZhConvertReady } from '@/utils/zhConvert';
 import { LOCAL_AUDIO_EXTENSIONS, localTrackToSong } from '@/desktop/localAudioHelper';
 import { enUS, zhCN, zhTW } from '@/i18n/messages';
 import type { Song } from '@/types/music';
@@ -115,6 +115,15 @@ describe('convertToTraditional (OpenCC s2twp)', () => {
     expect(convertToTraditional('软件与网络')).toBe('軟體與網路');
     expect(convertToTraditional('')).toBe('');
     expect(convertToTraditional('Hello 世界')).toBe('Hello 世界');
+  });
+
+  it('display title/artist convert only in zh-TW, English preserved (v2.2)', async () => {
+    await ensureZhConvertLoaded();
+    expect(convertDisplayText('无答案', 'zh-TW')).toBe('無答案');
+    expect(convertDisplayText('林家谦', 'zh-TW')).toBe('林家謙');
+    expect(convertDisplayText('Hello World', 'zh-TW')).toBe('Hello World');
+    expect(convertDisplayText('无答案', 'zh-CN')).toBe('无答案');
+    expect(convertDisplayText('无答案', 'en')).toBe('无答案');
   });
 });
 

@@ -16,6 +16,7 @@ import {
   isLocalSong,
   isRemoteStreamUri,
   mayEnrichOnline,
+  shouldPrefetchUpcoming,
 } from '@/services/playback/localOfflineGuard';
 import {
   albumFormatFlags,
@@ -348,8 +349,28 @@ describe('album meta line format flags', () => {
     expect(albumFormatFlags([])).toEqual({ atmos: false, lossless: false });
     const line = read('src/components/AlbumMetaLine.vue');
     expect(line).toContain('data-meta-atmos');
-    expect(line).toContain('data-meta-lossless');
+    // v2.2: Lossless label removed per user request.
+    expect(line).not.toContain('data-meta-lossless');
+    expect(read('src/components/AudioBadges.vue')).not.toContain('audio-badge-hires-sub');
     expect(read('src/views/AlbumDetailView.vue')).toContain('AlbumMetaLine');
     expect(read('src/components/NowPlayingSheet.vue')).toContain('data-np-meta-line');
+  });
+});
+
+describe('airplane-mode local playback (v2.2 acceptance)', () => {
+  const local = { resolvedUrl: 'content://media/external/audio/media/42', title: '有福氣' };
+  const online = { hash: 'abc123', title: '線上歌', resolvedUrl: 'https://example.com/a.mp3' };
+
+  it('never prefetches online tracks while a local track plays offline-mode', () => {
+    expect(shouldPrefetchUpcoming(local, online, true)).toBe(false);
+    expect(shouldPrefetchUpcoming(local, local, true)).toBe(true);
+    expect(shouldPrefetchUpcoming(online, online, true)).toBe(true);
+    expect(shouldPrefetchUpcoming(local, online, false)).toBe(true);
+    expect(shouldPrefetchUpcoming(local, null, true)).toBe(false);
+  });
+
+  it('local ALAC song is local and enrichment stays off by default policy', () => {
+    expect(isLocalSong(local)).toBe(true);
+    expect(mayEnrichOnline(local, true)).toBe(false);
   });
 });

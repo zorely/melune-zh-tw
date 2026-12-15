@@ -81,6 +81,7 @@ describe('album shelf (唱片架) display mode', () => {
       'src/views/ArtistDetailView.vue',
       'src/desktop/views/DesktopLocalMusicView.vue',
       'src/views/LibraryView.vue',
+      'src/components/PluginPanelRenderer.vue',
     ]) {
       const src = read(f);
       expect(src, f).toContain('AlbumShelfView');
@@ -99,8 +100,8 @@ describe('album shelf (唱片架) display mode', () => {
   it('second Miyin release bumps Android version for overwrite install', () => {
     const gradle = read('android/app/build.gradle');
     expect(gradle).toContain('applicationId "tw.zorely.miyin"');
-    expect(gradle).toContain('versionCode 82');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.1"');
+    expect(gradle).toContain('versionCode 83');
+    expect(gradle).toContain('versionName "2.8.3-miyin.2.2"');
   });
 });
 

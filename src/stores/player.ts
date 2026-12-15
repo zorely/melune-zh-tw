@@ -48,11 +48,12 @@ import {
   isRemoteStreamUri,
   logLocalOfflineBlock,
   mayEnrichOnline,
+  shouldPrefetchUpcoming,
 } from '@/services/playback/localOfflineGuard';
 import { isHiResSpec } from '@/services/playback/hiResBadge';
 import { resolveEffectiveLocale, translateKey, type I18nKey } from '@/i18n';
 import { fetchLyricsForSong } from '@/services/playback/krcParser';
-import { convertToTraditional, ensureZhConvertLoaded, isZhConvertReady, zhConvertVersion } from '@/utils/zhConvert';
+import { convertDisplayText, convertToTraditional, ensureZhConvertLoaded, isZhConvertReady, zhConvertVersion } from '@/utils/zhConvert';
 import { DEFAULT_APPLE_PALETTE, extractPaletteFromCoverUrl, resolveAccentForeground } from '@/services/playback/coverPalette';
 import { getTrackKey } from '@/services/playback/trackUtils';
 import { pluginRuntime } from '@/services/plugins/pluginRuntime';
@@ -385,6 +386,17 @@ export const usePlayerStore = defineStore('player', () => {
     if (currentIndex.value < 0 || currentIndex.value >= queue.value.length) return null;
     return queue.value[currentIndex.value] || null;
   });
+
+  // Display-layer title/artist/album (v2.2): Simplified Chinese tags render
+  // as Taiwan Traditional in zh-TW UI (e.g. 无答案/林家谦 -> 無答案/林家謙);
+  // English and other locales pass through. Stored song/tag never mutated.
+  const displayTextOf = (text: string | undefined): string => {
+    void zhConvertVersion.value;
+    return convertDisplayText(text || '', resolveEffectiveLocale(settingsStore.locale));
+  };
+  const currentDisplayTitle = computed(() => displayTextOf(currentSong.value?.title));
+  const currentDisplayArtist = computed(() => displayTextOf(currentSong.value?.artist));
+  const currentDisplayAlbum = computed(() => displayTextOf(currentSong.value?.album));
 
   /** Exact next track that `next()` will advance to (honors Shuffle cache, Repeat-One, and Sequence). */
   const upcomingNextSong = computed<Song | null>(() => {
@@ -1286,6 +1298,12 @@ export const usePlayerStore = defineStore('player', () => {
       if (expectedSeq !== trackSeq) return;
       const nextSong = queue.value[qIdx];
       if (!nextSong) continue;
+      // Airplane-mode rule: no network prefetch of online tracks while a
+      // local track is playing (local upcoming tracks still prepare).
+      if (!shouldPrefetchUpcoming(currentSong.value, nextSong, settingsStore.localOfflineModeEnabled)) {
+        logLocalOfflineBlock('online upcoming-track prefetch during local playback', nextSong);
+        continue;
+      }
       try {
         let upUrl = '';
         let upHeaders: Record<string, string> | undefined;
@@ -1349,9 +1367,9 @@ export const usePlayerStore = defineStore('player', () => {
           url: upUrl,
           headers: upHeaders,
           metadata: {
-            title: nextSong.title,
-            artist: nextSong.artist,
-            album: nextSong.album,
+            title: displayTextOf(nextSong.title),
+            artist: displayTextOf(nextSong.artist),
+            album: displayTextOf(nextSong.album),
             coverUrl: nextSong.coverUrl,
             durationMs: (nextSong.duration || 0) * 1000,
           },
@@ -2284,9 +2302,10 @@ export const usePlayerStore = defineStore('player', () => {
           url: playUrl,
           headers,
           metadata: {
-            title: song.title,
-            artist: song.artist,
-            album: song.album,
+            // Notification/widget/lockscreen display text: zh-TW converted.
+            title: displayTextOf(song.title),
+            artist: displayTextOf(song.artist),
+            album: displayTextOf(song.album),
             coverUrl: nativeCoverUrl,
             durationMs: (song.duration || 0) * 1000,
           },
@@ -2307,9 +2326,10 @@ export const usePlayerStore = defineStore('player', () => {
           url: playUrl,
           headers,
           metadata: {
-            title: song.title,
-            artist: song.artist,
-            album: song.album,
+            // Notification/widget/lockscreen display text: zh-TW converted.
+            title: displayTextOf(song.title),
+            artist: displayTextOf(song.artist),
+            album: displayTextOf(song.album),
             coverUrl: nativeCoverUrl,
             durationMs: (song.duration || 0) * 1000,
           },
@@ -3265,6 +3285,10 @@ export const usePlayerStore = defineStore('player', () => {
     queue,
     currentIndex,
     currentSong,
+    currentDisplayTitle,
+    currentDisplayArtist,
+    currentDisplayAlbum,
+    displayTextOf,
     upcomingNextSong,
     playMode,
     fmMode,

@@ -7,6 +7,10 @@ on:
         description: 'Only build macOS DMG'
         type: boolean
         default: false
+      only_android:
+        description: 'Only build Android APK'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -78,17 +82,18 @@ jobs:
       - name: Package APK
         run: |
           mkdir -p dist-zh-tw
-          cp android/app/build/outputs/apk/release/app-release.apk dist-zh-tw/Miyin-zh-TW-Android-ARM64-v2.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist-zh-tw/Miyin-zh-TW-Android-ARM64-v2.2.apk
           ls -la dist-zh-tw
           sha256sum dist-zh-tw/*
       - uses: actions/upload-artifact@v4
         with:
-          name: Miyin-zh-TW-Android-ARM64-v2
-          path: dist-zh-tw/Miyin-zh-TW-Android-ARM64-v2.apk
+          name: Miyin-zh-TW-Android-ARM64-v2.2
+          path: dist-zh-tw/Miyin-zh-TW-Android-ARM64-v2.2.apk
           retention-days: 30
 
   macos-arm64:
     name: macOS ARM64 DMG
+    if: ${{ !inputs.only_android }}
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
@@ -133,7 +138,7 @@ jobs:
 
   windows-arm64:
     name: Windows ARM64 Portable
-    if: ${{ !inputs.only_macos }}
+    if: ${{ !inputs.only_macos && !inputs.only_android }}
     runs-on: windows-11-arm
     steps:
       - name: Preserve LF line endings

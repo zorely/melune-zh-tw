@@ -19,6 +19,10 @@ import type { MelunePanelBlock, MelunePanelSection, MelunePanelView } from '@/se
 import { echoSystem } from '@/native/echoSystem';
 import { isDesktopUiMode } from '@/platform/runtime';
 import { useUiStore } from '@/stores/ui';
+import { useSettingsStore } from '@/stores/settings';
+import AlbumShelfView, { type AlbumShelfItem } from '@/components/AlbumShelfView.vue';
+import AlbumStackView from '@/components/AlbumStackView.vue';
+import AlbumDisplayToggle from '@/components/AlbumDisplayToggle.vue';
 
 const props = defineProps<{
   pluginId: string;
@@ -27,6 +31,7 @@ const props = defineProps<{
 
 const isDesktop = isDesktopUiMode();
 const ui = useUiStore();
+const settings = useSettingsStore();
 const view = ref<MelunePanelView | null>(null);
 const loading = ref(false);
 const actingKey = ref('');
@@ -140,6 +145,24 @@ async function refresh() {
   } finally {
     loading.value = false;
   }
+}
+
+// Local music library record shelf (v2.2): plugin media-grid blocks
+// (local albums / folders / playlists) honor the global album display
+// mode, so the Android local library gets shelf/stack like search does.
+// Artist circle grids stay grid.
+type MediaGridBlock = Extract<MelunePanelBlock, { type: 'media-grid' }>;
+function mediaGridShelfItems(blk: MediaGridBlock): AlbumShelfItem[] {
+  return blk.items.map((item) => ({
+    id: item.id,
+    name: item.title,
+    subtitle: item.subtitle || '',
+    coverUrl: item.coverUrl || '',
+  }));
+}
+function openMediaGridShelfItem(blk: MediaGridBlock, shelfItem: AlbumShelfItem) {
+  const item = blk.items.find((it) => it.id === shelfItem.id);
+  if (item) void runAction(item.action, item.payload, `media:${item.id}`);
 }
 
 async function runAction(
@@ -594,8 +617,11 @@ onUnmounted(() => {
 
             <!-- Artwork Media Grid (Albums / Artists / Folders) -->
             <div v-else-if="blk.type === 'media-grid'" class="space-y-2.5" data-plugin-media-grid>
-              <div v-if="blk.title" class="text-[12px] font-semibold text-[var(--text-secondary)]">
-                {{ blk.title }}
+              <div class="flex items-center justify-between gap-2">
+                <div v-if="blk.title" class="text-[12px] font-semibold text-[var(--text-secondary)]">
+                  {{ blk.title }}
+                </div>
+                <AlbumDisplayToggle v-if="!blk.circle && blk.items.length" data-local-library-display-toggle />
               </div>
               <div
                 v-if="!blk.items.length"
@@ -603,6 +629,18 @@ onUnmounted(() => {
               >
                 {{ blk.emptyText || '暫無分類專案' }}
               </div>
+              <AlbumStackView
+                v-else-if="!blk.circle && settings.albumDisplayMode === 'stack'"
+                :items="mediaGridShelfItems(blk).map((p) => ({ id: p.id, name: p.name, artist: p.subtitle || '', coverUrl: p.coverUrl }))"
+                data-local-library-stack
+                @select="(item) => openMediaGridShelfItem(blk, item)"
+              />
+              <AlbumShelfView
+                v-else-if="!blk.circle && settings.albumDisplayMode === 'shelf'"
+                :items="mediaGridShelfItems(blk)"
+                data-local-library-shelf
+                @select="(item) => openMediaGridShelfItem(blk, item)"
+              />
               <div
                 v-else
                 class="grid gap-3"

@@ -1130,7 +1130,11 @@ object LocalAudioTagParser {
      * (which permanently hid covers it failed to read) are invalidated
      * and every track is re-checked once with the new parser.
      */
-    const val COVER_CACHE_KEY_VERSION = "v2"
+    // v3 (v2.2): Dolby Atmos E-AC-3 covers were missed when covr sat under
+    // container atoms the v2 walk did not recurse into (trak/udta/meta
+    // variants in Apple Atmos m4a); bump so cached ".none" misses from the
+    // narrower walk are invalidated and re-checked once.
+    const val COVER_CACHE_KEY_VERSION = "v3"
 
     fun coverCacheKey(contentUri: String, sizeBytes: Long): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -1220,6 +1224,7 @@ object LocalAudioTagParser {
     ): EmbeddedCoverResult {
         var pos = 0L
         var atomsSeen = 0
+        var sawUnreadableBox = false
         while (pos + 8 <= fileSize && atomsSeen < 64) {
             atomsSeen += 1
             val hdr = readAt(pos, 16) ?: return EmbeddedCoverResult.Unreadable
@@ -1232,19 +1237,24 @@ object LocalAudioTagParser {
                 else -> size32
             }
             if (atomSize < 8L) return EmbeddedCoverResult.Unreadable
-            if (type == "moov") {
+            if (type == "moov" || type == "meta" || type == "udta" || type == "covr") {
+                // Some Dolby Atmos E-AC-3 m4a carry metadata (covr) in a
+                // top-level meta/udta box instead of inside moov; scan
+                // every metadata-bearing top-level atom, not just moov.
                 if (atomSize > COVER_TAG_CAP_BYTES) return EmbeddedCoverResult.Unreadable
                 if (pos + atomSize > fileSize) return EmbeddedCoverResult.Unreadable
-                val moov = readAt(pos, atomSize.toInt()) ?: return EmbeddedCoverResult.Unreadable
-                if (moov.size < atomSize) return EmbeddedCoverResult.Unreadable
-                return scanMoovForCover(moov, 0, moov.size, depth = 0)
+                val box = readAt(pos, atomSize.toInt()) ?: return EmbeddedCoverResult.Unreadable
+                if (box.size < atomSize) return EmbeddedCoverResult.Unreadable
+                val found = scanMoovForCover(box, 0, box.size, depth = 0)
+                if (found is EmbeddedCoverResult.Found) return found
+                if (found is EmbeddedCoverResult.Unreadable) sawUnreadableBox = true
             }
             pos += atomSize
         }
-        // Walked the top level without finding moov: clean EOF means the
-        // file genuinely carries no metadata box; overshoot means a
-        // truncated/lying atom size, which proves nothing.
-        return if (pos == fileSize) {
+        // Walked the top level without finding a cover: clean EOF means
+        // the file genuinely carries none; overshoot or an unreadable
+        // metadata box proves nothing.
+        return if (pos == fileSize && !sawUnreadableBox) {
             EmbeddedCoverResult.NotPresent
         } else {
             EmbeddedCoverResult.Unreadable
@@ -1252,7 +1262,7 @@ object LocalAudioTagParser {
     }
 
     private fun scanMoovForCover(bytes: ByteArray, start: Int, end: Int, depth: Int): EmbeddedCoverResult {
-        if (depth > 6) return EmbeddedCoverResult.Unreadable
+        if (depth > 10) return EmbeddedCoverResult.Unreadable
         var pos = start
         var sawInvalidCover = false
         while (pos + 8 <= end) {
@@ -1274,7 +1284,12 @@ object LocalAudioTagParser {
             val atomEnd = (pos + atomSize).toInt()
             val bodyStart = pos + headerLen
             val found = when (type) {
-                "moov", "udta", "ilst" -> scanMoovForCover(bytes, bodyStart, atomEnd, depth + 1)
+                // Recurse every container that can hold metadata in MP4/M4A
+                // variants (Apple Dolby Atmos E-AC-3 files included): covr
+                // is not always at moov/udta/meta/ilst.
+                "moov", "udta", "ilst", "trak", "mdia", "minf", "stbl",
+                "edts", "dinf", "mvex", "moof", "traf" ->
+                    scanMoovForCover(bytes, bodyStart, atomEnd, depth + 1)
                 "meta" -> {
                     // meta carries 4 bytes of version/flags before its child atoms.
                     if (bodyStart + 4 <= atomEnd) {

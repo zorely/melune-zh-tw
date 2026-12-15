@@ -97,3 +97,19 @@ export function mayEnrichOnline(
   if (!isLocalSong(song)) return true;
   return !localOfflineModeEnabled;
 }
+
+/**
+ * Airplane-mode acceptance (v2.2): while a local track is playing with
+ * local offline mode on, upcoming-track prefetch must not issue network
+ * requests either — only local upcoming tracks may be prepared ahead.
+ * Online upcoming tracks resolve when playback actually reaches them.
+ */
+export function shouldPrefetchUpcoming(
+  current: Partial<Song> | null | undefined,
+  next: Partial<Song> | null | undefined,
+  localOfflineModeEnabled: boolean,
+): boolean {
+  if (!next) return false;
+  if (localOfflineModeEnabled && isLocalSong(current) && !isLocalSong(next)) return false;
+  return true;
+}

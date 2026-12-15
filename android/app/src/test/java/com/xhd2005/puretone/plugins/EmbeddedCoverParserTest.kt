@@ -153,6 +153,39 @@ class EmbeddedCoverParserTest {
     }
 
     @Test
+    fun covrInTopLevelMetaAtmosVariant() {
+        // Apple Dolby Atmos E-AC-3 m4a variant: metadata in a top-level
+        // meta box, moov itself carries no covr.
+        val metaBody = ByteArrayOutputStream()
+        metaBody.write(u32(0))
+        metaBody.write(atom("ilst", covrAtom(13, jpegBytes)))
+        val ftyp = atom("ftyp", "M4A ".toByteArray(StandardCharsets.US_ASCII) + u32(0))
+        val file = ftyp + atom("mdat", ByteArray(32)) +
+            atom("moov", atom("mvhd", ByteArray(16))) +
+            atom("meta", metaBody.toByteArray())
+        val found = assertFound(
+            LocalAudioTagParser.extractEmbeddedCover(file),
+            "image/jpeg",
+        )
+        assertArrayEquals(jpegBytes, found.bytes)
+    }
+
+    @Test
+    fun covrUnderTrakUdtaAtmosVariant() {
+        val metaBody = ByteArrayOutputStream()
+        metaBody.write(u32(0))
+        metaBody.write(atom("ilst", covrAtom(14, pngBytes)))
+        val trak = atom("trak", atom("udta", atom("meta", metaBody.toByteArray())))
+        val ftyp = atom("ftyp", "M4A ".toByteArray(StandardCharsets.US_ASCII) + u32(0))
+        val file = ftyp + atom("mdat", ByteArray(32)) + atom("moov", trak)
+        val found = assertFound(
+            LocalAudioTagParser.extractEmbeddedCover(file),
+            "image/png",
+        )
+        assertArrayEquals(pngBytes, found.bytes)
+    }
+
+    @Test
     fun mp4WithoutCovrIsNotPresent() {
         val result = LocalAudioTagParser.extractEmbeddedCover(mp4WithIlst(ByteArray(0)))
         assertEquals(EmbeddedCoverResult.NotPresent, result)
@@ -455,7 +488,7 @@ class EmbeddedCoverParserTest {
             .joinToString("") { "%02x".format(it) }
             .take(20)
         assertNotEquals(legacy, key)
-        assertEquals("v2", LocalAudioTagParser.COVER_CACHE_KEY_VERSION)
+        assertEquals("v3", LocalAudioTagParser.COVER_CACHE_KEY_VERSION)
     }
 
     // --- FFmpeg decoder presence ------------------------------------------

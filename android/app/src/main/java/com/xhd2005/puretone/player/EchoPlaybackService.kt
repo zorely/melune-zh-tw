@@ -1681,6 +1681,11 @@ class EchoPlaybackService : MediaLibraryService() {
         )
         activeDeckIndex = 0
         fadingOutDeckIndex = -1
+        PlaybackFlightRecorder.record(
+            applicationContext,
+            "DECODER_ADAPTATION",
+            "ffmpegAvailable=${DecoderAdaptation.ffmpegAvailable()} ffmpegVersion=${DecoderAdaptation.ffmpegVersion()}",
+        )
 
         val sessionActivityIntent = PendingIntent.getActivity(
             this,
@@ -1780,6 +1785,11 @@ class EchoPlaybackService : MediaLibraryService() {
             }
         }.apply {
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            // Soft/hard adaptation: ALAC/AC-3/E-AC-3 (and any mime whose
+            // hardware decoder failed at runtime) report no MediaCodec, so
+            // track selection falls through to the FFmpeg software renderer
+            // instead of dying on a broken/absent platform decoder.
+            setMediaCodecSelector(DecoderAdaptation.mediaCodecSelector)
         }
         // Service manages AudioFocus centrally so Deck B never steals focus from Deck A during crossfades
         val player = ExoPlayer.Builder(this, renderersFactory)
@@ -2258,6 +2268,35 @@ class EchoPlaybackService : MediaLibraryService() {
                     isLocalTrack = isLocalEntry,
                 )
                 if (isLocalEntry) {
+                    // Soft/hard adaptation: a hardware decoder init/decode
+                    // failure must not end playback. Mark the mime as
+                    // software-forced and retry the same track in place so
+                    // track selection re-runs and picks the FFmpeg renderer.
+                    val isDecoderFailure =
+                        error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+                            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+                            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES
+                    if (isDecoderFailure && DecoderAdaptation.ffmpegAvailable()) {
+                        val failedMime = player.currentTracks.groups
+                            .firstOrNull { it.type == C.TRACK_TYPE_AUDIO }
+                            ?.getTrackFormat(0)?.sampleMimeType
+                        if (DecoderAdaptation.markHardDecodeFailed(failedMime)) {
+                            PlaybackFlightRecorder.record(
+                                applicationContext,
+                                "DECODER_SOFT_FALLBACK",
+                                "seq=$expectedSeq, mime=$failedMime, code=${error.errorCodeName}",
+                            )
+                            try {
+                                player.seekTo(curIdx, savedPosMs)
+                                player.prepare()
+                                player.play()
+                            } catch (_: Exception) {
+                            }
+                            scheduleDelayedLockRelease(BACKGROUND_LOCK_GRACE_MS)
+                            syncWidgetState()
+                            return
+                        }
+                    }
                     // Local file error (SAF permission / SD / moved file / decode):
                     // JS recovery reloads the file itself once, then stops on the
                     // same track. Native layer must never advance or resolve an

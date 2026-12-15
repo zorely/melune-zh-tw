@@ -297,12 +297,12 @@ onUnmounted(() => {
               song.isGray ? 'opacity-55' : '',
             ]"
           >
-            {{ song.title }}
+            {{ player.displayTextOf(song.title) }}
           </div>
           <div class="flex items-center gap-1.5 mt-0.5 min-w-0">
             <span v-if="song.isGray" class="am-badge am-badge-gray">{{ t('song.unblockTag') }}</span>
             <span class="text-[12.5px] text-[var(--text-secondary)] truncate leading-tight">
-              {{ song.artist }}
+              {{ player.displayTextOf(song.artist) }}
             </span>
           </div>
         </div>

@@ -1758,6 +1758,12 @@ class EchoPlaybackService : MediaLibraryService() {
         val deckMediaSourceFactory = DefaultMediaSourceFactory(routingDataSourceFactory, extractorsFactory)
             .setLoadErrorHandlingPolicy(ResilientAudioLoadErrorPolicy())
         val deckLoadControl = createDeckLoadControl()
+        // EXTENSION_RENDERER_MODE_ON: platform MediaCodec renderers stay first,
+        // the FFmpeg extension renderer (media3-ffmpeg-decoder) is appended as
+        // fallback for formats the device cannot decode natively — notably
+        // ALAC and AC-3/E-AC-3, which have no MediaCodec on many devices and
+        // previously failed playback outright. buildPlaybackDeck is shared by
+        // both decks, so deck A and deck B both get the fallback.
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
                 context: Context,
@@ -1772,6 +1778,8 @@ class EchoPlaybackService : MediaLibraryService() {
                     .setAudioProcessors(arrayOf(dsp))
                     .build()
             }
+        }.apply {
+            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         }
         // Service manages AudioFocus centrally so Deck B never steals focus from Deck A during crossfades
         val player = ExoPlayer.Builder(this, renderersFactory)

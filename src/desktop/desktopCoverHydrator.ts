@@ -170,7 +170,12 @@ export async function hydrateLocalTrackCovers(
   for (const tr of working) {
     if (options?.signal?.aborted) return { matched };
     if (tr.coverDataUrl) continue;
-    if (tr.coverFilePath && (!tr.coverUrl || tr.coverUrl.startsWith('http://asset.localhost/'))) {
+    if (
+      tr.coverFilePath &&
+      (!tr.coverUrl ||
+        tr.coverUrl.startsWith('http://asset.localhost/') ||
+        tr.coverUrl.startsWith('asset://localhost/'))
+    ) {
       const dataUrl = await echoSystem.readLocalCoverDataUrl(tr.coverFilePath).catch(() => null);
       if (dataUrl) {
         tr.coverDataUrl = dataUrl;

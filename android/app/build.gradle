@@ -21,8 +21,8 @@ android {
         applicationId "tw.zorely.miyin"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 81
-        versionName "2.8.3-miyin.2"
+        versionCode 82
+        versionName "2.8.3-miyin.2.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
@@ -104,6 +104,11 @@ dependencies {
     implementation 'androidx.media3:media3-session:1.5.1'
     implementation 'androidx.media3:media3-datasource-okhttp:1.5.1'
     implementation 'androidx.media3:media3-database:1.5.1'
+    // FFmpeg software audio decoder (GPL-3.0, same license as this app):
+    // fallback for codecs many devices lack a platform MediaCodec for
+    // (ALAC, AC-3/E-AC-3, ...). Enabled via EXTENSION_RENDERER_MODE_ON in
+    // EchoPlaybackService so platform decoders stay preferred.
+    implementation 'org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1'
     implementation 'androidx.concurrent:concurrent-futures:1.2.0'
     implementation 'com.google.guava:guava:33.3.1-android'
 

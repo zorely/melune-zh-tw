@@ -1050,6 +1050,60 @@ fn resolve_local_decode_path(file_path: &Path) -> Result<PathBuf, String> {
     Ok(file_path.to_path_buf())
 }
 
+/// Consecutive packets that may fail to decode (DecodeError or zero output
+/// frames) before playback gives up. Isolated corrupt frames and priming
+/// zero-frame packets are skipped as before; a codec the decoder cannot
+/// actually handle fails on (nearly) every packet, so it crosses this
+/// threshold quickly instead of silently playing nothing to EOF.
+const MAX_CONSECUTIVE_DECODE_FAILURES: u32 = 64;
+
+/// Tracks consecutive decode failures so an unsupported/corrupt stream
+/// surfaces an error instead of being silently skipped packet by packet.
+#[derive(Debug, Default)]
+struct DecodeFailureTracker {
+    consecutive_failures: u32,
+    decoded_any_frame: bool,
+}
+
+impl DecodeFailureTracker {
+    /// Records one failed packet; returns true once the threshold is hit.
+    fn record_failure(&mut self) -> bool {
+        self.consecutive_failures = self.consecutive_failures.saturating_add(1);
+        self.consecutive_failures >= MAX_CONSECUTIVE_DECODE_FAILURES
+    }
+
+    /// Records a decoded packet. Zero-frame output counts as a failure;
+    /// any real frame resets the consecutive counter. Returns true once
+    /// the failure threshold is hit.
+    fn record_decoded_frames(&mut self, frames: usize) -> bool {
+        if frames == 0 {
+            return self.record_failure();
+        }
+        self.consecutive_failures = 0;
+        self.decoded_any_frame = true;
+        false
+    }
+
+    /// Clears the consecutive counter after a seek / repeat restart so
+    /// failures from the previous position do not carry over.
+    fn reset(&mut self) {
+        self.consecutive_failures = 0;
+    }
+
+    /// True when EOF is reached without ever decoding a frame even though
+    /// packets failed — a short unsupported file must error, not "end".
+    fn never_decoded_despite_failures(&self) -> bool {
+        !self.decoded_any_frame && self.consecutive_failures > 0
+    }
+
+    fn failure_message(&self, detail: &str) -> String {
+        format!(
+            "不支援此音訊格式的解碼：連續 {} 個音訊幀無法解碼（{detail}）",
+            self.consecutive_failures
+        )
+    }
+}
+
 /// Pure-Rust Symphonia + linear-interpolated speed/rate resampler + frame-accurate cpal playback loop.
 pub fn run_playback_file(
     file_path: &Path,
@@ -1184,6 +1238,7 @@ pub fn run_playback_source(
     }
 
     let mut sample_buf: Option<SampleBuffer<f32>> = None;
+    let mut decode_failures = DecodeFailureTracker::default();
     let mut resample_pos: f64 = 0.0;
     let mut prev_l: f32 = 0.0;
     let mut prev_r: f32 = 0.0;
@@ -1207,6 +1262,7 @@ pub fn run_playback_source(
                 prev_r = 0.0;
                 control.reset_timeline(pending_seek);
                 control.flush_generation.fetch_add(1, Ordering::AcqRel);
+                decode_failures.reset();
                 calibrate_next_packet = true;
                 if let Ok(mut dsp) = control.dsp.lock() {
                     dsp.reset_states();
@@ -1232,9 +1288,15 @@ pub fn run_playback_source(
             Err(SymphoniaError::IoError(ref io_err))
                 if io_err.kind() == std::io::ErrorKind::UnexpectedEof =>
             {
+                if decode_failures.never_decoded_despite_failures() {
+                    let msg = decode_failures.failure_message("檔案結束前未解出任何音訊幀");
+                    on_error(msg.clone());
+                    return Err(msg);
+                }
                 if control.repeat_one.load(Ordering::Relaxed) {
                     perform_format_seek(&mut format, track_id, 0);
                     decoder.reset();
+                    decode_failures.reset();
                     resample_pos = 0.0;
                     prev_l = 0.0;
                     prev_r = 0.0;
@@ -1274,7 +1336,14 @@ pub fn run_playback_source(
 
         let decoded = match decoder.decode(&packet) {
             Ok(d) => d,
-            Err(SymphoniaError::DecodeError(_)) => continue,
+            Err(SymphoniaError::DecodeError(err)) => {
+                if decode_failures.record_failure() {
+                    let msg = decode_failures.failure_message(err);
+                    on_error(msg.clone());
+                    return Err(msg);
+                }
+                continue;
+            }
             Err(err) => {
                 on_error(format!("音訊幀解碼失敗: {err}"));
                 return Err(format!("音訊幀解碼失敗: {err}"));
@@ -1285,8 +1354,14 @@ pub fn run_playback_source(
         let ch = spec.channels.count().max(1);
         let frame_count = decoded.frames();
         if frame_count == 0 {
+            if decode_failures.record_decoded_frames(0) {
+                let msg = decode_failures.failure_message("解碼器未輸出音訊幀");
+                on_error(msg.clone());
+                return Err(msg);
+            }
             continue;
         }
+        decode_failures.record_decoded_frames(frame_count);
 
         // After coarse seek, sync timeline base once if packet timestamp differs meaningfully
         if calibrate_next_packet {
@@ -1521,6 +1596,7 @@ pub(crate) fn decode_source_fully(
         .map_err(|e| format!("不支援的音訊編碼格式: {e}"))?;
 
     let mut sample_buf: Option<SampleBuffer<f32>> = None;
+    let mut decode_failures = DecodeFailureTracker::default();
     let mut frames: u64 = 0;
     let mut sample_rate: u32 = codec_params.sample_rate.unwrap_or(0);
     let mut channels: usize = codec_params.channels.map(|c| c.count()).unwrap_or(0);
@@ -1534,6 +1610,11 @@ pub(crate) fn decode_source_fully(
             Err(SymphoniaError::IoError(ref io_err))
                 if io_err.kind() == std::io::ErrorKind::UnexpectedEof =>
             {
+                if decode_failures.never_decoded_despite_failures() {
+                    return Err(
+                        decode_failures.failure_message("檔案結束前未解出任何音訊幀")
+                    );
+                }
                 break;
             }
             Err(SymphoniaError::ResetRequired) => {
@@ -1545,18 +1626,27 @@ pub(crate) fn decode_source_fully(
         if packet.track_id() != track_id {
             continue;
         }
-        // Mirror the decks: a single bad frame is skipped, a hard decoder
-        // failure aborts. (The frame-count assertions in tests catch any
-        // systematic skipping as truncation.)
+        // Mirror the decks: isolated bad frames are skipped, but
+        // consecutive failures / zero-frame packets past the threshold
+        // abort as decode-unsupported instead of silently truncating.
         let decoded = match decoder.decode(&packet) {
             Ok(d) => d,
-            Err(SymphoniaError::DecodeError(_)) => continue,
+            Err(SymphoniaError::DecodeError(err)) => {
+                if decode_failures.record_failure() {
+                    return Err(decode_failures.failure_message(err));
+                }
+                continue;
+            }
             Err(err) => return Err(format!("音訊幀解碼失敗: {err}")),
         };
         let spec = *decoded.spec();
         if decoded.frames() == 0 {
+            if decode_failures.record_decoded_frames(0) {
+                return Err(decode_failures.failure_message("解碼器未輸出音訊幀"));
+            }
             continue;
         }
+        decode_failures.record_decoded_frames(decoded.frames());
         sample_rate = spec.rate;
         channels = spec.channels.count();
         frames += decoded.frames() as u64;
@@ -1790,6 +1880,7 @@ pub fn decode_source_into_deck(
     }
 
     let mut sample_buf: Option<SampleBuffer<f32>> = None;
+    let mut decode_failures = DecodeFailureTracker::default();
     let mut resample_pos: f64 = 0.0;
     let mut prev_l: f32 = 0.0;
     let mut prev_r: f32 = 0.0;
@@ -1813,6 +1904,7 @@ pub fn decode_source_into_deck(
                 control.eof_reached.store(false, Ordering::Release);
                 control.reset_timeline(pending_seek);
                 control.flush_generation.fetch_add(1, Ordering::AcqRel);
+                decode_failures.reset();
                 calibrate_next_packet = true;
             }
         }
@@ -1833,9 +1925,15 @@ pub fn decode_source_into_deck(
             Err(SymphoniaError::IoError(ref io_err))
                 if io_err.kind() == std::io::ErrorKind::UnexpectedEof =>
             {
+                if decode_failures.never_decoded_despite_failures() {
+                    let msg = decode_failures.failure_message("檔案結束前未解出任何音訊幀");
+                    on_error(msg.clone());
+                    return Err(msg);
+                }
                 if control.repeat_one.load(Ordering::Relaxed) {
                     perform_format_seek(&mut format, track_id, 0);
                     decoder.reset();
+                    decode_failures.reset();
                     resample_pos = 0.0;
                     prev_l = 0.0;
                     prev_r = 0.0;
@@ -1872,7 +1970,14 @@ pub fn decode_source_into_deck(
 
         let decoded = match decoder.decode(&packet) {
             Ok(d) => d,
-            Err(SymphoniaError::DecodeError(_)) => continue,
+            Err(SymphoniaError::DecodeError(err)) => {
+                if decode_failures.record_failure() {
+                    let msg = decode_failures.failure_message(err);
+                    on_error(msg.clone());
+                    return Err(msg);
+                }
+                continue;
+            }
             Err(err) => {
                 let msg = format!("音訊幀解碼失敗: {err}");
                 on_error(msg.clone());
@@ -1884,8 +1989,14 @@ pub fn decode_source_into_deck(
         let ch = spec.channels.count().max(1);
         let frame_count = decoded.frames();
         if frame_count == 0 {
+            if decode_failures.record_decoded_frames(0) {
+                let msg = decode_failures.failure_message("解碼器未輸出音訊幀");
+                on_error(msg.clone());
+                return Err(msg);
+            }
             continue;
         }
+        decode_failures.record_decoded_frames(frame_count);
 
         if calibrate_next_packet {
             calibrate_next_packet = false;
@@ -1994,6 +2105,41 @@ pub fn decode_source_into_deck(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decode_failure_tracker_trips_only_on_consecutive_failures() {
+        let mut tracker = DecodeFailureTracker::default();
+        // Isolated failures / zero-frame packets below the threshold pass.
+        for _ in 0..MAX_CONSECUTIVE_DECODE_FAILURES - 1 {
+            assert!(!tracker.record_failure());
+        }
+        // A real frame resets the consecutive counter.
+        assert!(!tracker.record_decoded_frames(1024));
+        for _ in 0..MAX_CONSECUTIVE_DECODE_FAILURES - 1 {
+            assert!(!tracker.record_decoded_frames(0));
+        }
+        // The threshold-th consecutive failure trips, with the exact
+        // phrase the frontend classifies as decode-unsupported.
+        assert!(tracker.record_failure());
+        assert!(tracker
+            .failure_message("unsupported codec")
+            .contains("不支援此音訊格式的解碼"));
+        // Seek/repeat reset clears the counter.
+        tracker.reset();
+        assert!(!tracker.record_failure());
+    }
+
+    #[test]
+    fn decode_failure_tracker_flags_eof_without_any_decoded_frame() {
+        let mut tracker = DecodeFailureTracker::default();
+        assert!(!tracker.never_decoded_despite_failures());
+        assert!(!tracker.record_failure());
+        assert!(tracker.never_decoded_despite_failures());
+        // Once anything decoded, EOF is a normal end even after failures.
+        assert!(!tracker.record_decoded_frames(512));
+        assert!(!tracker.record_failure());
+        assert!(!tracker.never_decoded_despite_failures());
+    }
 
     #[test]
     fn shared_audio_control_frame_accurate_clock_and_speed_change() {

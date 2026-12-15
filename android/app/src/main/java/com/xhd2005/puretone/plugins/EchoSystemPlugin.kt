@@ -225,6 +225,20 @@ class EchoSystemPlugin : Plugin() {
     private var pendingOrientationResolver: (() -> Unit)? = null
     private val updateExecutor = Executors.newSingleThreadExecutor()
     private val ioExecutor = Executors.newSingleThreadExecutor()
+
+    // Background cover/tag backfill: scan-time extraction is budget-capped
+    // (count + deadline) to keep listing fast; tracks cut off by the budget
+    // are queued here and extracted after the scan resolves, updating the
+    // cover cache so the next scan / list re-entry shows their artwork.
+    private data class CoverBackfillItem(
+        val contentUri: String,
+        val sizeBytes: Long,
+        val formatHint: String,
+    )
+    private val coverBackfillExecutor = Executors.newSingleThreadExecutor()
+    private val coverBackfillQueue = java.util.concurrent.ConcurrentLinkedQueue<CoverBackfillItem>()
+    private val coverBackfillQueuedKeys = ConcurrentHashMap.newKeySet<String>()
+    private val coverBackfillRunning = AtomicBoolean(false)
     private val downloadExecutor = Executors.newFixedThreadPool(4)
     private val activeDownloadCalls = ConcurrentHashMap<String, okhttp3.Call>()
     private val cancelledDownloadIds = ConcurrentHashMap.newKeySet<String>()
@@ -325,6 +339,7 @@ class EchoSystemPlugin : Plugin() {
         lanHttpExecutor.shutdownNow()
         updateExecutor.shutdownNow()
         ioExecutor.shutdownNow()
+        coverBackfillExecutor.shutdownNow()
         if (::dbHelper.isInitialized) {
             try {
                 dbHelper.close()
@@ -1907,6 +1922,7 @@ class EchoSystemPlugin : Plugin() {
             val tracks = JSArray()
             val folderStats = LinkedHashMap<String, LocalFolderStat>()
             val seenDedupeKeys = HashSet<String>()
+            val coverBackfillPending = ArrayList<CoverBackfillItem>()
             var count = 0
             if (mediaGranted) {
                 try {
@@ -2055,7 +2071,7 @@ class EchoSystemPlugin : Plugin() {
                                 rawTitle.equals(baseNoExt, ignoreCase = true) ||
                                 LocalAudioTagParser.repairMojibake(rawTitle) != rawTitle ||
                                 LocalAudioTagParser.repairMojibake(rawArtist) != rawArtist
-                            val (coverFilePath, embeddedTags, didExtractFresh) = resolveLocalAudioCoverAndTags(
+                            val coverResolution = resolveLocalAudioCoverAndTags(
                                 contentUri = contentUri,
                                 sizeBytes = sizeBytes,
                                 formatHint = format,
@@ -2063,7 +2079,12 @@ class EchoSystemPlugin : Plugin() {
                                 needTags = needsEmbeddedTags,
                                 allowFreshExtract = coverFreshExtracted < 220 && android.os.SystemClock.elapsedRealtime() < coverExtractDeadline,
                             )
-                            if (didExtractFresh) coverFreshExtracted += 1
+                            val coverFilePath = coverResolution.coverFilePath
+                            val embeddedTags = coverResolution.tags
+                            if (coverResolution.didExtractFresh) coverFreshExtracted += 1
+                            if (coverResolution.coverPending) {
+                                coverBackfillPending.add(CoverBackfillItem(contentUri, sizeBytes, format))
+                            }
 
                             val mergedTags = LocalAudioTagParser.mergeBestLocalTags(
                                 mediaStoreTitle = rawTitle,
@@ -2134,6 +2155,7 @@ class EchoSystemPlugin : Plugin() {
                     seenDedupeKeys = seenDedupeKeys,
                     excludeRecordings = excludeRecordings,
                     excludeFolders = excludeFolders,
+                    coverBackfillPending = coverBackfillPending,
                 )
             }
 
@@ -2159,6 +2181,10 @@ class EchoSystemPlugin : Plugin() {
                     .put("total", tracks.length())
                     .put("folders", foldersArr),
             )
+            // Budget-cut tracks get their covers/tags extracted in the
+            // background; results land in the cover cache for the next
+            // scan or list re-entry (no JS API change).
+            enqueueCoverBackfill(coverBackfillPending)
         }
     }
 
@@ -2171,6 +2197,7 @@ class EchoSystemPlugin : Plugin() {
         seenDedupeKeys: HashSet<String>,
         excludeRecordings: Boolean,
         excludeFolders: List<String>,
+        coverBackfillPending: MutableList<CoverBackfillItem>,
     ): Int {
         var count = currentCount
         var safAdded = 0
@@ -2278,7 +2305,7 @@ class EchoSystemPlugin : Plugin() {
                             val format = inferAudioFormatLabel(displayName, mimeType)
                             val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childDocId).toString()
                             val safCoverDir = File(context.applicationContext.cacheDir, "local_covers").apply { mkdirs() }
-                            val (safCoverPath, safEmbedded, _) = resolveLocalAudioCoverAndTags(
+                            val safResolution = resolveLocalAudioCoverAndTags(
                                 contentUri = docUri,
                                 sizeBytes = sizeBytes,
                                 formatHint = format,
@@ -2286,6 +2313,11 @@ class EchoSystemPlugin : Plugin() {
                                 needTags = true,
                                 allowFreshExtract = safAdded < 160 && android.os.SystemClock.elapsedRealtime() < deadlineMs,
                             )
+                            val safCoverPath = safResolution.coverFilePath
+                            val safEmbedded = safResolution.tags
+                            if (safResolution.coverPending) {
+                                coverBackfillPending.add(CoverBackfillItem(docUri, sizeBytes, format))
+                            }
                             val safMerged = LocalAudioTagParser.mergeBestLocalTags(
                                 mediaStoreTitle = "",
                                 mediaStoreArtist = "",
@@ -2350,6 +2382,14 @@ class EchoSystemPlugin : Plugin() {
         }
     }
 
+    private data class LocalCoverResolution(
+        val coverFilePath: String,
+        val tags: ExtractedAudioTags?,
+        val didExtractFresh: Boolean,
+        /** True when the scan budget cut extraction off; queue for backfill. */
+        val coverPending: Boolean,
+    )
+
     private fun resolveLocalAudioCoverAndTags(
         contentUri: String,
         sizeBytes: Long,
@@ -2357,9 +2397,11 @@ class EchoSystemPlugin : Plugin() {
         coverDir: File,
         needTags: Boolean,
         allowFreshExtract: Boolean,
-    ): Triple<String, ExtractedAudioTags?, Boolean> {
-        if (contentUri.isBlank()) return Triple("", null, false)
-        val key = sha256Hex("${contentUri}_${sizeBytes}".toByteArray(Charsets.UTF_8)).take(20)
+    ): LocalCoverResolution {
+        if (contentUri.isBlank()) return LocalCoverResolution("", null, false, false)
+        // v2 key: invalidates ".none" misses cached by the retriever-only
+        // path, which permanently hid covers it failed to read.
+        val key = LocalAudioTagParser.coverCacheKey(contentUri, sizeBytes)
         val imgFile = File(coverDir, "$key.jpg")
         val missFile = File(coverDir, "$key.none")
         val tagsFile = File(coverDir, "$key.tags.json")
@@ -2368,18 +2410,21 @@ class EchoSystemPlugin : Plugin() {
         val coverKnown = hasCachedCover || missFile.isFile
         val cachedTags = readCachedAudioTags(tagsFile)
         val tagsKnown = !needTags || cachedTags != null
+        val cachedCoverPath = if (hasCachedCover) imgFile.absolutePath else ""
 
         if (coverKnown && tagsKnown) {
-            return Triple(if (hasCachedCover) imgFile.absolutePath else "", cachedTags, false)
+            return LocalCoverResolution(cachedCoverPath, cachedTags, false, false)
         }
         if (!allowFreshExtract) {
-            return Triple(if (hasCachedCover) imgFile.absolutePath else "", cachedTags, false)
+            // Scan budget exhausted: caller queues this track for the
+            // background backfill instead of dropping its cover forever.
+            return LocalCoverResolution(cachedCoverPath, cachedTags, false, coverPending = true)
         }
 
         val uri = try {
             Uri.parse(contentUri)
         } catch (_: Exception) {
-            return Triple(if (hasCachedCover) imgFile.absolutePath else "", cachedTags, false)
+            return LocalCoverResolution(cachedCoverPath, cachedTags, false, false)
         }
 
         var bmp: Bitmap? = null
@@ -2387,6 +2432,8 @@ class EchoSystemPlugin : Plugin() {
         var extractedArtist = ""
         var extractedAlbum = ""
         var extractedDurMs = 0L
+        var retrieverReadFailed = false
+        var sawUndecodableCover = false
 
         val retriever = MediaMetadataRetriever()
         try {
@@ -2394,15 +2441,8 @@ class EchoSystemPlugin : Plugin() {
             if (!coverKnown) {
                 val embedded = retriever.embeddedPicture
                 if (embedded != null && embedded.size > 64) {
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeByteArray(embedded, 0, embedded.size, bounds)
-                    var sample = 1
-                    val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
-                    while (maxDim / sample > 480) {
-                        sample *= 2
-                    }
-                    val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-                    bmp = BitmapFactory.decodeByteArray(embedded, 0, embedded.size, decodeOpts)
+                    bmp = decodeCoverBitmap(embedded)
+                    if (bmp == null) sawUndecodableCover = true
                 }
             }
             if (!tagsKnown || !coverKnown) {
@@ -2420,10 +2460,23 @@ class EchoSystemPlugin : Plugin() {
                     ?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
             }
         } catch (_: Exception) {
+            retrieverReadFailed = true
         } finally {
             try {
                 retriever.release()
             } catch (_: Exception) {
+            }
+        }
+
+        // Direct embedded-cover parse (MP4 covr / FLAC PICTURE / ID3 APIC)
+        // when the retriever found no picture: on real devices it misses
+        // covers that are plainly in the file (notably ALAC/M4A).
+        var directParse: EmbeddedCoverResult = EmbeddedCoverResult.Unreadable
+        if (!coverKnown && bmp == null) {
+            directParse = extractEmbeddedCoverForUri(uri, sizeBytes)
+            if (directParse is EmbeddedCoverResult.Found) {
+                bmp = decodeCoverBitmap(directParse.bytes)
+                if (bmp == null) sawUndecodableCover = true
             }
         }
 
@@ -2448,20 +2501,44 @@ class EchoSystemPlugin : Plugin() {
                 )
             }
         }
+        // Never let a fresh extraction that came back emptier (e.g. cover
+        // backfill on a file the retriever cannot open) clobber good
+        // previously cached tags.
+        if (cachedTags != null) {
+            finalTags = ExtractedAudioTags(
+                title = if (!LocalAudioTagParser.isUnknownTagValue(finalTags.title)) finalTags.title else cachedTags.title,
+                artist = if (!LocalAudioTagParser.isUnknownTagValue(finalTags.artist)) finalTags.artist else cachedTags.artist,
+                album = if (!LocalAudioTagParser.isUnknownTagValue(finalTags.album)) finalTags.album else cachedTags.album,
+                durationMs = finalTags.durationMs.takeIf { it > 0L } ?: cachedTags.durationMs,
+            )
+        }
         writeCachedAudioTags(tagsFile, finalTags)
 
-        var resolvedCoverPath = if (hasCachedCover) imgFile.absolutePath else ""
+        var resolvedCoverPath = cachedCoverPath
         if (!coverKnown) {
             if (bmp == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 try {
                     bmp = context.applicationContext.contentResolver.loadThumbnail(uri, Size(320, 320), null)
                 } catch (_: Exception) {
+                    // No system thumbnail is not evidence the file is
+                    // unreadable; it does not block the miss decision.
                 }
             }
             if (bmp == null) {
-                try {
-                    missFile.createNewFile()
-                } catch (_: Exception) {
+                // Cache a permanent ".none" miss only when the direct
+                // parse cleanly determined there is no embedded picture.
+                // Read failures, truncation, malformed tags and
+                // undecodable pictures stay uncached so a later scan
+                // retries instead of hiding the cover forever.
+                val readFailedWithoutCleanParse =
+                    retrieverReadFailed && directParse !is EmbeddedCoverResult.NotPresent
+                if (!sawUndecodableCover &&
+                    LocalAudioTagParser.shouldCacheCoverMiss(directParse, readFailedWithoutCleanParse)
+                ) {
+                    try {
+                        missFile.createNewFile()
+                    } catch (_: Exception) {
+                    }
                 }
             } else {
                 try {
@@ -2485,6 +2562,7 @@ class EchoSystemPlugin : Plugin() {
                         tmpFile.copyTo(imgFile, overwrite = true)
                         tmpFile.delete()
                     }
+                    if (missFile.exists()) missFile.delete()
                     resolvedCoverPath = imgFile.absolutePath
                 } catch (_: Exception) {
                     try {
@@ -2494,7 +2572,105 @@ class EchoSystemPlugin : Plugin() {
                 }
             }
         }
-        return Triple(resolvedCoverPath, finalTags, true)
+        return LocalCoverResolution(resolvedCoverPath, finalTags, true, false)
+    }
+
+    /** Sampled decode of embedded cover bytes (max dimension ~480px). */
+    private fun decodeCoverBitmap(bytes: ByteArray): Bitmap? {
+        if (bytes.isEmpty()) return null
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+            while (maxDim / sample > 480) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+        }.getOrNull()
+    }
+
+    /**
+     * Direct embedded-cover parse via random access on the content fd.
+     * Any failure to open/read is Unreadable, never a cached miss.
+     */
+    private fun extractEmbeddedCoverForUri(uri: Uri, sizeBytes: Long): EmbeddedCoverResult {
+        return runCatching {
+            val pfd = context.contentResolver.openFileDescriptor(uri, "r")
+                ?: return EmbeddedCoverResult.Unreadable
+            pfd.use {
+                FileInputStream(it.fileDescriptor).use { fis ->
+                    val channel = fis.channel
+                    val fileSize = runCatching { channel.size() }.getOrDefault(sizeBytes)
+                    if (fileSize <= 0L) return EmbeddedCoverResult.Unreadable
+                    LocalAudioTagParser.extractEmbeddedCover(fileSize) { offset, length ->
+                        runCatching {
+                            channel.position(offset)
+                            val buf = ByteArray(length)
+                            val bb = ByteBuffer.wrap(buf)
+                            var total = 0
+                            while (total < length) {
+                                val n = channel.read(bb)
+                                if (n <= 0) break
+                                total += n
+                            }
+                            when {
+                                total <= 0 -> null
+                                total < length -> buf.copyOf(total)
+                                else -> buf
+                            }
+                        }.getOrNull()
+                    }
+                }
+            }
+        }.getOrDefault(EmbeddedCoverResult.Unreadable)
+    }
+
+    private fun enqueueCoverBackfill(items: List<CoverBackfillItem>) {
+        for (item in items) {
+            if (coverBackfillQueue.size >= 2000) break
+            if (coverBackfillQueuedKeys.add(item.contentUri)) {
+                coverBackfillQueue.add(item)
+            }
+        }
+        startCoverBackfillIfNeeded()
+    }
+
+    private fun startCoverBackfillIfNeeded() {
+        if (coverBackfillQueue.isEmpty()) return
+        if (!coverBackfillRunning.compareAndSet(false, true)) return
+        val started = runCatching {
+            coverBackfillExecutor.execute {
+                try {
+                    while (true) {
+                        val item = coverBackfillQueue.poll() ?: break
+                        coverBackfillQueuedKeys.remove(item.contentUri)
+                        runCatching {
+                            val coverDir = File(
+                                context.applicationContext.cacheDir,
+                                "local_covers",
+                            ).apply { mkdirs() }
+                            resolveLocalAudioCoverAndTags(
+                                contentUri = item.contentUri,
+                                sizeBytes = item.sizeBytes,
+                                formatHint = item.formatHint,
+                                coverDir = coverDir,
+                                needTags = true,
+                                allowFreshExtract = true,
+                            )
+                        }
+                    }
+                } finally {
+                    coverBackfillRunning.set(false)
+                    // Items may have arrived between the last poll and the
+                    // flag reset; restart so they are not stranded.
+                    startCoverBackfillIfNeeded()
+                }
+            }
+        }.isSuccess
+        if (!started) coverBackfillRunning.set(false)
     }
 
     @PluginMethod

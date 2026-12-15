@@ -35,6 +35,7 @@ This project incorporates and builds upon the following open-source libraries, f
 | Library / Artifact | Version | License | Repository |
 | --- | --- | :---: | --- |
 | AndroidX Media3 (`media3-exoplayer`, `media3-session`, `media3-datasource-okhttp`, `media3-database`) | `1.5.1` | Apache-2.0 | https://github.com/androidx/media |
+| Jellyfin Media3 FFmpeg Decoder (`org.jellyfin.media3:media3-ffmpeg-decoder`) | `1.5.0+1` | GPL-3.0 | https://github.com/jellyfin/jellyfin-androidx-media |
 | OkHttp (`com.squareup.okhttp3:okhttp`) | `4.12.0` | Apache-2.0 | https://github.com/square/okhttp |
 | Kotlin & `kotlinx-coroutines-android` | `1.9.0` | Apache-2.0 | https://github.com/Kotlin/kotlinx.coroutines |
 | Google Guava (`guava:33.3.1-android`) | `33.3.1` | Apache-2.0 | https://github.com/google/guava |

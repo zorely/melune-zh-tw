@@ -574,6 +574,48 @@ pub fn read_cover_file_as_data_url(path: &Path) -> Option<String> {
     encode_cover_data_url(&bytes, mime)
 }
 
+/// Persists an embedded cover into the hash-addressed cache dir and returns
+/// `(cover_file_path, inline_data_url)`.
+///
+/// A cached file is only reused when it exists, is a regular file, and has
+/// exactly the expected length — empty/truncated leftovers from an
+/// interrupted write are rewritten instead of being trusted forever. The
+/// write result is checked (and re-verified by length); on any failure no
+/// path is handed back, and the cover is returned as an inline data URL
+/// instead (up to the 4 MB `encode_cover_data_url` cap) so the frontend
+/// still has art to show.
+fn persist_embedded_cover(
+    data: &[u8],
+    ext: &str,
+    mime: &str,
+    cover_cache_dir: &Path,
+) -> (Option<String>, Option<String>) {
+    if data.is_empty() {
+        return (None, None);
+    }
+    let hash = sha256_short(data);
+    let out_path = cover_cache_dir.join(format!("{hash}.{ext}"));
+    let cache_file_intact = |path: &Path| {
+        fs::metadata(path)
+            .map(|meta| meta.is_file() && meta.len() == data.len() as u64)
+            .unwrap_or(false)
+    };
+    let written = cache_file_intact(&out_path)
+        || (fs::create_dir_all(cover_cache_dir).is_ok()
+            && fs::write(&out_path, data).is_ok()
+            && cache_file_intact(&out_path));
+    if written {
+        let inline = if data.len() <= MAX_INLINE_COVER_BYTES {
+            encode_cover_data_url(data, mime)
+        } else {
+            None
+        };
+        (Some(out_path.to_string_lossy().to_string()), inline)
+    } else {
+        (None, encode_cover_data_url(data, mime))
+    }
+}
+
 fn extract_embedded_cover_all_tags(
     tagged: &lofty::file::TaggedFile,
     cover_cache_dir: &Path,
@@ -607,18 +649,7 @@ fn extract_embedded_cover_all_tags(
         Some(MimeType::Unknown(s)) if s.to_lowercase().contains("webp") => ("webp", "image/webp"),
         _ => ("jpg", "image/jpeg"),
     };
-    let hash = sha256_short(pic.data());
-    let out_path = cover_cache_dir.join(format!("{hash}.{ext}"));
-    if !out_path.exists() {
-        let _ = fs::create_dir_all(cover_cache_dir);
-        let _ = fs::write(&out_path, pic.data());
-    }
-    let inline = if pic.data().len() <= MAX_INLINE_COVER_BYTES {
-        encode_cover_data_url(pic.data(), mime)
-    } else {
-        None
-    };
-    (Some(out_path.to_string_lossy().to_string()), inline)
+    persist_embedded_cover(pic.data(), ext, mime, cover_cache_dir)
 }
 
 fn find_sidecar_cover(audio_path: &Path) -> (Option<String>, Option<String>) {
@@ -1932,6 +1963,70 @@ mod tests {
 
         // Non-image files are safely rejected by read_cover_file_as_data_url
         assert!(read_cover_file_as_data_url(&audio).is_none());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn embedded_cover_cache_rewrites_empty_and_truncated_files() {
+        let dir = std::env::temp_dir().join(format!(
+            "melune_cover_cache_rewrite_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let data: &[u8] = b"\xff\xd8\xff\xe0fake-jpeg-cover-bytes";
+        let out_path = dir.join(format!("{}.jpg", sha256_short(data)));
+
+        // Empty leftover from an interrupted write must be rewritten.
+        fs::write(&out_path, b"").unwrap();
+        let (path, inline) = persist_embedded_cover(data, "jpg", "image/jpeg", &dir);
+        assert_eq!(path.as_deref(), Some(out_path.to_string_lossy().as_ref()));
+        assert!(inline.unwrap().starts_with("data:image/jpeg;base64,"));
+        assert_eq!(fs::read(&out_path).unwrap(), data);
+
+        // Truncated (non-empty but wrong length) leftover likewise.
+        fs::write(&out_path, &data[..4]).unwrap();
+        let (path, _) = persist_embedded_cover(data, "jpg", "image/jpeg", &dir);
+        assert!(path.is_some());
+        assert_eq!(fs::read(&out_path).unwrap(), data);
+
+        // Intact cache entry (exact length) is reused, not rewritten.
+        let same_len = vec![0xABu8; data.len()];
+        fs::write(&out_path, &same_len).unwrap();
+        let (path, _) = persist_embedded_cover(data, "jpg", "image/jpeg", &dir);
+        assert!(path.is_some());
+        assert_eq!(fs::read(&out_path).unwrap(), same_len);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn embedded_cover_write_failure_returns_data_url_not_path() {
+        let dir = std::env::temp_dir().join(format!(
+            "melune_cover_cache_failure_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        // Cache dir path occupied by a regular file: create_dir_all and
+        // the write under it both fail.
+        let blocked_dir = dir.join("not_a_dir");
+        fs::write(&blocked_dir, b"occupied").unwrap();
+
+        // Larger than the 220 KB inline threshold but within 4 MB: the
+        // failure fallback must still supply a data URL.
+        let data = vec![0x5Au8; MAX_INLINE_COVER_BYTES + 1024];
+        let (path, inline) = persist_embedded_cover(&data, "jpg", "image/jpeg", &blocked_dir);
+        assert!(path.is_none());
+        assert!(inline.unwrap().starts_with("data:image/jpeg;base64,"));
+
+        // Beyond the 4 MB cap there is no data URL either — and still
+        // no bogus path.
+        let huge = vec![0x5Au8; MAX_READ_COVER_BYTES + 1];
+        let (path, inline) = persist_embedded_cover(&huge, "jpg", "image/jpeg", &blocked_dir);
+        assert!(path.is_none());
+        assert!(inline.is_none());
 
         let _ = fs::remove_dir_all(&dir);
     }

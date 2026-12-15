@@ -6,6 +6,7 @@ import java.io.BufferedInputStream
 import java.io.InputStream
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 
 data class ExtractedAudioTags(
     val title: String = "",
@@ -33,11 +34,27 @@ data class Mp4AudioProbe(
 )
 
 /**
+ * Outcome of a direct embedded-cover parse. The three states matter for the
+ * cover cache: only [NotPresent] (the container was read cleanly end to end
+ * and holds no picture) may be cached as a permanent ".none" miss.
+ * [Unreadable] covers I/O failures, truncation, malformed structures and
+ * oversized tags — the file may well have a cover, so the miss must not be
+ * cached and a later scan retries.
+ */
+sealed class EmbeddedCoverResult {
+    class Found(val bytes: ByteArray, val mimeType: String) : EmbeddedCoverResult()
+    object NotPresent : EmbeddedCoverResult()
+    object Unreadable : EmbeddedCoverResult()
+}
+
+/**
  * Pure-Kotlin, JVM-testable embedded audio metadata parser and charset cleaner.
  * Handles:
  * - GBK / GB18030 CJK tags mis-decoded as ISO-8859-1 (common in older MP3 ID3v1/v2.3 files)
  * - Direct ID3v2.2 / v2.3 / v2.4 header frame parsing (TIT2, TPE1, TPE2, TALB)
  * - Direct FLAC VORBIS_COMMENT block parsing (TITLE, ARTIST, ALBUMARTIST, ALBUM)
+ * - Direct embedded cover parsing (MP4 covr, FLAC PICTURE, ID3v2 APIC/PIC)
+ *   as a fallback when MediaMetadataRetriever misses the picture
  * - Graceful merging with Android MediaStore + filename inference
  */
 object LocalAudioTagParser {
@@ -1090,6 +1107,511 @@ object LocalAudioTagParser {
             v = (v shl 8) or (buf[offset + i].toLong() and 0xFFL)
         }
         return v
+    }
+
+    // ---------------------------------------------------------------------
+    // Embedded cover extraction (pure / JVM-testable)
+    //
+    // Fallback for when MediaMetadataRetriever.embeddedPicture comes back
+    // empty even though the file carries art (seen on real devices with
+    // ALAC/M4A covr and some FLAC/MP3 taggings). Parses the picture
+    // directly: MP4 moov/udta/meta/ilst/covr/data, FLAC PICTURE block
+    // (plus Vorbis METADATA_BLOCK_PICTURE), ID3v2 APIC / v2.2 PIC.
+    // All reads are capped and random-access, so moov-after-mdat and
+    // picture blocks behind large metadata are found without reading the
+    // whole file. Containers this parser does not handle (OGG, WAV, ...)
+    // report NotPresent: MediaMetadataRetriever + loadThumbnail remain
+    // the authority for those, exactly as before this fallback existed.
+    // ---------------------------------------------------------------------
+
+    /**
+     * Cover-cache key version. Bumped to v2 when direct cover parsing
+     * landed so ".none" misses cached by the old retriever-only path
+     * (which permanently hid covers it failed to read) are invalidated
+     * and every track is re-checked once with the new parser.
+     */
+    const val COVER_CACHE_KEY_VERSION = "v2"
+
+    fun coverCacheKey(contentUri: String, sizeBytes: Long): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$COVER_CACHE_KEY_VERSION|${contentUri}_$sizeBytes".toByteArray(StandardCharsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }.take(20)
+    }
+
+    /**
+     * A ".none" miss marker may only be cached when the direct parse
+     * cleanly determined there is no embedded picture and no read failure
+     * left the question open. [readFailedWithoutCleanParse] is true when
+     * the file could not be read (retriever/fd errors) and the direct
+     * parse did not cleanly read it either.
+     */
+    fun shouldCacheCoverMiss(
+        directParse: EmbeddedCoverResult,
+        readFailedWithoutCleanParse: Boolean,
+    ): Boolean =
+        directParse is EmbeddedCoverResult.NotPresent && !readFailedWithoutCleanParse
+
+    private const val COVER_IMAGE_CAP_BYTES = 24 * 1024 * 1024
+    private const val COVER_TAG_CAP_BYTES = 32 * 1024 * 1024
+    private const val COVER_MIN_IMAGE_BYTES = 16
+
+    /** Embedded cover from an in-memory copy of (the head of) an audio file. */
+    fun extractEmbeddedCover(bytes: ByteArray): EmbeddedCoverResult =
+        extractEmbeddedCover(bytes.size.toLong()) { offset, length ->
+            if (offset < 0L || offset >= bytes.size || length <= 0) {
+                null
+            } else {
+                val end = minOf(bytes.size.toLong(), offset + length).toInt()
+                bytes.copyOfRange(offset.toInt(), end)
+            }
+        }
+
+    /**
+     * Embedded cover via random access. [readAt] must return up to [length]
+     * bytes starting at the given offset (fewer at EOF, null when unreadable).
+     */
+    fun extractEmbeddedCover(
+        fileSize: Long,
+        readAt: (offset: Long, length: Int) -> ByteArray?,
+    ): EmbeddedCoverResult {
+        if (fileSize <= 0L) return EmbeddedCoverResult.Unreadable
+        return runCatching {
+            val head = readAt(0L, minOf(fileSize, 64L).toInt())
+                ?: return EmbeddedCoverResult.Unreadable
+            if (head.size < 12) return EmbeddedCoverResult.Unreadable
+            when {
+                isId3Header(head, 0) -> extractId3Cover(fileSize, readAt, 0L)
+                isFlacHeader(head, 0) -> extractFlacCover(fileSize, readAt, 0L)
+                isMp4Header(head) -> extractMp4Cover(fileSize, readAt)
+                else -> EmbeddedCoverResult.NotPresent
+            }
+        }.getOrDefault(EmbeddedCoverResult.Unreadable)
+    }
+
+    private fun sniffImageMime(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size - offset): String? {
+        if (length < COVER_MIN_IMAGE_BYTES || offset < 0 || offset + length > bytes.size) return null
+        fun b(i: Int) = bytes[offset + i].toInt() and 0xFF
+        return when {
+            b(0) == 0xFF && b(1) == 0xD8 && b(2) == 0xFF -> "image/jpeg"
+            b(0) == 0x89 && b(1) == 0x50 && b(2) == 0x4E && b(3) == 0x47 -> "image/png"
+            b(0) == 'G'.code && b(1) == 'I'.code && b(2) == 'F'.code && b(3) == '8'.code -> "image/gif"
+            length >= 12 &&
+                b(0) == 'R'.code && b(1) == 'I'.code && b(2) == 'F'.code && b(3) == 'F'.code &&
+                b(8) == 'W'.code && b(9) == 'E'.code && b(10) == 'B'.code && b(11) == 'P'.code ->
+                "image/webp"
+            b(0) == 'B'.code && b(1) == 'M'.code -> "image/bmp"
+            else -> null
+        }
+    }
+
+    /** Validates image magic/size and wraps a candidate, or null when invalid. */
+    private fun coverCandidate(bytes: ByteArray, declaredMime: String?): EmbeddedCoverResult.Found? {
+        if (bytes.size > COVER_IMAGE_CAP_BYTES) return null
+        val sniffed = sniffImageMime(bytes) ?: return null
+        val mime = declaredMime?.takeIf { it.startsWith("image/") } ?: sniffed
+        return EmbeddedCoverResult.Found(bytes, mime)
+    }
+
+    // --- MP4 covr -------------------------------------------------------
+
+    private fun extractMp4Cover(
+        fileSize: Long,
+        readAt: (offset: Long, length: Int) -> ByteArray?,
+    ): EmbeddedCoverResult {
+        var pos = 0L
+        var atomsSeen = 0
+        while (pos + 8 <= fileSize && atomsSeen < 64) {
+            atomsSeen += 1
+            val hdr = readAt(pos, 16) ?: return EmbeddedCoverResult.Unreadable
+            if (hdr.size < 8) return EmbeddedCoverResult.Unreadable
+            val size32 = readBigEndianInt(hdr, 0).toLong() and 0xFFFFFFFFL
+            val type = String(hdr, 4, 4, StandardCharsets.US_ASCII)
+            val atomSize: Long = when (size32) {
+                0L -> fileSize - pos
+                1L -> if (hdr.size >= 16) readBigEndianLong(hdr, 8) else return EmbeddedCoverResult.Unreadable
+                else -> size32
+            }
+            if (atomSize < 8L) return EmbeddedCoverResult.Unreadable
+            if (type == "moov") {
+                if (atomSize > COVER_TAG_CAP_BYTES) return EmbeddedCoverResult.Unreadable
+                if (pos + atomSize > fileSize) return EmbeddedCoverResult.Unreadable
+                val moov = readAt(pos, atomSize.toInt()) ?: return EmbeddedCoverResult.Unreadable
+                if (moov.size < atomSize) return EmbeddedCoverResult.Unreadable
+                return scanMoovForCover(moov, 0, moov.size, depth = 0)
+            }
+            pos += atomSize
+        }
+        // Walked the top level without finding moov: clean EOF means the
+        // file genuinely carries no metadata box; overshoot means a
+        // truncated/lying atom size, which proves nothing.
+        return if (pos == fileSize) {
+            EmbeddedCoverResult.NotPresent
+        } else {
+            EmbeddedCoverResult.Unreadable
+        }
+    }
+
+    private fun scanMoovForCover(bytes: ByteArray, start: Int, end: Int, depth: Int): EmbeddedCoverResult {
+        if (depth > 6) return EmbeddedCoverResult.Unreadable
+        var pos = start
+        var sawInvalidCover = false
+        while (pos + 8 <= end) {
+            val size32 = readBigEndianInt(bytes, pos).toLong() and 0xFFFFFFFFL
+            val type = String(bytes, pos + 4, 4, StandardCharsets.ISO_8859_1)
+            var headerLen = 8
+            val atomSize: Long = when (size32) {
+                0L -> (end - pos).toLong()
+                1L -> {
+                    if (pos + 16 > end) return EmbeddedCoverResult.Unreadable
+                    headerLen = 16
+                    readBigEndianLong(bytes, pos + 8)
+                }
+                else -> size32
+            }
+            if (atomSize < headerLen || pos + atomSize > end) {
+                return EmbeddedCoverResult.Unreadable
+            }
+            val atomEnd = (pos + atomSize).toInt()
+            val bodyStart = pos + headerLen
+            val found = when (type) {
+                "moov", "udta", "ilst" -> scanMoovForCover(bytes, bodyStart, atomEnd, depth + 1)
+                "meta" -> {
+                    // meta carries 4 bytes of version/flags before its child atoms.
+                    if (bodyStart + 4 <= atomEnd) {
+                        scanMoovForCover(bytes, bodyStart + 4, atomEnd, depth + 1)
+                    } else {
+                        EmbeddedCoverResult.Unreadable
+                    }
+                }
+                "covr" -> parseCovrAtom(bytes, bodyStart, atomEnd)
+                else -> null
+            }
+            when (found) {
+                is EmbeddedCoverResult.Found -> return found
+                EmbeddedCoverResult.Unreadable -> {
+                    // A malformed container/covr proves nothing about the
+                    // rest of the box; keep walking siblings, but remember
+                    // the walk was not clean.
+                    sawInvalidCover = true
+                }
+                else -> Unit
+            }
+            pos = atomEnd
+        }
+        if (pos != end) return EmbeddedCoverResult.Unreadable
+        return if (sawInvalidCover) EmbeddedCoverResult.Unreadable else EmbeddedCoverResult.NotPresent
+    }
+
+    private fun parseCovrAtom(bytes: ByteArray, start: Int, end: Int): EmbeddedCoverResult {
+        var pos = start
+        var sawInvalidCover = false
+        while (pos + 8 <= end) {
+            val size32 = readBigEndianInt(bytes, pos).toLong() and 0xFFFFFFFFL
+            val type = String(bytes, pos + 4, 4, StandardCharsets.ISO_8859_1)
+            if (size32 < 8L || pos + size32 > end) return EmbeddedCoverResult.Unreadable
+            val atomEnd = (pos + size32).toInt()
+            if (type == "data") {
+                // data atom: type indicator(4) + locale(4) + image bytes.
+                // Type 13 = JPEG, 14 = PNG; magic bytes are authoritative.
+                val payloadStart = pos + 16
+                if (payloadStart >= atomEnd) {
+                    sawInvalidCover = true
+                } else {
+                    val dataType = readBigEndianInt(bytes, pos + 8)
+                    val declaredMime = when (dataType) {
+                        13 -> "image/jpeg"
+                        14 -> "image/png"
+                        else -> null
+                    }
+                    val payload = bytes.copyOfRange(payloadStart, atomEnd)
+                    coverCandidate(payload, declaredMime)?.let { return it }
+                    sawInvalidCover = true
+                }
+            }
+            pos = atomEnd
+        }
+        if (pos != end) return EmbeddedCoverResult.Unreadable
+        return if (sawInvalidCover) EmbeddedCoverResult.Unreadable else EmbeddedCoverResult.NotPresent
+    }
+
+    // --- FLAC PICTURE ---------------------------------------------------
+
+    private fun extractFlacCover(
+        fileSize: Long,
+        readAt: (offset: Long, length: Int) -> ByteArray?,
+        offset: Long,
+    ): EmbeddedCoverResult {
+        var pos = offset + 4
+        var blocksRead = 0
+        var cleanEnd = false
+        var sawInvalidCover = false
+        var best: Pair<Int, EmbeddedCoverResult.Found>? = null
+        var vorbisPictureBase64: String? = null
+        while (blocksRead < 64) {
+            blocksRead += 1
+            if (pos + 4 > fileSize) return EmbeddedCoverResult.Unreadable
+            val hdr = readAt(pos, 4) ?: return EmbeddedCoverResult.Unreadable
+            if (hdr.size < 4) return EmbeddedCoverResult.Unreadable
+            val isLast = (hdr[0].toInt() and 0x80) != 0
+            val blockType = hdr[0].toInt() and 0x7F
+            val length = ((hdr[1].toInt() and 0xFF) shl 16) or
+                ((hdr[2].toInt() and 0xFF) shl 8) or
+                (hdr[3].toInt() and 0xFF)
+            val bodyPos = pos + 4
+            if (bodyPos + length > fileSize) return EmbeddedCoverResult.Unreadable
+            when (blockType) {
+                6 -> {
+                    val payload = readAt(bodyPos, length) ?: return EmbeddedCoverResult.Unreadable
+                    if (payload.size < length) return EmbeddedCoverResult.Unreadable
+                    val parsed = parseFlacPictureBlock(payload)
+                    val parsedFound = parsed?.second
+                    if (parsedFound != null) {
+                        if (parsed.first == 3) return parsedFound
+                        if (best == null) best = parsed.first to parsedFound
+                    } else {
+                        sawInvalidCover = true
+                    }
+                }
+                4 -> {
+                    if (length in 8..(4 * 1024 * 1024) && vorbisPictureBase64 == null) {
+                        val payload = readAt(bodyPos, length) ?: return EmbeddedCoverResult.Unreadable
+                        if (payload.size >= length) {
+                            vorbisPictureBase64 = parseVorbisCommentEntries(payload)
+                                .firstOrNull { it.first == "METADATA_BLOCK_PICTURE" }?.second
+                        }
+                    }
+                }
+            }
+            pos = bodyPos + length
+            if (isLast) {
+                cleanEnd = true
+                break
+            }
+        }
+        best?.let { return it.second }
+        if (vorbisPictureBase64 != null) {
+            val decoded = decodeBase64(vorbisPictureBase64)
+            val parsed = decoded?.let { parseFlacPictureBlock(it) }
+            val parsedFound = parsed?.second
+            if (parsedFound != null) return parsedFound
+            sawInvalidCover = true
+        }
+        if (sawInvalidCover || !cleanEnd) return EmbeddedCoverResult.Unreadable
+        return EmbeddedCoverResult.NotPresent
+    }
+
+    /**
+     * FLAC PICTURE block payload (also the METADATA_BLOCK_PICTURE body):
+     * pictureType, mime, description, width/height/depth/colors, image data
+     * — all length-prefixed big-endian. Returns (pictureType, found) where
+     * found is null when the structure or image bytes are invalid, and the
+     * pair itself is null when the payload is too short to hold a picture.
+     */
+    private fun parseFlacPictureBlock(payload: ByteArray): Pair<Int, EmbeddedCoverResult.Found?>? {
+        if (payload.size < 32) return null
+        var pos = 0
+        fun u32(): Long? {
+            if (pos + 4 > payload.size) return null
+            val v = readBigEndianInt(payload, pos).toLong() and 0xFFFFFFFFL
+            pos += 4
+            return v
+        }
+        val pictureType = u32()?.toInt() ?: return null
+        val mimeLen = u32() ?: return pictureType to null
+        if (mimeLen > payload.size - pos) return pictureType to null
+        val mime = String(payload, pos, mimeLen.toInt(), StandardCharsets.US_ASCII)
+        pos += mimeLen.toInt()
+        val descLen = u32() ?: return pictureType to null
+        if (descLen > payload.size - pos) return pictureType to null
+        pos += descLen.toInt()
+        if (pos + 16 > payload.size) return pictureType to null
+        pos += 16 // width, height, color depth, indexed colors
+        val dataLen = u32() ?: return pictureType to null
+        if (dataLen > payload.size - pos || dataLen > COVER_IMAGE_CAP_BYTES) {
+            return pictureType to null
+        }
+        val image = payload.copyOfRange(pos, pos + dataLen.toInt())
+        return pictureType to coverCandidate(image, mime)
+    }
+
+    private fun decodeBase64(text: String): ByteArray? {
+        val clean = text.filter { !it.isWhitespace() }
+        if (clean.isEmpty() || clean.length > (COVER_IMAGE_CAP_BYTES * 4 / 3 + 1024)) return null
+        val table = IntArray(128) { -1 }
+        val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        for (i in alphabet.indices) table[alphabet[i].code] = i
+        val out = java.io.ByteArrayOutputStream(clean.length * 3 / 4)
+        var acc = 0
+        var accBits = 0
+        for (ch in clean) {
+            if (ch == '=') break
+            if (ch.code >= 128 || table[ch.code] < 0) return null
+            acc = (acc shl 6) or table[ch.code]
+            accBits += 6
+            if (accBits >= 8) {
+                accBits -= 8
+                out.write((acc shr accBits) and 0xFF)
+            }
+        }
+        return out.toByteArray().takeIf { it.isNotEmpty() }
+    }
+
+    // --- ID3v2 APIC -----------------------------------------------------
+
+    private fun extractId3Cover(
+        fileSize: Long,
+        readAt: (offset: Long, length: Int) -> ByteArray?,
+        offset: Long,
+    ): EmbeddedCoverResult {
+        val header = readAt(offset, 10) ?: return EmbeddedCoverResult.Unreadable
+        if (header.size < 10 || !isId3Header(header, 0)) return EmbeddedCoverResult.Unreadable
+        val majorVersion = header[3].toInt() and 0xFF
+        if (majorVersion !in 2..4) return EmbeddedCoverResult.Unreadable
+        val flags = header[5].toInt() and 0xFF
+        val tagTotal = 10L + id3TagSize(header, 0)
+        val available = fileSize - offset
+        val readLen = minOf(tagTotal, available, COVER_TAG_CAP_BYTES.toLong()).toInt()
+        if (readLen < 10) return EmbeddedCoverResult.Unreadable
+        var tag = readAt(offset, readLen) ?: return EmbeddedCoverResult.Unreadable
+        if (tag.size < readLen) return EmbeddedCoverResult.Unreadable
+        if ((flags and 0x80) != 0) {
+            // Unsynchronisation: 0xFF 0x00 in the stored tag is a literal
+            // 0xFF. De-unsynchronise the body before frame parsing so APIC
+            // image bytes come back intact.
+            tag = tag.copyOfRange(0, 10) + deUnsynchronise(tag, 10, tag.size)
+        }
+        val tagEnd = minOf(tag.size.toLong(), tagTotal).toInt()
+        var pos = 10
+        if ((flags and 0x40) != 0 && majorVersion >= 3 && pos + 4 <= tagEnd) {
+            val extSize = if (majorVersion == 4) {
+                readSynchsafeInt(tag, pos)
+            } else {
+                readBigEndianInt(tag, pos) + 4
+            }
+            if (extSize in 4..(tagEnd - pos)) pos += extSize
+        }
+
+        var best: Pair<Int, EmbeddedCoverResult.Found>? = null
+        var sawInvalidCover = false
+        var cleanWalk = false
+        var malformedFrame = false
+        val frameHeaderLen = if (majorVersion == 2) 6 else 10
+        while (pos + frameHeaderLen <= tagEnd) {
+            if (tag[pos].toInt() == 0) {
+                cleanWalk = true // padding: no more frames
+                break
+            }
+            val frameId: String
+            val frameSize: Int
+            if (majorVersion == 2) {
+                frameId = String(tag, pos, 3, StandardCharsets.ISO_8859_1)
+                frameSize = ((tag[pos + 3].toInt() and 0xFF) shl 16) or
+                    ((tag[pos + 4].toInt() and 0xFF) shl 8) or
+                    (tag[pos + 5].toInt() and 0xFF)
+            } else {
+                frameId = String(tag, pos, 4, StandardCharsets.ISO_8859_1)
+                frameSize = if (majorVersion == 4) {
+                    readSynchsafeInt(tag, pos + 4)
+                } else {
+                    readBigEndianInt(tag, pos + 4)
+                }
+            }
+            if (!frameId.all { it in 'A'..'Z' || it in '0'..'9' }) {
+                malformedFrame = true
+                break
+            }
+            pos += frameHeaderLen
+            if (frameSize < 0 || pos + frameSize > tagEnd) {
+                malformedFrame = true
+                break
+            }
+            if (frameId == "APIC" || frameId == "PIC") {
+                val parsed = parseApicFrame(tag, pos, frameSize, majorVersion)
+                val parsedFound = parsed?.second
+                if (parsedFound != null) {
+                    if (parsed.first == 3) return parsedFound
+                    if (best == null) best = parsed.first to parsedFound
+                } else if (parsed != null) {
+                    sawInvalidCover = true
+                }
+                // parsed == null: linked picture ("-->" mime) — determined
+                // to hold no embedded bytes, not an error.
+            }
+            pos += frameSize
+            if (pos >= tagEnd) cleanWalk = true
+        }
+        if (!malformedFrame && pos + frameHeaderLen > tagEnd && tagTotal <= readLen) {
+            cleanWalk = true
+        }
+        best?.let { return it.second }
+        if (sawInvalidCover) return EmbeddedCoverResult.Unreadable
+        if (!cleanWalk) return EmbeddedCoverResult.Unreadable
+        // Some FLAC files carry an ID3 tag in front of the fLaC marker.
+        val flacOffset = offset + tagTotal
+        if (flacOffset + 4 <= fileSize) {
+            val marker = readAt(flacOffset, 4)
+            if (marker != null && marker.size >= 4 && isFlacHeader(marker, 0)) {
+                return extractFlacCover(fileSize, readAt, flacOffset)
+            }
+        }
+        return EmbeddedCoverResult.NotPresent
+    }
+
+    private fun deUnsynchronise(bytes: ByteArray, start: Int, end: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream(end - start)
+        var i = start
+        while (i < end) {
+            val b = bytes[i]
+            out.write(b.toInt())
+            if (b == 0xFF.toByte() && i + 1 < end && bytes[i + 1].toInt() == 0) {
+                i += 1 // drop the stuffed zero
+            }
+            i += 1
+        }
+        return out.toByteArray()
+    }
+
+    /**
+     * APIC (v2.3/v2.4) / PIC (v2.2) frame body. Returns (pictureType, found),
+     * found null when image bytes are invalid, or null overall for a linked
+     * picture (mime "-->") which holds no embedded bytes by definition.
+     */
+    private fun parseApicFrame(
+        buf: ByteArray,
+        offset: Int,
+        length: Int,
+        majorVersion: Int,
+    ): Pair<Int, EmbeddedCoverResult.Found?>? {
+        val end = offset + length
+        if (length < 4) return -1 to null
+        val encoding = buf[offset].toInt() and 0xFF
+        var pos = offset + 1
+        val mime: String
+        if (majorVersion == 2) {
+            if (pos + 3 > end) return -1 to null
+            val format = String(buf, pos, 3, StandardCharsets.US_ASCII).uppercase()
+            mime = when (format) {
+                "JPG" -> "image/jpeg"
+                "PNG" -> "image/png"
+                "GIF" -> "image/gif"
+                "BMP" -> "image/bmp"
+                else -> ""
+            }
+            pos += 3
+        } else {
+            val mimeEnd = findId3Terminator(buf, pos, end, 0) ?: return -1 to null
+            mime = String(buf, pos, mimeEnd - pos, StandardCharsets.ISO_8859_1).trim().lowercase()
+            if (mime == "-->") return null
+            pos = mimeEnd + 1
+        }
+        if (pos >= end) return -1 to null
+        val pictureType = buf[pos].toInt() and 0xFF
+        pos += 1
+        val descEnd = findId3Terminator(buf, pos, end, encoding) ?: return pictureType to null
+        pos = descEnd + if (encoding == 1 || encoding == 2) 2 else 1
+        if (pos >= end) return pictureType to null
+        val image = buf.copyOfRange(pos, end)
+        return pictureType to coverCandidate(image, mime)
     }
 
     fun parseEmbeddedTagsFromUri(context: Context, contentUri: String, formatHint: String): ExtractedAudioTags? {

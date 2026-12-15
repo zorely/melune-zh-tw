@@ -61,7 +61,7 @@ object DecoderAdaptation {
     fun ffmpegAvailable(): Boolean = runCatching { FfmpegLibrary.isAvailable() }.getOrDefault(false)
 
     fun ffmpegVersion(): String =
-        runCatching { FfmpegLibrary.getVersion() }.getOrDefault("unavailable")
+        runCatching { FfmpegLibrary.getVersion() }.getOrNull() ?: "unavailable"
 
     /**
      * MediaCodecSelector that hides platform decoders for software-forced

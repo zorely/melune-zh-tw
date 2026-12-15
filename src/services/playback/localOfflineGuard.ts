@@ -113,3 +113,17 @@ export function shouldPrefetchUpcoming(
   if (localOfflineModeEnabled && isLocalSong(current) && !isLocalSong(next)) return false;
   return true;
 }
+
+/**
+ * Cover URL safe to render for a song: in local offline mode a local
+ * track's remote coverUrl must never be loaded by any UI surface
+ * (mini player, queue rows, lists) — only embedded/local artwork shows.
+ */
+export function visibleCoverUrlFor(
+  song: Partial<Song> | null | undefined,
+  localOfflineModeEnabled: boolean,
+): string {
+  if (!song) return '';
+  if (localOfflineModeEnabled && isLocalSong(song) && isRemoteStreamUri(song.coverUrl)) return '';
+  return song.coverUrl || '';
+}

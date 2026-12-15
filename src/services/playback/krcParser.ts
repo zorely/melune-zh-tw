@@ -354,6 +354,9 @@ export async function fetchLyricsForSong(
   const cacheKey = localPath ? `local:${localPath}` : song.hash || `${song.artist}:${song.title}`;
   const cached = lyricsCache.get(cacheKey);
   if (cached) {
+    // Local offline: plugin lyric filters can reach the network via
+    // ctx.http/ctx.kugou, so local lyrics bypass them entirely.
+    if (isLocalSong(song) && !options?.allowOnlineForLocal) return cached;
     return pluginRuntime.applyLyricFilters(cached, song);
   }
 
@@ -363,6 +366,7 @@ export async function fetchLyricsForSong(
     const localLyrics = pickLocalLyrics(localResult, song.duration);
     if (localLyrics) {
       lyricsCache.set(cacheKey, localLyrics);
+      if (!options?.allowOnlineForLocal) return localLyrics;
       return pluginRuntime.applyLyricFilters(localLyrics, song);
     }
   }

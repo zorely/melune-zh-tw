@@ -817,7 +817,9 @@ export const usePlayerStore = defineStore('player', () => {
     climaxRange.value = null;
     if (!song) return;
     const durMs = durationMs.value || (song.duration ? song.duration * 1000 : 0);
-    const hash = song.hash ? String(song.hash) : '';
+    // Local offline: never query KuGou climax for a local file, even if it
+    // carries a matched hash; fall through to the local acoustic probe.
+    const hash = song.hash && !isLocalSong(song) ? String(song.hash) : '';
     const clx = hash ? await kugouApi.getSongClimax(hash, durMs).catch(() => null) : null;
     if (seq !== climaxSeq) return;
     if (clx && clx.endMs > clx.startMs + 2000) {

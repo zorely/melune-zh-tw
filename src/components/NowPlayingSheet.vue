@@ -2212,8 +2212,8 @@ onUnmounted(() => {
               >
                 <div class="w-11 h-11 rounded-[9px] overflow-hidden shrink-0 bg-white/10">
                   <img
-                    v-if="row.item.coverUrl"
-                    :src="row.item.coverUrl"
+                    v-if="visibleCoverUrl(row.item)"
+                    :src="visibleCoverUrl(row.item)"
                     loading="lazy"
                     decoding="async"
                     class="w-full h-full object-cover pointer-events-none"
@@ -2799,8 +2799,8 @@ onUnmounted(() => {
                   >
                     <div class="w-11 h-11 rounded-[9px] overflow-hidden shrink-0 bg-white/10">
                       <img
-                        v-if="row.item.coverUrl"
-                        :src="row.item.coverUrl"
+                        v-if="visibleCoverUrl(row.item)"
+                        :src="visibleCoverUrl(row.item)"
                         loading="lazy"
                         decoding="async"
                         class="w-full h-full object-cover pointer-events-none"

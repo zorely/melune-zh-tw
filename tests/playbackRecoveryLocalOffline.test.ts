@@ -17,6 +17,7 @@ import {
   isRemoteStreamUri,
   mayEnrichOnline,
   shouldPrefetchUpcoming,
+  visibleCoverUrlFor,
 } from '@/services/playback/localOfflineGuard';
 import {
   albumFormatFlags,
@@ -367,6 +368,16 @@ describe('airplane-mode local playback (v2.2 acceptance)', () => {
     expect(shouldPrefetchUpcoming(online, online, true)).toBe(true);
     expect(shouldPrefetchUpcoming(local, online, false)).toBe(true);
     expect(shouldPrefetchUpcoming(local, null, true)).toBe(false);
+  });
+
+  it('remote cover of a local track is never rendered in offline mode', () => {
+    const withRemoteCover = { ...local, coverUrl: 'https://img.example.com/c.jpg' };
+    expect(visibleCoverUrlFor(withRemoteCover, true)).toBe('');
+    expect(visibleCoverUrlFor(withRemoteCover, false)).toBe('https://img.example.com/c.jpg');
+    expect(visibleCoverUrlFor({ ...local, coverUrl: 'file:///covers/a.jpg' }, true)).toBe('file:///covers/a.jpg');
+    expect(visibleCoverUrlFor({ ...online, coverUrl: 'https://img.example.com/c.jpg' }, true)).toBe(
+      'https://img.example.com/c.jpg',
+    );
   });
 
   it('local ALAC song is local and enrichment stays off by default policy', () => {

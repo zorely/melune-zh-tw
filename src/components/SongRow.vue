@@ -14,6 +14,8 @@ import iconPlaylistAdd from '@iconify/icons-tabler/playlist-add';
 import iconCheck from '@iconify/icons-tabler/check';
 import type { PlaylistActionContext, Song } from '@/types/music';
 import { usePlayerStore } from '@/stores/player';
+import { useSettingsStore } from '@/stores/settings';
+import { visibleCoverUrlFor } from '@/services/playback/localOfflineGuard';
 import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
@@ -45,6 +47,8 @@ const emit = defineEmits<{
 }>();
 
 const player = usePlayerStore();
+const settings = useSettingsStore();
+const visibleCoverUrl = computed(() => visibleCoverUrlFor(props.song, settings.localOfflineModeEnabled));
 const ui = useUiStore();
 const { t } = useI18n();
 
@@ -249,7 +253,7 @@ onUnmounted(() => {
       </div>
 
       <div v-if="showCover" class="song-cover" data-song-cover>
-        <img v-if="song.coverUrl" :src="song.coverUrl" :alt="song.title" loading="lazy" class="w-full h-full object-cover" />
+        <img v-if="visibleCoverUrl" :src="visibleCoverUrl" :alt="song.title" loading="lazy" class="w-full h-full object-cover" />
         <div v-else class="w-full h-full flex items-center justify-center bg-[var(--bg-subtle)] text-[var(--text-tertiary)]">
           <Icon :icon="iconMusic" class="w-4.5 h-4.5" />
         </div>

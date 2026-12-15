@@ -13,6 +13,8 @@ import iconMusic from '@iconify/icons-tabler/music';
 import iconRefresh from '@iconify/icons-tabler/refresh';
 import iconDevices from '@iconify/icons-tabler/devices';
 import { usePlayerStore } from '@/stores/player';
+import { useSettingsStore } from '@/stores/settings';
+import { visibleCoverUrlFor } from '@/services/playback/localOfflineGuard';
 import { useI18n } from '@/i18n';
 import { useUiStore } from '@/stores/ui';
 import { useNetworkStore } from '@/stores/network';
@@ -22,6 +24,8 @@ import { echoSystem } from '@/native/echoSystem';
 import { useOpticalGlassLens } from '@/composables/useOpticalGlassLens';
 
 const player = usePlayerStore();
+const settings = useSettingsStore();
+const visibleCoverUrl = computed(() => visibleCoverUrlFor(player.currentSong, settings.localOfflineModeEnabled));
 const { t } = useI18n();
 const ui = useUiStore();
 const network = useNetworkStore();
@@ -170,8 +174,8 @@ function onTouchCancel() {
       <div :key="trackTransitionKey" class="mini-track-body">
         <div class="mini-cover">
           <img
-            v-if="player.currentSong.coverUrl"
-            :src="player.currentSong.coverUrl"
+            v-if="visibleCoverUrl"
+            :src="visibleCoverUrl"
             :alt="player.currentDisplayTitle"
             class="w-full h-full object-cover"
           />

@@ -1708,6 +1708,11 @@ export interface MotionCoverShowOptions {
    * in the WebView. No badge notch is needed in this mode.
    */
   backdrop?: boolean;
+  /**
+   * Cover palette colours (hex) for the native backdrop gradient
+   * extension around the aspect-fit video (v2.6.3).
+   */
+  backdropColors?: string[];
 }
 
 export interface MotionCoverFirstFrameEvent {
@@ -1801,7 +1806,8 @@ export function motionCoverPayloadChanged(
     prev.active !== next.active ||
     prev.visible !== next.visible ||
     prev.dpr !== next.dpr ||
-    Boolean(prev.backdrop) !== Boolean(next.backdrop)
+    Boolean(prev.backdrop) !== Boolean(next.backdrop) ||
+    (prev.backdropColors ?? []).join(',') !== (next.backdropColors ?? []).join(',')
   ) {
     return true;
   }

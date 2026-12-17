@@ -14,15 +14,12 @@ const props = withDefaults(
   { size: 'sm', kind: 'hr' },
 );
 const settings = useSettingsStore();
-// HIFI (16-bit lossless, v2.6.2) is always silver so it reads as a
-// different tier from gold HR; the outline style setting still applies
-// (silver outline). HR follows the user's gold/silver/outline setting.
+// HIFI (16-bit lossless, v2.6.2) reads as a different tier from gold
+// HR. v2.6.3 (user screenshot): always light blue with dark text —
+// the silver fill was too close to HR's silver style. The style
+// setting now only affects HR (gold/silver/outline).
 const styleClass = computed(() =>
-  props.kind === 'hifi'
-    ? settings.hrBadgeStyle === 'outline'
-      ? 'is-style-outline is-hifi'
-      : 'is-style-silver is-hifi'
-    : `is-style-${settings.hrBadgeStyle}`,
+  props.kind === 'hifi' ? 'is-hifi' : `is-style-${settings.hrBadgeStyle}`,
 );
 const label = computed(() => (props.kind === 'hifi' ? 'HIFI' : 'HR'));
 </script>
@@ -89,9 +86,13 @@ const label = computed(() => (props.kind === 'hifi' ? 'HIFI' : 'HR'));
   background: rgba(201, 150, 18, 0.12);
   box-shadow: none;
 }
-.hr-badge.is-style-outline.is-hifi {
-  border-color: rgba(169, 180, 194, 0.85);
-  color: #c3ccd8;
-  background: rgba(169, 180, 194, 0.12);
+.hr-badge.is-hifi {
+  border-color: rgba(56, 132, 199, 0.55);
+  color: #0b2f4d;
+  background: linear-gradient(150deg, #e3f2fd 0%, #bfe0f7 38%, #93c9f0 72%, #6fb1e6 100%);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35);
 }
 </style>

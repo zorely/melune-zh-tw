@@ -12,7 +12,6 @@ import iconHeartFilled from '@iconify/icons-tabler/heart-filled';
 import iconDots from '@iconify/icons-tabler/dots';
 import iconMessageQuote from '@iconify/icons-tabler/blockquote';
 import iconMessageCircle from '@iconify/icons-tabler/message-circle';
-import iconChevronRight from '@iconify/icons-tabler/chevron-right';
 import iconPlaylist from '@iconify/icons-tabler/playlist';
 import iconArrowsShuffle from '@iconify/icons-tabler/arrows-shuffle';
 import iconRepeat from '@iconify/icons-tabler/repeat';
@@ -69,6 +68,7 @@ import { useSettingsStore } from '@/stores/settings';
 import { isLocalSong, isRemoteStreamUri } from '@/services/playback/localOfflineGuard';
 import AudioBadges from './AudioBadges.vue';
 import HrBadge from './HrBadge.vue';
+import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
 import {
   atmosBadgeLabel,
   isHiFiSpec,
@@ -135,12 +135,17 @@ const currentBadgeSpec = computed(() => player.displayAudioSpec);
 const currentIsHr = computed(() => isHiResSpec(currentBadgeSpec.value));
 // HIFI badge (v2.6.2): 16-bit lossless, same title slot as HR.
 const currentIsHiFi = computed(() => isHiFiSpec(currentBadgeSpec.value));
-// Meta-row badges (Dolby Atmos / purchase) render only when present, so
+// Dolby Atmos badge (v2.6.3, user screenshot): transparent mark + text
+// right after the title, same slot as HR/HIFI — no longer in the meta
+// row below the artist. When a track is both Atmos and HR/HIFI the
+// badges sit side by side, Atmos first (spatial format before tier).
+const currentIsAtmos = computed(() =>
+  Boolean(atmosBadgeLabel(player.currentSong, currentBadgeSpec.value)),
+);
+// Meta-row badges (purchase only now) render only when present, so
 // removing the duplicate spec line leaves no empty row behind.
-const metaBadgesVisible = computed(
-  () =>
-    Boolean(atmosBadgeLabel(player.currentSong, currentBadgeSpec.value)) ||
-    Boolean(purchaseBadgeLabel(player.currentSong)),
+const metaBadgesVisible = computed(() =>
+  Boolean(purchaseBadgeLabel(player.currentSong)),
 );
 
 // Local motion cover: only for the current local track, only when the
@@ -2243,12 +2248,25 @@ onUnmounted(() => {
               @touchend.passive="onCoverTouchEnd"
               @touchcancel.passive="onCoverTouchCancel"
             >
+              <!-- v2.6.3 aspect-fit: the whole artwork is always visible
+                   (never cropped); the area around it is filled by a
+                   blurred, darkened extension of the same cover instead
+                   of blank/white space. -->
+              <img
+                v-if="slotUrls[slotId]"
+                :src="slotUrls[slotId]"
+                decoding="async"
+                alt=""
+                aria-hidden="true"
+                class="art-layer art-blur-fill w-full h-full"
+                data-np-art-blur-fill
+              />
               <img
                 v-if="slotUrls[slotId]"
                 :src="slotUrls[slotId]"
                 decoding="async"
                 :alt="slotId === centerSlotId ? player.currentDisplayTitle : ''"
-                class="art-layer w-full h-full object-cover"
+                class="art-layer w-full h-full object-contain"
               />
               <div
                 v-else
@@ -2262,6 +2280,7 @@ onUnmounted(() => {
                 :src="motionCoverSrc"
                 :active="motionCoverActive"
                 :backdrop="motionBackdropWanted"
+                :backdrop-colors="player.palette.fluidColors"
                 @ready="motionBackdropReady = motionBackdropWanted"
               />
 
@@ -2483,6 +2502,7 @@ onUnmounted(() => {
                   >
                     {{ player.currentDisplayTitle }}
                   </h1>
+                  <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0 text-white" data-np-title-atmos-badge />
                   <HrBadge v-if="currentIsHr" class="shrink-0" data-np-title-hr-badge />
                   <HrBadge v-else-if="currentIsHiFi" class="shrink-0" kind="hifi" data-np-title-hifi-badge />
                 </div>
@@ -2492,10 +2512,9 @@ onUnmounted(() => {
                   @click.stop="openCurrentArtist"
                 >
                   <span class="truncate">{{ player.currentDisplayArtist }}</span>
-                  <Icon :icon="iconChevronRight" class="w-4 h-4 opacity-60 shrink-0" />
                 </button>
                 <div v-if="metaBadgesVisible" class="mt-1.5 text-white/85" data-np-meta-badges>
-                  <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" hide-hi-res />
+                  <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" hide-hi-res hide-atmos />
                 </div>
                 <div class="mt-1 text-[12px] text-white/60" data-np-meta-line>
                   <AlbumMetaLine :spec="currentBadgeSpec" :song="player.currentSong" />
@@ -2974,8 +2993,17 @@ onUnmounted(() => {
                     v-if="displayedCoverUrl"
                     :src="displayedCoverUrl"
                     decoding="async"
+                    alt=""
+                    aria-hidden="true"
+                    class="art-layer art-blur-fill w-full h-full"
+                    data-np-tablet-art-blur-fill
+                  />
+                  <img
+                    v-if="displayedCoverUrl"
+                    :src="displayedCoverUrl"
+                    decoding="async"
                     :alt="player.currentDisplayTitle"
-                    class="art-layer w-full h-full object-cover"
+                    class="art-layer w-full h-full object-contain"
                   />
                   <div
                     v-else
@@ -3020,8 +3048,9 @@ onUnmounted(() => {
                     >
                       {{ player.currentDisplayTitle }}
                     </h1>
+                    <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0 text-white" data-np-title-atmos-badge />
                     <HrBadge v-if="currentIsHr" class="shrink-0" data-np-title-hr-badge />
-                  <HrBadge v-else-if="currentIsHiFi" class="shrink-0" kind="hifi" data-np-title-hifi-badge />
+                    <HrBadge v-else-if="currentIsHiFi" class="shrink-0" kind="hifi" data-np-title-hifi-badge />
                   </div>
                   <button
                     type="button"
@@ -3029,7 +3058,6 @@ onUnmounted(() => {
                     @click.stop="openCurrentArtist"
                   >
                     <span class="truncate">{{ player.currentDisplayArtist }}</span>
-                    <Icon :icon="iconChevronRight" class="w-4 h-4 opacity-60 shrink-0" />
                   </button>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
@@ -3069,7 +3097,7 @@ onUnmounted(() => {
               </div>
 
               <div v-if="metaBadgesVisible" class="text-white/85" data-np-tablet-badges>
-                <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" hide-hi-res />
+                <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" hide-hi-res hide-atmos />
               </div>
 
               <!-- Scrubber -->
@@ -3710,6 +3738,15 @@ onUnmounted(() => {
   left: 0;
 }
 
+/* Blurred cover extension behind the aspect-fit artwork (v2.6.3):
+   fills the letterbox area with the cover's own colours. */
+.art-blur-fill {
+  object-fit: cover;
+  filter: blur(28px) saturate(160%) brightness(0.72);
+  transform: scale(1.18);
+  pointer-events: none;
+}
+
 .np-cover-lyrics {
   display: flex;
   flex-direction: column;
@@ -4201,6 +4238,16 @@ onUnmounted(() => {
 
 .np-content.is-immersive .np-controls {
   text-shadow: 0 1px 10px rgba(0, 0, 0, 0.4);
+  /* v2.6.3 (user screenshot): the whole bottom block sits a little
+     higher; the footer icon row keeps clear bottom clearance instead
+     of being squeezed against the screen edge. */
+  padding-bottom: calc(var(--safe-bottom) + 26px);
+}
+
+/* v2.6.3: breathing room around the realtime lyric line between the
+   transport row and the footer icons. */
+.np-content.is-immersive .np-live-lyric {
+  margin: 8px 0 6px;
 }
 
 .np-mini-cover-img {
@@ -4360,9 +4407,12 @@ onUnmounted(() => {
   line-height: 1.3;
   color: var(--np-lyric-sub, rgba(255, 255, 255, 0.62));
 }
-/* Volume row gone in immersive: meta sits closer to the transport. */
+/* Volume row gone in immersive: meta sits closer to the transport.
+   v2.6.3: +24px reservation for the raised bottom block (12px extra
+   bottom clearance + 12px lyric breathing room) so the meta row
+   moves up with the scrubber instead of overlapping it. */
 .np-content.is-immersive .np-cover-stage {
-  padding-bottom: calc(var(--safe-bottom) + 202px);
+  padding-bottom: calc(var(--safe-bottom) + 226px);
 }
 
 .np-content.is-hud-hidden .np-pane-cover .np-meta-row {

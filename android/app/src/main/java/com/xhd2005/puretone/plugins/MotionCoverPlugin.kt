@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.graphics.Path
 import android.graphics.RectF
@@ -64,9 +65,12 @@ import kotlin.math.roundToInt
  * v2.5 additions:
  * - Backdrop mode (immersive fullscreen): the overlay moves BEHIND the
  *   WebView and the WebView background goes transparent, so the video
- *   fills the whole screen like Apple Music while meta/controls and the
- *   gradient scrim composite over it in the WebView. This replaces the
- *   v2.4 clip notch that confined video to the sharp upper region.
+ *   shows fullscreen while meta/controls and the gradient scrim
+ *   composite over it in the WebView. This replaces the v2.4 clip
+ *   notch that confined video to the sharp upper region. Since v2.6.3
+ *   the video aspect-fits (whole frame, never cropped) and the area
+ *   around it is filled by a darkened cover-palette gradient painted
+ *   as the overlay background — never blank/white space.
  * - Preload: a second paused player prepares the next track's cover;
  *   show() swaps it in when the source matches, so a track switch does
  *   not pay decoder init + first-frame latency again.
@@ -88,6 +92,7 @@ class MotionCoverPlugin : Plugin() {
     private var preloadFirstFrame: Boolean = false
 
     private var backdropMode: Boolean = false
+    private var backdropGradientKey: String = ""
     private var savedWebViewBg: Int? = null
     private var prepareStartedAtMs: Long = 0L
 
@@ -107,8 +112,8 @@ class MotionCoverPlugin : Plugin() {
     // preload slot must remember its own aspect — its onVideoSizeChanged
     // fires while it is still the preload player, and after the swap no
     // new callback arrives, so the old code kept the previous track's
-    // aspect (or none) and the video sat letterboxed / off-size instead
-    // of aspect-filling its rect like Apple Music.
+    // aspect (or none) and the video sat off-size instead of
+    // aspect-fitting its rect.
     private var videoAspect: Float = 0f
     private var videoRotationDeg: Int = 0
     private var preloadVideoAspect: Float = 0f
@@ -130,13 +135,18 @@ class MotionCoverPlugin : Plugin() {
         val dpr = data.optDouble("dpr", 0.0)
         val badge = data.optJSONObject("badge")
         val backdrop = data.optBoolean("backdrop", false)
+        val backdropColors = data.optJSONArray("backdropColors")?.let { arr ->
+            (0 until arr.length()).mapNotNull { i ->
+                arr.optString(i).takeIf { it.isNotEmpty() }
+            }
+        } ?: emptyList()
         call.resolve()
         val act = activity ?: return
         act.runOnUiThread {
             runCatching {
                 applyShow(
                     owner, src, x, y, width, height, cornerRadius, alpha,
-                    active, visible, dpr, backdrop,
+                    active, visible, dpr, backdrop, backdropColors,
                     badge?.let {
                         doubleArrayOf(
                             it.optDouble("x", 0.0),
@@ -288,6 +298,7 @@ class MotionCoverPlugin : Plugin() {
         visible: Boolean,
         dpr: Double,
         backdrop: Boolean,
+        backdropColors: List<String>,
         badgeCss: DoubleArray?,
     ) {
         val act = activity ?: return
@@ -310,6 +321,7 @@ class MotionCoverPlugin : Plugin() {
         desiredVisible = visible
         desiredActive = active
         setBackdropMode(backdrop)
+        applyBackdropGradient(backdrop, backdropColors)
 
         val overlayView = ensureOverlay(act)
         val scale = if (dpr > 0.0) dpr else act.resources.displayMetrics.density.toDouble()
@@ -437,6 +449,43 @@ class MotionCoverPlugin : Plugin() {
         applyPlaybackState()
     }
 
+    /**
+     * Palette-gradient extension behind the aspect-fit backdrop video
+     * (v2.6.3): paints the overlay background with the cover palette
+     * (darkened) so the letterbox area is a colour extension of the
+     * artwork, never blank/white. Non-backdrop surfaces clear the
+     * background so the blurred static cover in the WebView shows
+     * through around the fitted video instead.
+     */
+    private fun applyBackdropGradient(backdrop: Boolean, colors: List<String>) {
+        val overlayView = overlay ?: return
+        val key = if (backdrop) colors.joinToString(",") else ""
+        if (key == backdropGradientKey) return
+        backdropGradientKey = key
+        if (!backdrop) {
+            overlayView.background = null
+            return
+        }
+        val parsed = colors.mapNotNull { hex ->
+            runCatching { Color.parseColor(hex) }.getOrNull()
+        }.map { color ->
+            Color.rgb(
+                (Color.red(color) * 0.55f).toInt(),
+                (Color.green(color) * 0.55f).toInt(),
+                (Color.blue(color) * 0.55f).toInt(),
+            )
+        }
+        val gradientColors = when {
+            parsed.size >= 2 -> parsed.toIntArray()
+            parsed.size == 1 -> intArrayOf(parsed[0], Color.rgb(11, 11, 14))
+            else -> intArrayOf(Color.rgb(24, 26, 38), Color.rgb(11, 11, 14))
+        }
+        overlayView.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            gradientColors,
+        )
+    }
+
     private fun applyPreload(act: android.app.Activity, src: String) {
         if (src.isEmpty() || src == currentSrc || src == preloadSrc || src == failedSrc) return
         val uri = localUriOrNull(src) ?: return
@@ -463,6 +512,7 @@ class MotionCoverPlugin : Plugin() {
             if (existing.parent != null) return existing
         }
         val decor = act.window.decorView as ViewGroup
+        backdropGradientKey = ""
         val container = MotionCoverOverlayView(act)
         val texture = TextureView(act).apply {
             isOpaque = false
@@ -545,7 +595,7 @@ class MotionCoverPlugin : Plugin() {
             .build()
         exo.repeatMode = Player.REPEAT_MODE_ALL
         exo.volume = 0f
-        exo.videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+        exo.videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
@@ -609,26 +659,29 @@ class MotionCoverPlugin : Plugin() {
     }
 
     /**
-     * Aspect-fill (object-fit: cover) for every surface — fullscreen
-     * backdrop, landscape card, square cover, 3D/shelf/stack centre:
-     * size the TextureView to the smallest rect with the video's aspect
-     * that covers the container, centered; the container clip crops the
-     * overflow. Recomputed on every rect change (rotation / foldable
-     * resize arrives as a new JS rect) and on every video-size change.
-     * LayoutParams are only replaced when the size actually changes, so
-     * per-frame rect updates never resize the surface needlessly.
+     * Aspect-fit (object-fit: contain) for every surface — fullscreen
+     * backdrop, landscape card, square cover, 3D/shelf/stack centre,
+     * album header (v2.6.3, replaces aspect-fill): size the TextureView
+     * to the largest rect with the video's aspect that fits inside the
+     * container, centered, so the whole frame shows and nothing is
+     * cropped; the remaining area is the blurred cover extension /
+     * palette gradient underneath. Recomputed on every rect change
+     * (rotation / foldable resize arrives as a new JS rect) and on
+     * every video-size change. LayoutParams are only replaced when the
+     * size actually changes, so per-frame rect updates never resize
+     * the surface needlessly.
      */
     private fun applyTextureLayout() {
         val texture = textureView ?: return
         if (containerWidthPx <= 0 || containerHeightPx <= 0) return
-        val fill = MotionCover.aspectFillLayout(
+        val fit = MotionCover.aspectFitLayout(
             containerWidthPx,
             containerHeightPx,
             videoAspect,
             videoRotationDeg,
         )
-        val targetWidth = fill?.layoutWidthPx ?: ViewGroup.LayoutParams.MATCH_PARENT
-        val targetHeight = fill?.layoutHeightPx ?: ViewGroup.LayoutParams.MATCH_PARENT
+        val targetWidth = fit?.layoutWidthPx ?: ViewGroup.LayoutParams.MATCH_PARENT
+        val targetHeight = fit?.layoutHeightPx ?: ViewGroup.LayoutParams.MATCH_PARENT
         val current = texture.layoutParams as? FrameLayout.LayoutParams
         if (current == null ||
             current.width != targetWidth ||
@@ -641,7 +694,7 @@ class MotionCoverPlugin : Plugin() {
                 Gravity.CENTER,
             )
         }
-        texture.rotation = if (fill != null) videoRotationDeg.toFloat() else 0f
+        texture.rotation = if (fit != null) videoRotationDeg.toFloat() else 0f
     }
 
     private fun releaseAll() {

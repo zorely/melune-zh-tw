@@ -67,10 +67,11 @@ const songs = computed(() => album.value?.songs || []);
 
 // Motion-cover album header (v2.6.2, Apple Music behaviour): when a
 // local track of this album carries an album-folder motion video, the
-// header is a full-width aspect-fill video with the subject centred
-// and a bottom gradient melting into the page background; the track
-// list sits below the gradient. No motion video -> the classic square
-// cover hero below, unchanged.
+// header is a full-width video with a bottom gradient melting into
+// the page background; the track list sits below the gradient.
+// v2.6.3: aspect-fit (whole frame, never cropped) over a blurred
+// extension of the static cover. No motion video -> the classic
+// square cover hero below, also aspect-fit over the blurred fill.
 const albumMotionCoverSrc = computed(() => {
   if (!settings.motionCoverEnabled || isDesktop.value) return '';
   const track = songs.value.find((s) => s.motionCover && isLocalSong(s));
@@ -214,8 +215,16 @@ watch(albumId, () => void loadAlbum());
         <img
           v-if="displayCover"
           :src="displayCover"
+          alt=""
+          aria-hidden="true"
+          class="album-art-blur-fill"
+          data-album-art-blur-fill
+        />
+        <img
+          v-if="displayCover"
+          :src="displayCover"
           :alt="displayTitle"
-          class="absolute inset-0 w-full h-full object-cover"
+          class="absolute inset-0 w-full h-full object-contain"
         />
         <MotionCover
           :src="albumMotionCoverSrc"
@@ -241,7 +250,15 @@ watch(albumId, () => void loadAlbum());
             v-if="!albumMotionCoverSrc"
             class="detail-cover-enter relative w-[200px] h-[200px] md:w-[196px] md:h-[196px] rounded-[18px] overflow-hidden bg-[var(--bg-subtle)] shadow-2xl flex items-center justify-center shrink-0"
           >
-            <img v-if="displayCover" :src="displayCover" :alt="displayTitle" class="w-full h-full object-cover" />
+            <img
+              v-if="displayCover"
+              :src="displayCover"
+              alt=""
+              aria-hidden="true"
+              class="album-art-blur-fill"
+              data-album-hero-blur-fill
+            />
+            <img v-if="displayCover" :src="displayCover" :alt="displayTitle" class="relative w-full h-full object-contain" />
             <Icon v-else :icon="iconDisc" class="w-14 h-14 text-[var(--text-tertiary)]" />
           </div>
 
@@ -358,3 +375,17 @@ watch(albumId, () => void loadAlbum());
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Blurred cover extension behind the aspect-fit artwork (v2.6.3). */
+.album-art-blur-fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(28px) saturate(160%) brightness(0.72);
+  transform: scale(1.18);
+  pointer-events: none;
+}
+</style>

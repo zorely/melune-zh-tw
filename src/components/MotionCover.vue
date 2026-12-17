@@ -40,8 +40,15 @@ const props = withDefaults(
      * cover / fluid background only once video is actually showing.
      */
     backdrop?: boolean;
+    /**
+     * Cover palette colours for the native backdrop gradient (v2.6.3):
+     * the aspect-fit video no longer fills the screen, so the area
+     * around it is filled natively with a darkened palette gradient
+     * instead of blank/white space.
+     */
+    backdropColors?: string[];
   }>(),
-  { src: '', active: false, backdrop: false },
+  { src: '', active: false, backdrop: false, backdropColors: undefined },
 );
 
 const emit = defineEmits<{ ready: [src: string] }>();
@@ -244,10 +251,10 @@ function measureAndSync(): boolean {
     return true;
   }
 
-  // Backdrop mode fills the whole screen (Apple Music immersive): send
-  // the viewport rect explicitly instead of the anchor's, whose slot may
-  // be a transformed square mid-hero-morph — the native aspect-fill then
-  // crops the video to the screen, never letterboxes it.
+  // Backdrop mode sends the whole viewport rect explicitly instead of
+  // the anchor's, whose slot may be a transformed square mid-hero-morph.
+  // v2.6.3: the native side aspect-fits the video inside that rect
+  // (whole frame, never cropped) over a palette-gradient extension.
   const payload: MotionCoverShowOptions = {
     owner,
     src: nativeSrc.value,
@@ -262,6 +269,7 @@ function measureAndSync(): boolean {
     dpr: window.devicePixelRatio || 1,
     badge,
     backdrop: Boolean(props.backdrop),
+    backdropColors: props.backdrop ? props.backdropColors : undefined,
   };
   // Re-assert periodically even when nothing changed (v2.6.1): the
   // native overlay is a single shared surface — another MotionCover
@@ -327,7 +335,7 @@ watch(nativeVisible, () => {
   }
 }, { flush: 'post' });
 watch(
-  () => [props.src, props.active, props.backdrop],
+  () => [props.src, props.active, props.backdrop, props.backdropColors?.join(',')],
   () => {
     lastPayload = null;
     startLoop();
@@ -429,6 +437,8 @@ onBeforeUnmount(() => {
 }
 
 .motion-cover-video {
-  object-fit: cover;
+  /* v2.6.3 aspect-fit: whole frame visible; the blurred static-cover
+     extension underneath fills the remaining area. */
+  object-fit: contain;
 }
 </style>

@@ -81,14 +81,14 @@ describe('v2.6.1 wiring', () => {
     expect(badges).toContain('formatSpecLineLabel(props.spec)');
   });
 
-  it('motion cover aspect-fill + landscape playback (v2.6.1)', () => {
+  it('motion cover aspect-fit + landscape playback (v2.6.1, fit since v2.6.3)', () => {
     const mc = read('src/components/MotionCover.vue');
     // Backdrop sends the full viewport rect; periodic re-assert recovers
     // the shared native overlay from other owners; resize re-measures.
     expect(mc).toContain('width: props.backdrop ? window.innerWidth : rect.width');
     expect(mc).toContain('now - lastSentAt > 500');
     expect(mc).toContain("window.addEventListener('orientationchange', onViewportResize)");
-    expect(mc).toContain('object-fit: cover');
+    expect(mc).toContain('object-fit: contain'); // v2.6.3 aspect-fit
     const lsSrc = read('src/components/LandscapeStudioStage.vue');
     expect(lsSrc).toContain('data-landscape-motion-cover');
     expect(lsSrc).toContain(":active=\"active && mode === 'studio' && player.isPlaying\"");
@@ -98,7 +98,7 @@ describe('v2.6.1 wiring', () => {
     // Per-slot aspect memory across preload swap + surface re-attach.
     expect(plugin).toContain('preloadVideoAspect');
     expect(plugin).toContain('onSurfaceTextureAvailable');
-    expect(plugin).toContain('MotionCover.aspectFillLayout');
+    expect(plugin).toContain('MotionCover.aspectFitLayout'); // v2.6.3
   });
 
   it('mini player / song list carry no duplicate spec text', () => {

@@ -247,6 +247,7 @@ onMounted(() => {
   pointer-events: none;
 }
 .album-slab-badges {
+  color: #fff;
   position: absolute;
   right: 10px;
   bottom: 10px;

@@ -101,66 +101,69 @@ class MotionCoverTest {
         assertEquals("cover.mp4", chosen?.displayName)
     }
 
-    // --- v2.6.1 aspect-fill (object-fit: cover) -------------------------
+    // --- v2.6.3 aspect-fit (object-fit: contain) ----------------------
+    // Whole frame always visible, never cropped; the remaining area is
+    // the blurred cover extension / palette gradient underneath.
 
     @Test
-    fun squareVideoFillsPortraitScreenByCroppingSides() {
-        // 2160x2160 Apple cover on a 1080x2400 phone: height matches,
-        // width overflows and is centre-cropped; never letterboxed.
-        val fill = MotionCover.aspectFillLayout(1080, 2400, 1f, 0)!!
-        assertEquals(2400, fill.visualWidthPx)
-        assertEquals(2400, fill.visualHeightPx)
-        assertTrue(fill.visualWidthPx >= 1080 && fill.visualHeightPx >= 2400)
+    fun squareVideoFitsPortraitScreenWithoutCropping() {
+        // 2160x2160 Apple cover on a 1080x2400 phone: width matches,
+        // height is the full square; gradient fills above/below.
+        val fit = MotionCover.aspectFitLayout(1080, 2400, 1f, 0)!!
+        assertEquals(1080, fit.visualWidthPx)
+        assertEquals(1080, fit.visualHeightPx)
+        assertTrue(fit.visualWidthPx <= 1080 && fit.visualHeightPx <= 2400)
     }
 
     @Test
-    fun portraitVideoFillsSquareCoverFrame() {
+    fun portraitVideoFitsSquareCoverFrame() {
         // 1080x1440 (3:4) in a 630x630 landscape cover card.
-        val fill = MotionCover.aspectFillLayout(630, 630, 1080f / 1440f, 0)!!
-        assertEquals(630, fill.visualWidthPx)
-        assertEquals(840, fill.visualHeightPx)
+        val fit = MotionCover.aspectFitLayout(630, 630, 1080f / 1440f, 0)!!
+        assertEquals(472, fit.visualWidthPx)
+        assertEquals(630, fit.visualHeightPx)
     }
 
     @Test
-    fun tallVideoFillsLandscapeArea() {
+    fun tallVideoFitsLandscapeArea() {
         // 9:16 video in a 1600x900 landscape area.
-        val fill = MotionCover.aspectFillLayout(1600, 900, 9f / 16f, 0)!!
-        assertEquals(1600, fill.visualWidthPx)
-        assertTrue(fill.visualHeightPx >= 900)
+        val fit = MotionCover.aspectFitLayout(1600, 900, 9f / 16f, 0)!!
+        assertEquals(506, fit.visualWidthPx)
+        assertEquals(900, fit.visualHeightPx)
     }
 
     @Test
-    fun wideVideoFillsPortraitScreen() {
+    fun wideVideoFitsPortraitScreen() {
         // 16:9 video on a 1080x2400 phone.
-        val fill = MotionCover.aspectFillLayout(1080, 2400, 16f / 9f, 0)!!
-        assertEquals(2400, fill.visualHeightPx)
-        assertTrue(fill.visualWidthPx >= 1080)
+        val fit = MotionCover.aspectFitLayout(1080, 2400, 16f / 9f, 0)!!
+        assertEquals(1080, fit.visualWidthPx)
+        assertEquals(607, fit.visualHeightPx)
     }
 
     @Test
-    fun exactAspectMatchesContainerAndFractionalPixelsCeil() {
-        val exact = MotionCover.aspectFillLayout(1080, 1440, 0.75f, 0)!!
+    fun exactAspectMatchesContainerAndFractionalPixelsFloor() {
+        val exact = MotionCover.aspectFitLayout(1080, 1440, 0.75f, 0)!!
         assertEquals(1080, exact.visualWidthPx)
         assertEquals(1440, exact.visualHeightPx)
-        // 1000 / 0.999 = 1001.001… must ceil so no 1px edge is uncovered.
-        val frac = MotionCover.aspectFillLayout(1000, 1000, 0.999f, 0)!!
-        assertTrue(frac.visualHeightPx >= 1001)
+        // 1000 * 0.999 = 999 exactly-ish; floor so it never overflows.
+        val frac = MotionCover.aspectFitLayout(1000, 1000, 0.999f, 0)!!
+        assertTrue(frac.visualWidthPx <= 999)
+        assertEquals(1000, frac.visualHeightPx)
     }
 
     @Test
-    fun rotationSwapsLayoutAxesButVisualStillCovers() {
+    fun rotationSwapsLayoutAxesButVisualStillFits() {
         val aspect = MotionCover.effectiveAspect(1920, 1080, 1f, 90)
         assertEquals(1080f / 1920f, aspect, 0.0001f)
-        val fill = MotionCover.aspectFillLayout(1080, 2400, aspect, 90)!!
-        assertEquals(fill.visualHeightPx, fill.layoutWidthPx)
-        assertEquals(fill.visualWidthPx, fill.layoutHeightPx)
-        assertTrue(fill.visualWidthPx >= 1080 && fill.visualHeightPx >= 2400)
+        val fit = MotionCover.aspectFitLayout(1080, 2400, aspect, 90)!!
+        assertEquals(fit.visualHeightPx, fit.layoutWidthPx)
+        assertEquals(fit.visualWidthPx, fit.layoutHeightPx)
+        assertTrue(fit.visualWidthPx <= 1080 && fit.visualHeightPx <= 2400)
     }
 
     @Test
     fun unknownAspectOrContainerYieldsNoLayout() {
-        assertNull(MotionCover.aspectFillLayout(1080, 2400, 0f, 0))
-        assertNull(MotionCover.aspectFillLayout(0, 2400, 1f, 0))
+        assertNull(MotionCover.aspectFitLayout(1080, 2400, 0f, 0))
+        assertNull(MotionCover.aspectFitLayout(0, 2400, 1f, 0))
         assertEquals(0f, MotionCover.effectiveAspect(0, 1080, 1f, 0), 0f)
     }
 }

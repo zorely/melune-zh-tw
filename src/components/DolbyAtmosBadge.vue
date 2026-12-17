@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
  * Self-drawn Dolby Atmos badge (v2.4): double-D symbol approximation +
- * "Dolby Atmos" text on a black rounded badge, in the style of the
- * official mark. Pure CSS/SVG text — no Dolby trademark artwork is
+ * "Dolby Atmos" text. v2.6.3 (user screenshot): no black background —
+ * transparent, mark + text only, inheriting the surrounding text
+ * colour (white on playback surfaces, theme colour in lists).
+ * Pure CSS/SVG text — no Dolby trademark artwork is
  * copied, downloaded, or bundled. Visibility is decided by the caller
  * from E-AC-3 JOC evidence only (plain E-AC-3 never shows it).
  */
@@ -25,12 +27,12 @@ withDefaults(defineProps<{ size?: 'sm' | 'md' }>(), { size: 'sm' });
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
-  padding: 3px 7px;
-  border-radius: 4px;
-  background: linear-gradient(135deg, #1b1b22, #000);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  padding: 1px 2px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  box-shadow: none;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
   line-height: 1.2;
   white-space: nowrap;
   pointer-events: none;
@@ -47,8 +49,7 @@ withDefaults(defineProps<{ size?: 'sm' | 'md' }>(), { size: 'sm' });
   letter-spacing: 0.04em;
 }
 .is-md {
-  padding: 5px 9px;
-  border-radius: 5px;
+  padding: 1px 2px;
   gap: 5px;
 }
 .is-md .dolby-atmos-badge-mark {

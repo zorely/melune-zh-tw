@@ -11,7 +11,6 @@ import iconArrowsMinimize from '@iconify/icons-tabler/arrows-minimize';
 import iconHeart from '@iconify/icons-tabler/heart';
 import iconHeartFilled from '@iconify/icons-tabler/heart-filled';
 import iconDots from '@iconify/icons-tabler/dots';
-import iconChevronRight from '@iconify/icons-tabler/chevron-right';
 import iconPlayerPlayFilled from '@iconify/icons-tabler/player-play-filled';
 import iconPlayerPauseFilled from '@iconify/icons-tabler/player-pause-filled';
 import iconPlayerTrackNextFilled from '@iconify/icons-tabler/player-track-next-filled';
@@ -37,7 +36,8 @@ import KrcLyricsView from './KrcLyricsView.vue';
 import MotionCover from './MotionCover.vue';
 import AudioBadges from './AudioBadges.vue';
 import HrBadge from './HrBadge.vue';
-import { isHiFiSpec, isHiResSpec } from '@/services/playback/hiResBadge';
+import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
+import { atmosBadgeLabel, isHiFiSpec, isHiResSpec, purchaseBadgeLabel } from '@/services/playback/hiResBadge';
 import { isLocalSong } from '@/services/playback/localOfflineGuard';
 const CoverFlowStage = defineAsyncComponent(() => import('./CoverFlowStage.vue'));
 const FoliaCanvasMosaicStage = defineAsyncComponent(() => import('./FoliaCanvasMosaicStage.vue'));
@@ -542,6 +542,14 @@ const motionCoverSrc = computed(() => {
 });
 const currentIsHr = computed(() => isHiResSpec(player.displayAudioSpec));
 const currentIsHiFi = computed(() => isHiFiSpec(player.displayAudioSpec));
+// v2.6.3: Atmos badge in the title slot (Atmos first, HR/HIFI beside
+// it), not in the row under the artist where it pressed onto the
+// scrubber in the compact deck. The under-artist row keeps only the
+// purchase badge.
+const currentIsAtmos = computed(() =>
+  Boolean(atmosBadgeLabel(player.currentSong, player.displayAudioSpec)),
+);
+const hasPurchaseBadge = computed(() => Boolean(purchaseBadgeLabel(player.currentSong)));
 // v2.6.2: badges only, no spec text on playback surfaces. Special
 // source tags (song effects, trial clips…) still show beside the
 // title; generic quality/spec tags never do. (The old check ran
@@ -686,12 +694,22 @@ onUnmounted(() => {
                   class="ls-cover-card"
                   :class="{ 'is-paused': !player.isPlaying }"
                 >
+                  <!-- v2.6.3 aspect-fit + blurred extension fill -->
+                  <img
+                    v-if="displayedCoverUrl"
+                    :src="displayedCoverUrl"
+                    decoding="async"
+                    alt=""
+                    aria-hidden="true"
+                    class="ls-art-blur-fill"
+                    data-landscape-art-blur-fill
+                  />
                   <img
                     v-if="displayedCoverUrl"
                     :src="displayedCoverUrl"
                     decoding="async"
                     :alt="player.currentDisplayTitle"
-                    class="w-full h-full object-cover"
+                    class="absolute inset-0 w-full h-full object-contain"
                   />
                   <div v-else class="w-full h-full flex items-center justify-center bg-white/10 text-white/40">
                     <Icon :icon="iconMusic" class="w-10 h-10" />
@@ -752,6 +770,7 @@ onUnmounted(() => {
                   <span class="text-[14.5px] font-bold text-white truncate leading-tight min-w-0">
                     {{ player.currentDisplayTitle }}
                   </span>
+                  <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0 text-white" data-landscape-atmos-badge />
                   <HrBadge v-if="currentIsHr" class="shrink-0" data-landscape-hr-badge />
                   <HrBadge v-else-if="currentIsHiFi" class="shrink-0" kind="hifi" data-landscape-hifi-badge />
                   <span
@@ -768,10 +787,9 @@ onUnmounted(() => {
                   @click="openCurrentArtist"
                 >
                   <span class="truncate">{{ player.currentDisplayArtist }}</span>
-                  <Icon :icon="iconChevronRight" class="w-3 h-3 opacity-60 shrink-0" />
                 </button>
-                <div class="text-white/85" data-landscape-badges>
-                  <AudioBadges :spec="player.displayAudioSpec" :song="player.currentSong" hide-hi-res />
+                <div v-if="hasPurchaseBadge" class="text-white/85" data-landscape-badges>
+                  <AudioBadges :spec="player.displayAudioSpec" :song="player.currentSong" hide-hi-res hide-atmos />
                 </div>
               </div>
               <div class="flex items-center gap-1 shrink-0">
@@ -1090,6 +1108,17 @@ onUnmounted(() => {
 
 .ls-cover-card.is-paused {
   transform: scale(0.92);
+}
+
+.ls-art-blur-fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(28px) saturate(160%) brightness(0.72);
+  transform: scale(1.18);
+  pointer-events: none;
 }
 
 .ls-art-style-btn {

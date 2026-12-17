@@ -22,7 +22,8 @@ import { useSettingsStore } from '@/stores/settings';
 import { isLocalSong } from '@/services/playback/localOfflineGuard';
 import MotionCover from './MotionCover.vue';
 import HrBadge from './HrBadge.vue';
-import { qualityBadgeKind } from '@/services/playback/hiResBadge';
+import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
+import { atmosBadgeLabel, qualityBadgeKind } from '@/services/playback/hiResBadge';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 
@@ -68,6 +69,12 @@ function wakeControls(autoHide = true) {
 // no spec text pill.
 const focusedQualityBadge = computed(() =>
   isFocusedCurrent.value ? qualityBadgeKind(player.displayAudioSpec) : null,
+);
+// v2.6.3: Atmos in the same title slot, before HR/HIFI (side by side).
+const focusedIsAtmos = computed(
+  () =>
+    isFocusedCurrent.value &&
+    Boolean(atmosBadgeLabel(player.currentSong, player.displayAudioSpec)),
 );
 
 // v2.5: the centred card plays its album motion cover (one native
@@ -608,6 +615,20 @@ onUnmounted(() => {
           class="cf-tilt"
           :style="{ background: slot.fallbackColor }"
         >
+          <!-- v2.6.3: centre card gets a blurred extension fill behind
+               the aspect-fit artwork; side cards letterbox on their
+               fallback colour. Artwork is never cropped. -->
+          <img
+            v-if="slot.song.coverUrl && slot.index === centerIndex"
+            :src="slot.song.coverUrl"
+            alt=""
+            aria-hidden="true"
+            decoding="async"
+            referrerpolicy="no-referrer"
+            draggable="false"
+            class="cf-card-blur-fill"
+            data-coverflow-art-blur-fill
+          />
           <img
             v-if="slot.song.coverUrl"
             :src="slot.song.coverUrl"
@@ -652,6 +673,11 @@ onUnmounted(() => {
           <span class="text-[16.5px] font-bold text-white truncate max-w-[54vw] leading-tight">
             {{ player.displayTextOf(focusedSong.title) }}
           </span>
+          <DolbyAtmosBadge
+            v-if="focusedIsAtmos"
+            class="ml-2 shrink-0 text-white"
+            data-coverflow-atmos-badge
+          />
           <HrBadge
             v-if="focusedQualityBadge"
             class="ml-2 shrink-0"
@@ -775,10 +801,22 @@ onUnmounted(() => {
 }
 
 .cf-card-img {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.cf-card-blur-fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+  filter: blur(28px) saturate(160%) brightness(0.72);
+  transform: scale(1.18);
   pointer-events: none;
 }
 

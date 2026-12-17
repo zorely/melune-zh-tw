@@ -5542,10 +5542,10 @@ class EchoPlaybackService : MediaLibraryService() {
                     }
                 }
 
-                override fun onPlay() = play()
-                override fun onPause() = pause()
-                override fun onStop() = pause()
-                override fun onSeek(positionMs: Long) = seekTo(positionMs)
+                override fun onPlay() { play() }
+                override fun onPause() { pause() }
+                override fun onStop() { pause() }
+                override fun onSeek(positionMs: Long) { seekTo(positionMs) }
                 override fun onSetVolumePercent(percent: Int) {
                     v28RendererVolumePercent = percent.coerceIn(0, 100)
                     setVolume(v28RendererVolumePercent / 100f)

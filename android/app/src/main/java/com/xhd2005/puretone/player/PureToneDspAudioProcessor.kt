@@ -259,7 +259,6 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
     /** DoP passthrough (v2.8): 24-bit DoP frames must reach the DAC untouched. */
     @Volatile
     var dopPassthrough: Boolean = false
-        private set
 
     fun setCrossfeed(enabled: Boolean, strengthDb: Double, cutoffHz: Int) {
         crossfeed.enabled = enabled

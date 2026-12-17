@@ -233,7 +233,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
     val pitchShifter = PitchShifterDsp()
 
     @Volatile
-    var ditherEnabled: Boolean = false
+    var tpdfDitherEnabled: Boolean = false
     private val tpdfDither = TpdfDither()
 
     @Volatile
@@ -276,7 +276,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
             levelingEnabled = desiredLeveling,
             outputGainDb = desiredOutputGainDb,
             pitchRatio = pitchShifter.ratio,
-            ditherEnabled = ditherEnabled,
+            ditherEnabled = tpdfDitherEnabled,
             processedFrames = processedFrames.get(),
         )
     }
@@ -304,7 +304,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
     }
 
     fun setDitherEnabled(enabled: Boolean) {
-        ditherEnabled = enabled
+        tpdfDitherEnabled = enabled
         configVersion.incrementAndGet()
     }
 
@@ -730,7 +730,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
             !convolver.isActive() &&
             !compressor.isActive() &&
             !pitchShifter.isActive() &&
-            !(ditherEnabled && outputEncoding == C.ENCODING_PCM_16BIT &&
+            !(tpdfDitherEnabled && outputEncoding == C.ENCODING_PCM_16BIT &&
                 inputEncoding != C.ENCODING_PCM_16BIT) &&
             crossfadeRemainingFrames == 0 &&
             targetLevelerWet == 0.0 &&
@@ -794,7 +794,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
     private fun encodeSample(output: ByteBuffer, encoding: Int, value: Double) {
         if (encoding == C.ENCODING_PCM_FLOAT) {
             output.putFloat(value.toFloat())
-        } else if (ditherEnabled) {
+        } else if (tpdfDitherEnabled) {
             output.putShort(tpdfDither.quantize16(value).toShort())
         } else {
             val scaled = (value * 32767.0).roundToInt().coerceIn(-32768, 32767)

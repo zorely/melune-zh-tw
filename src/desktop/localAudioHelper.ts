@@ -78,6 +78,13 @@ export function localTrackToSong(track: LocalAudioTrackInfo): Song {
     dolbyAtmosSpec: track.dolbyAtmosSpec || undefined,
     // CUE virtual-track window (v2.6): keep only sane values so ordinary
     // tracks stay cue-free; cueEndMs <= 0 means "to end of file".
+    discNumber: track.discNumber && track.discNumber > 0 ? Math.round(track.discNumber) : undefined,
+    trackNumber: track.trackNumber && track.trackNumber > 0 ? Math.round(track.trackNumber) : undefined,
+    replayGainTrackDb: typeof track.replayGainTrackDb === 'number' ? track.replayGainTrackDb : undefined,
+    replayGainAlbumDb: typeof track.replayGainAlbumDb === 'number' ? track.replayGainAlbumDb : undefined,
+    replayGainTrackPeak: typeof track.replayGainTrackPeak === 'number' ? track.replayGainTrackPeak : undefined,
+    replayGainAlbumPeak: typeof track.replayGainAlbumPeak === 'number' ? track.replayGainAlbumPeak : undefined,
+    encoder: track.encoder || undefined,
     cueStartMs:
       typeof track.cueStartMs === 'number' && Number.isFinite(track.cueStartMs) && track.cueStartMs >= 0
         ? Math.round(track.cueStartMs)

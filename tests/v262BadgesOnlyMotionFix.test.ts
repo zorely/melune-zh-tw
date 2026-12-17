@@ -147,10 +147,10 @@ describe('v2.6.2 motion cover never-moved fix', () => {
 });
 
 describe('v2.6.2 version', () => {
-  it('versionCode 91 / 2.6.2 everywhere', () => {
+  it('versionCode 92 / 2.6.2 everywhere', () => {
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 91');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.6.2"');
-    expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v2.6.2');
+    expect(gradle).toContain('versionCode 92');
+    expect(gradle).toContain('versionName "2.8.3-miyin.2.7"');
+    expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v2.7');
   });
 });

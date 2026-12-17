@@ -2413,6 +2413,7 @@ class EchoSystemPlugin : Plugin() {
                             if (coverResolution.coverThumbFilePath.isNotEmpty()) {
                                 trackObj.put("coverThumbFilePath", coverResolution.coverThumbFilePath)
                             }
+                            applyV27Tags(trackObj, mergedTags)
                             applyMp4Probe(trackObj, format, probeMp4AudioForUri(contentUri, sizeBytes, format))
                             applyLocalAudioSpec(
                                 trackObj, contentUri, sizeBytes, format,
@@ -2760,6 +2761,7 @@ class EchoSystemPlugin : Plugin() {
                             if (safResolution.coverThumbFilePath.isNotEmpty()) {
                                 safTrackObj.put("coverThumbFilePath", safResolution.coverThumbFilePath)
                             }
+                            applyV27Tags(safTrackObj, safMerged)
                             applyMp4Probe(safTrackObj, format, probeMp4AudioForUri(docUri, sizeBytes, format))
                             applyLocalAudioSpec(
                                 safTrackObj, docUri, sizeBytes, format,
@@ -2897,6 +2899,18 @@ class EchoSystemPlugin : Plugin() {
         }
     }
 
+    /** v2.7 tag fields onto a scanned track object. */
+    private fun applyV27Tags(trackObj: JSObject, tags: ExtractedAudioTags?) {
+        if (tags == null) return
+        if (tags.discNumber > 0) trackObj.put("discNumber", tags.discNumber)
+        if (tags.trackNumber > 0) trackObj.put("trackNumber", tags.trackNumber)
+        tags.replayGainTrackDb?.let { trackObj.put("replayGainTrackDb", it) }
+        tags.replayGainAlbumDb?.let { trackObj.put("replayGainAlbumDb", it) }
+        tags.replayGainTrackPeak?.let { trackObj.put("replayGainTrackPeak", it) }
+        tags.replayGainAlbumPeak?.let { trackObj.put("replayGainAlbumPeak", it) }
+        if (tags.encoder.isNotEmpty()) trackObj.put("encoder", tags.encoder)
+    }
+
     private fun readCachedAudioTags(tagsFile: File): ExtractedAudioTags? {
         if (!tagsFile.isFile || tagsFile.length() <= 2L) return null
         return runCatching {
@@ -2906,6 +2920,13 @@ class EchoSystemPlugin : Plugin() {
                 artist = obj.optString("artist", ""),
                 album = obj.optString("album", ""),
                 durationMs = obj.optLong("durationMs", 0L).coerceAtLeast(0L),
+                discNumber = obj.optInt("discNumber", 0),
+                trackNumber = obj.optInt("trackNumber", 0),
+                replayGainTrackDb = if (obj.has("replayGainTrackDb")) obj.optDouble("replayGainTrackDb") else null,
+                replayGainAlbumDb = if (obj.has("replayGainAlbumDb")) obj.optDouble("replayGainAlbumDb") else null,
+                replayGainTrackPeak = if (obj.has("replayGainTrackPeak")) obj.optDouble("replayGainTrackPeak") else null,
+                replayGainAlbumPeak = if (obj.has("replayGainAlbumPeak")) obj.optDouble("replayGainAlbumPeak") else null,
+                encoder = obj.optString("encoder", ""),
             )
         }.getOrNull()
     }
@@ -2917,6 +2938,13 @@ class EchoSystemPlugin : Plugin() {
                 .put("artist", tags.artist)
                 .put("album", tags.album)
                 .put("durationMs", tags.durationMs)
+                .put("discNumber", tags.discNumber)
+                .put("trackNumber", tags.trackNumber)
+                .put("encoder", tags.encoder)
+            tags.replayGainTrackDb?.let { obj.put("replayGainTrackDb", it) }
+            tags.replayGainAlbumDb?.let { obj.put("replayGainAlbumDb", it) }
+            tags.replayGainTrackPeak?.let { obj.put("replayGainTrackPeak", it) }
+            tags.replayGainAlbumPeak?.let { obj.put("replayGainAlbumPeak", it) }
             tagsFile.writeText(obj.toString(), Charsets.UTF_8)
         }
     }
@@ -2949,7 +2977,7 @@ class EchoSystemPlugin : Plugin() {
         val imgFile = File(coverDir, "$key.jpg")
         val thumbFile = File(coverDir, "$key.thumb.jpg")
         val missFile = File(coverDir, "$key.none")
-        val tagsKey = LocalAudioTagParser.coverCacheKey(contentUri, sizeBytes, version = "v3")
+        val tagsKey = LocalAudioTagParser.coverCacheKey(contentUri, sizeBytes, version = "v4") // v2.7 fields
         val tagsFile = File(coverDir, "$tagsKey.tags.json")
 
         val hasCachedCover = imgFile.isFile && imgFile.length() > 128L
@@ -3047,17 +3075,23 @@ class EchoSystemPlugin : Plugin() {
             album = extractedAlbum,
             durationMs = extractedDurMs,
         )
-        if (LocalAudioTagParser.isUnknownTagValue(finalTags.title) ||
-            LocalAudioTagParser.isUnknownTagValue(finalTags.artist) ||
-            LocalAudioTagParser.isUnknownTagValue(finalTags.album)
-        ) {
+        // v2.7: always direct-parse in the fresh path so disc/track,
+        // ReplayGain and encoder tags load even for well-tagged files.
+        if (true) {
             val direct = LocalAudioTagParser.parseEmbeddedTagsFromUri(context.applicationContext, contentUri, formatHint)
             if (direct != null) {
-                finalTags = ExtractedAudioTags(
+                finalTags = finalTags.copy(
                     title = if (!LocalAudioTagParser.isUnknownTagValue(finalTags.title)) finalTags.title else direct.title,
                     artist = if (!LocalAudioTagParser.isUnknownTagValue(finalTags.artist)) finalTags.artist else direct.artist,
                     album = if (!LocalAudioTagParser.isUnknownTagValue(finalTags.album)) finalTags.album else direct.album,
                     durationMs = finalTags.durationMs.takeIf { it > 0L } ?: direct.durationMs,
+                    discNumber = direct.discNumber,
+                    trackNumber = direct.trackNumber,
+                    replayGainTrackDb = direct.replayGainTrackDb,
+                    replayGainAlbumDb = direct.replayGainAlbumDb,
+                    replayGainTrackPeak = direct.replayGainTrackPeak,
+                    replayGainAlbumPeak = direct.replayGainAlbumPeak,
+                    encoder = direct.encoder,
                 )
             }
         }
@@ -3065,11 +3099,18 @@ class EchoSystemPlugin : Plugin() {
         // backfill on a file the retriever cannot open) clobber good
         // previously cached tags.
         if (cachedTags != null) {
-            finalTags = ExtractedAudioTags(
+            finalTags = finalTags.copy(
                 title = if (!LocalAudioTagParser.isUnknownTagValue(finalTags.title)) finalTags.title else cachedTags.title,
                 artist = if (!LocalAudioTagParser.isUnknownTagValue(finalTags.artist)) finalTags.artist else cachedTags.artist,
                 album = if (!LocalAudioTagParser.isUnknownTagValue(finalTags.album)) finalTags.album else cachedTags.album,
                 durationMs = finalTags.durationMs.takeIf { it > 0L } ?: cachedTags.durationMs,
+                discNumber = if (finalTags.discNumber > 0) finalTags.discNumber else cachedTags.discNumber,
+                trackNumber = if (finalTags.trackNumber > 0) finalTags.trackNumber else cachedTags.trackNumber,
+                replayGainTrackDb = finalTags.replayGainTrackDb ?: cachedTags.replayGainTrackDb,
+                replayGainAlbumDb = finalTags.replayGainAlbumDb ?: cachedTags.replayGainAlbumDb,
+                replayGainTrackPeak = finalTags.replayGainTrackPeak ?: cachedTags.replayGainTrackPeak,
+                replayGainAlbumPeak = finalTags.replayGainAlbumPeak ?: cachedTags.replayGainAlbumPeak,
+                encoder = finalTags.encoder.ifEmpty { cachedTags.encoder },
             )
         }
         writeCachedAudioTags(tagsFile, finalTags)

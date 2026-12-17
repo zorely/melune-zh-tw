@@ -348,3 +348,90 @@ internal fun dbToLinear(db: Double): Double = 10.0.pow(db / 20.0)
 internal fun linearToDb(linear: Double): Double =
     if (linear > 1e-9) 20.0 * log10(linear) else -180.0
 
+
+// ---------------------------------------------------------------------------
+// v2.7: Crossfeed (Bauer-style) / balance / mono
+// ---------------------------------------------------------------------------
+
+/**
+ * Bauer-style crossfeed: each channel receives a low-passed, attenuated
+ * copy of the opposite channel, approximating loudspeaker listening on
+ * headphones. [strengthDb] 1.0–15.0 dB (higher = weaker feed),
+ * [cutoffHz] 300–2000 Hz one-pole low-pass. Independent implementation
+ * from the public principle; no third-party code.
+ */
+class CrossfeedDsp {
+    @Volatile
+    var enabled: Boolean = false
+
+    @Volatile
+    var strengthDb: Double = 4.5
+        set(value) {
+            field = if (value.isFinite()) value.coerceIn(1.0, 15.0) else 4.5
+        }
+
+    @Volatile
+    var cutoffHz: Double = 700.0
+        set(value) {
+            field = if (value.isFinite()) value.coerceIn(300.0, 2000.0) else 700.0
+            updateCoefficients()
+        }
+
+    private var sampleRateHz: Double = 48000.0
+    private var lpCoeff: Double = 0.0
+    private var lpLeft: Double = 0.0
+    private var lpRight: Double = 0.0
+
+    fun configure(sampleRateHz: Double) {
+        if (sampleRateHz > 0.0) this.sampleRateHz = sampleRateHz
+        updateCoefficients()
+    }
+
+    private fun updateCoefficients() {
+        // One-pole low-pass coefficient for the cutoff frequency.
+        lpCoeff = 1.0 - exp(-2.0 * PI * cutoffHz / sampleRateHz)
+    }
+
+    fun reset() {
+        lpLeft = 0.0
+        lpRight = 0.0
+    }
+
+    fun isActive(): Boolean = enabled
+
+    /** Feed gain (linear) derived from strength: 10^(-dB/20). */
+    fun feedGain(): Double = dbToLinear(-strengthDb)
+
+    fun processFrame(samples: DoubleArray, channels: Int) {
+        if (!enabled || channels < 2) return
+        val left = samples[0]
+        val right = samples[1]
+        lpLeft += lpCoeff * (left - lpLeft)
+        lpRight += lpCoeff * (right - lpRight)
+        val feed = feedGain()
+        // Compensate overall level so enabling crossfeed does not jump.
+        val norm = 1.0 / (1.0 + feed)
+        samples[0] = (left + feed * lpRight) * norm
+        samples[1] = (right + feed * lpLeft) * norm
+    }
+}
+
+/** Equal-power balance gains for balance in -1 (full left) .. 1 (full right). */
+fun balanceGains(balance: Double): DoubleArray {
+    val b = if (balance.isFinite()) balance.coerceIn(-1.0, 1.0) else 0.0
+    val angle = (b + 1.0) * PI / 4.0
+    return doubleArrayOf(
+        minOf(1.0, kotlin.math.cos(angle) * sqrt2),
+        minOf(1.0, sin(angle) * sqrt2),
+    )
+}
+
+private const val sqrt2: Double = 1.4142135623730951
+
+/** In-place mono mixdown for the first two channels. */
+fun applyMono(samples: DoubleArray, channels: Int) {
+    if (channels < 2) return
+    val mid = 0.5 * (samples[0] + samples[1])
+    samples[0] = mid
+    samples[1] = mid
+}

@@ -86,6 +86,19 @@ class UsbAudioSink(private val manager: UsbAudioManager) : AudioSink {
             )
         configuredFormat = inputFormat
         streamFormat = format
+        // DAC warm-up silence (v2.7): feed silence first so the DAC clock
+        // locks before real audio, reducing start pops/missing head.
+        val warmupMs = manager.v27Options.warmupSilenceMs
+        if (warmupMs > 0) {
+            val silenceFrames = format.sampleRate * warmupMs / 1000
+            val silence = ByteArray(silenceFrames * format.frameBytes)
+            var offset = 0
+            while (offset < silence.size) {
+                val accepted = manager.writePcm(silence, offset, silence.size - offset)
+                if (accepted <= 0) break
+                offset += accepted
+            }
+        }
         discontinuityPending = true
         endOfStream = false
         framesWritten = 0L
@@ -118,9 +131,17 @@ class UsbAudioSink(private val manager: UsbAudioManager) : AudioSink {
         val packed = convertToDacFormat(buffer.duplicate(), input, format)
             ?: return false
         // Backpressure: only accept when the whole buffer fits the ring
-        // (4 MB native ring; queued frames tell us current occupancy).
-        val queuedBytes = manager.streamStats().getOrElse(1) { 0L } * format.frameBytes
-        if (queuedBytes + packed.size > RING_CAPACITY_BYTES - format.frameBytes * 4096) {
+        // and the queued audio stays under the user buffer target (v2.7,
+        // 100/200/400/600 ms). The first buffer is always accepted so
+        // playback can start.
+        val queuedFrames = manager.streamStats().getOrElse(1) { 0L }
+        val queuedBytes = queuedFrames * format.frameBytes
+        val targetBytes = format.sampleRate.toLong() *
+            manager.v27Options.bufferMs / 1000L * format.frameBytes
+        if (queuedFrames > 0 &&
+            (queuedBytes + packed.size > RING_CAPACITY_BYTES - format.frameBytes * 4096 ||
+                queuedBytes > targetBytes)
+        ) {
             return false
         }
         var offset = 0
@@ -236,7 +257,12 @@ class UsbAudioSink(private val manager: UsbAudioManager) : AudioSink {
     }
 
     override fun setVolume(volume: Float) {
-        this.volume = volume.coerceIn(0f, 1f)
+        // Bit-perfect bypasses digital volume entirely (v2.7).
+        this.volume = if (manager.bitPerfectDecision.bypassDigitalVolume) {
+            1.0f
+        } else {
+            volume.coerceIn(0f, 1f)
+        }
     }
 
     override fun flush() {
@@ -278,24 +304,42 @@ class UsbAudioSink(private val manager: UsbAudioManager) : AudioSink {
         if (frameBytesIn <= 0) return null
         val frames = buffer.remaining() / frameBytesIn
         if (frames <= 0) return ByteArray(0)
-        val gain = volume.toDouble() * manager.digitalGain()
-        val out = ByteArray(frames * format.frameBytes)
+        // Decode all input frames first so the sample-rate limit resampler
+        // (v2.7) can interpolate when the DAC stream rate differs.
+        val decoded = Array(frames) { DoubleArray(input.channelCount) }
+        for (frame in 0 until frames) {
+            for (channel in 0 until input.channelCount) {
+                decoded[frame][channel] = readSample(buffer, input.pcmEncoding)
+            }
+        }
+        val inputRate = input.sampleRate.coerceAtLeast(1)
+        val outputFrames = if (inputRate == format.sampleRate) {
+            frames
+        } else {
+            maxOf(1, (frames.toLong() * format.sampleRate / inputRate).toInt())
+        }
+        val out = ByteArray(outputFrames * format.frameBytes)
         var outPos = 0
         val subslot = format.subslotBytes
         val bits = format.bitResolution.coerceIn(16, 32)
-        for (frame in 0 until frames) {
+        for (frame in 0 until outputFrames) {
+            // Linear interpolation position in the input buffer.
+            val srcPos = if (outputFrames == frames) {
+                frame.toDouble()
+            } else {
+                frame.toDouble() * inputRate / format.sampleRate
+            }
+            val srcIndex = srcPos.toInt().coerceIn(0, frames - 1)
+            val frac = (srcPos - srcIndex).coerceIn(0.0, 1.0)
+            val nextIndex = minOf(srcIndex + 1, frames - 1)
             for (channel in 0 until format.channels) {
                 val sample = if (channel < input.channelCount) {
-                    readSample(buffer, input.pcmEncoding)
+                    decoded[srcIndex][channel] * (1.0 - frac) +
+                        decoded[nextIndex][channel] * frac
                 } else {
                     0.0
                 }
-                // Skip any extra input channels beyond the DAC count.
-                if (channel == format.channels - 1 && input.channelCount > format.channels) {
-                    repeat(input.channelCount - format.channels) {
-                        readSample(buffer, input.pcmEncoding)
-                    }
-                }
+                val gain = volume.toDouble() * manager.channelGain(channel)
                 val scaled = (sample * gain).coerceIn(-1.0, 1.0)
                 outPos = writeIntegerSample(out, outPos, scaled, subslot, bits)
             }

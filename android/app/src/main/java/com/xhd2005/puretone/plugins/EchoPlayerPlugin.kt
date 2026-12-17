@@ -19,6 +19,11 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
+import android.Manifest
+import android.content.pm.PackageManager
+import com.xhd2005.puretone.player.DlnaController
 import com.google.common.util.concurrent.ListenableFuture
 import com.xhd2005.puretone.MainActivity
 import com.xhd2005.puretone.player.CompressorConfig
@@ -39,7 +44,12 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 
 @OptIn(UnstableApi::class)
-@CapacitorPlugin(name = "EchoPlayer")
+@CapacitorPlugin(
+    name = "EchoPlayer",
+    permissions = [
+        Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"),
+    ],
+)
 class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -144,6 +154,15 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
             album = obj?.optString("album", "") ?: "",
             coverUrl = cover,
             durationMs = obj?.optLong("durationMs", 0L) ?: 0L,
+            replayGainTrackDb = obj?.takeIf { it.has("replayGainTrackDb") && !it.isNull("replayGainTrackDb") }
+                ?.optDouble("replayGainTrackDb"),
+            replayGainAlbumDb = obj?.takeIf { it.has("replayGainAlbumDb") && !it.isNull("replayGainAlbumDb") }
+                ?.optDouble("replayGainAlbumDb"),
+            replayGainTrackPeak = obj?.takeIf { it.has("replayGainTrackPeak") && !it.isNull("replayGainTrackPeak") }
+                ?.optDouble("replayGainTrackPeak"),
+            replayGainAlbumPeak = obj?.takeIf { it.has("replayGainAlbumPeak") && !it.isNull("replayGainAlbumPeak") }
+                ?.optDouble("replayGainAlbumPeak"),
+            encoder = obj?.optString("encoder", "") ?: "",
         )
     }
 
@@ -297,6 +316,15 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                     album = metaJson?.optString("album", "") ?: "",
                     coverUrl = cover,
                     durationMs = metaJson?.optLong("durationMs", 0L) ?: 0L,
+                    replayGainTrackDb = metaJson?.takeIf { it.has("replayGainTrackDb") && !it.isNull("replayGainTrackDb") }
+                        ?.optDouble("replayGainTrackDb"),
+                    replayGainAlbumDb = metaJson?.takeIf { it.has("replayGainAlbumDb") && !it.isNull("replayGainAlbumDb") }
+                        ?.optDouble("replayGainAlbumDb"),
+                    replayGainTrackPeak = metaJson?.takeIf { it.has("replayGainTrackPeak") && !it.isNull("replayGainTrackPeak") }
+                        ?.optDouble("replayGainTrackPeak"),
+                    replayGainAlbumPeak = metaJson?.takeIf { it.has("replayGainAlbumPeak") && !it.isNull("replayGainAlbumPeak") }
+                        ?.optDouble("replayGainAlbumPeak"),
+                    encoder = metaJson?.optString("encoder", "") ?: "",
                 )
                 val headersMap = mutableMapOf<String, String>()
                 val hJson: JSONObject? = itemObj.optJSONObject("headers")
@@ -805,6 +833,120 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
             // so diagnostics reflect the switch attempt.
             mainHandler.postDelayed({ call.resolve(usbStateJson(svc)) }, 350L)
         }
+    }
+
+    // ---- v2.7 ----
+
+    @PluginMethod
+    fun setV27Config(call: PluginCall) {
+        val config = call.getObject("config")
+        ensureServiceBound(
+            onTimeout = { call.resolve(JSObject().put("ok", false).put("error", "播放服務未就緒")) },
+        ) { svc ->
+            svc.setV27Config(config)
+            call.resolve(JSObject().put("ok", true))
+        }
+    }
+
+    @PluginMethod
+    fun speakTts(call: PluginCall) {
+        val text = call.getString("text")?.trim().orEmpty()
+        val volumePercent = call.getInt("volumePercent") ?: 70
+        val voiceName = call.getString("voiceName")?.trim().orEmpty()
+        val ducking = call.getBoolean("ducking", true) ?: true
+        ensureServiceBound(
+            onTimeout = { call.resolve(JSObject().put("ok", false).put("error", "播放服務未就緒")) },
+        ) { svc ->
+            svc.speakTts(text, volumePercent, voiceName, ducking)
+            call.resolve(JSObject().put("ok", true))
+        }
+    }
+
+    @PluginMethod
+    fun listTtsVoices(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(JSObject().put("ok", false).put("voices", JSArray()))
+            },
+        ) { svc ->
+            svc.listTtsVoices { voices ->
+                val arr = JSArray()
+                voices.forEach { arr.put(it) }
+                call.resolve(JSObject().put("ok", true).put("voices", arr))
+            }
+        }
+    }
+
+    @PluginMethod
+    fun getStreamStats(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(
+                    JSObject().put("ok", false)
+                        .put("downloadRateMbps", 0.0)
+                        .put("wifiLinkSpeedMbps", 0)
+                        .put("isWifi", false)
+                        .put("icyTitle", ""),
+                )
+            },
+        ) { svc ->
+            val stats = svc.streamStats()
+            call.resolve(
+                JSObject().put("ok", true)
+                    .put("downloadRateMbps", stats.downloadRateMbps)
+                    .put("wifiLinkSpeedMbps", stats.wifiLinkSpeedMbps)
+                    .put("isWifi", stats.isWifi)
+                    .put("icyTitle", stats.icyTitle),
+            )
+        }
+    }
+
+    @PluginMethod
+    fun discoverUpnpServers(call: PluginCall) {
+        val timeoutMs = (call.getInt("timeoutMs") ?: 4000).coerceIn(1000, 10000).toLong()
+        ioExecutor.execute {
+            val servers = runCatching {
+                DlnaController(context.applicationContext).discoverServers(timeoutMs)
+            }.getOrDefault(emptyList())
+            val arr = JSArray()
+            for (server in servers) {
+                arr.put(
+                    JSObject()
+                        .put("id", server.id)
+                        .put("name", server.friendlyName)
+                        .put("manufacturer", server.manufacturer)
+                        .put("modelName", server.modelName)
+                        .put("descriptionUrl", server.descriptionUrl)
+                        .put("contentDirectoryControlUrl", server.contentDirectoryControlUrl),
+                )
+            }
+            call.resolve(JSObject().put("ok", true).put("servers", arr))
+        }
+    }
+
+    private fun isRecordAudioGranted(): Boolean =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+
+    @PluginMethod
+    fun checkRecordAudioPermission(call: PluginCall) {
+        call.resolve(JSObject().put("granted", isRecordAudioGranted()))
+    }
+
+    @PluginMethod
+    fun requestRecordAudioPermission(call: PluginCall) {
+        if (isRecordAudioGranted()) {
+            call.resolve(JSObject().put("granted", true))
+            return
+        }
+        requestPermissionForAlias("microphone", call, "recordAudioPermissionCallback")
+    }
+
+    @PermissionCallback
+    private fun recordAudioPermissionCallback(call: PluginCall) {
+        call.resolve(JSObject().put("granted", isRecordAudioGranted()))
     }
 
     @PluginMethod

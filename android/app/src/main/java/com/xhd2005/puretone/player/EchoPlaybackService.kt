@@ -18,7 +18,16 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.TrafficStats
 import android.net.wifi.WifiManager
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import androidx.media3.common.Metadata
+import androidx.media3.extractor.metadata.icy.IcyInfo
+import org.json.JSONObject
+import java.util.Locale
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -121,6 +130,11 @@ data class TrackMetadataPayload(
     val album: String,
     val coverUrl: String?,
     val durationMs: Long,
+    val replayGainTrackDb: Double? = null,
+    val replayGainAlbumDb: Double? = null,
+    val replayGainTrackPeak: Double? = null,
+    val replayGainAlbumPeak: Double? = null,
+    val encoder: String = "",
 )
 
 data class QueuedTrackEntry(
@@ -358,7 +372,9 @@ private class PerItemHeaderDataSource(
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        return delegate.read(buffer, offset, length)
+        // v2.7 network chunk size (32/64/256 KB) caps each upstream read.
+        val cap = EchoPlaybackService.v27ChunkBytes
+        return delegate.read(buffer, offset, if (cap > 0) minOf(length, cap) else length)
     }
 
     override fun getUri(): Uri? = delegate.uri
@@ -873,6 +889,17 @@ class EchoPlaybackService : MediaLibraryService() {
     private var usbRecoveryInProgress: Boolean = false
     private var usbDetachReceiver: BroadcastReceiver? = null
 
+    // ---- v2.7 state ----
+    @Volatile private var v27Config: V27Config = V27Config()
+    @Volatile private var icyTitle: String = ""
+    private var ttsEngine: TextToSpeech? = null
+    private var ttsReady: Boolean = false
+    private var ttsDuckRestoreVolume: Float? = null
+    private var homeKeyReceiver: BroadcastReceiver? = null
+    private var lastRxBytes: Long = -1L
+    private var lastRxAtMs: Long = 0L
+    private var lastDownloadRateMbps: Double = 0.0
+
     // Cloud Track Variant Hot-Swap & Multi-Track MKV Audio Selection State
     private var variantOriginalEntry: QueuedTrackEntry? = null
     private var activeVariantId: String = ""
@@ -910,6 +937,7 @@ class EchoPlaybackService : MediaLibraryService() {
         mainHandler.post {
             when (focusChange) {
                 AudioManager.AUDIOFOCUS_LOSS -> {
+                    if (v27Config.usb.releaseOnAudioFocusLoss) releaseUsbDriver()
                     hasAudioFocus = false
                     pausedByTransientFocusLoss = false
                     focusDuckFactor = 1.0f
@@ -917,6 +945,7 @@ class EchoPlaybackService : MediaLibraryService() {
                     pauseAllDecksForInterrupt(notifyJs = true)
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    if (v27Config.usb.releaseOnTransientFocusLoss) releaseUsbDriver()
                     val wasActive = isPlayerReady() && exoPlayer.playWhenReady
                     pausedByTransientFocusLoss = wasActive
                     PlaybackFlightRecorder.record(applicationContext, "AUDIOFOCUS_TRANSIENT", "wasActive=$wasActive")
@@ -1790,6 +1819,8 @@ class EchoPlaybackService : MediaLibraryService() {
         val policyPrefs = getSharedPreferences(POLICY_PREFS_NAME, Context.MODE_PRIVATE)
         autoSkipUnplayableEnabled = policyPrefs.getBoolean(KEY_AUTO_SKIP_UNPLAYABLE, true)
         localOfflineModeEnabled = policyPrefs.getBoolean(KEY_LOCAL_OFFLINE_MODE, true)
+        v27PersistedBufferSec = policyPrefs.getInt(KEY_V27_BUFFER_SEC, 30)
+        v27PersistedQuickStart = policyPrefs.getBoolean(KEY_V27_QUICK_START, true)
 
         ensureMediaNotificationChannel()
         setMediaNotificationProvider(
@@ -1859,6 +1890,16 @@ class EchoPlaybackService : MediaLibraryService() {
         fadingOutDeckIndex = -1
         usbAudioManager.preferredDeckIndex = 0
         registerUsbDetachReceiver()
+        registerHomeKeyReceiver()
+        v27Config = v27Config.copy(
+            network = NetworkV27Options(
+                bufferSec = policyPrefs.getInt(KEY_V27_BUFFER_SEC, 30),
+                chunkKb = v27Config.network.chunkKb,
+                quickStart = policyPrefs.getBoolean(KEY_V27_QUICK_START, true),
+            ),
+        )
+        v27PersistedBufferSec = v27Config.network.bufferSec
+        v27PersistedQuickStart = v27Config.network.quickStart
         PlaybackFlightRecorder.record(
             applicationContext,
             "DECODER_ADAPTATION",
@@ -2012,6 +2053,16 @@ class EchoPlaybackService : MediaLibraryService() {
             .build()
 
         player.addListener(object : Player.Listener {
+            override fun onMetadata(metadata: Metadata) {
+                // ICY stream title for custom radio (v2.7).
+                for (i in 0 until metadata.length()) {
+                    val entry = metadata[i]
+                    if (entry is IcyInfo) {
+                        entry.title?.trim()?.takeIf { it.isNotEmpty() }?.let { icyTitle = it }
+                    }
+                }
+            }
+
             override fun onTracksChanged(tracks: Tracks) {
                 if (deckIdx == activeDeckIndex) {
                     if (isTrackVariantActiveForCurrentTrack() &&
@@ -5042,6 +5093,30 @@ class EchoPlaybackService : MediaLibraryService() {
         deck.dsp.setVolumeLeveling(volumeLevelingEnabled)
         deck.dsp.setTargetLufs(volumeTargetLufs)
         deck.dsp.setOutputGainDb(outputGainDb)
+        // v2.7 DSP + ReplayGain (per-track tags) + bit-perfect bypass.
+        deck.dsp.setCrossfeed(
+            v27Config.dsp.crossfeedEnabled,
+            v27Config.dsp.crossfeedStrengthDb,
+            v27Config.dsp.crossfeedCutoffHz,
+        )
+        deck.dsp.setBalance(v27Config.dsp.balance)
+        deck.dsp.setMonoEnabled(v27Config.dsp.monoEnabled)
+        val meta = deck.currentEntry?.metadata ?: currentMetadata
+        val rgApplied = V27Logic.replayGainAppliedDb(
+            v27Config.replayGain,
+            meta?.replayGainTrackDb, meta?.replayGainAlbumDb,
+            meta?.replayGainTrackPeak, meta?.replayGainAlbumPeak,
+        )
+        deck.dsp.setReplayGain(v27Config.replayGain.mode, rgApplied)
+        if (usbAudioManager.exclusiveEnabled) {
+            usbAudioManager.updateBitPerfectDecision(
+                latestAudioSpec?.sampleRate ?: 0,
+                latestAudioSpec?.bitDepth ?: 0,
+            )
+            deck.dsp.setBitPerfectBypass(usbAudioManager.bitPerfectDecision.bypassDsp)
+        } else {
+            deck.dsp.setBitPerfectBypass(false)
+        }
         deck.sink.outputMode = outputMode
         val entryUrl = deck.currentEntry?.url.orEmpty()
         deck.sink.reverseEnabled = reverseEnabled && entryUrl.isNotEmpty() &&
@@ -5219,6 +5294,7 @@ class EchoPlaybackService : MediaLibraryService() {
             },
         )
         usbAudioManager.setDigitalVolumePercent(digitalVolumePercent)
+        recordDeviceVolumeMemory(digitalVolumePercent)
         if (hardwareVolumeDb != null && hardwareVolumeDb.isFinite()) {
             usbAudioManager.setHardwareVolumeDb(hardwareVolumeDb)
         }
@@ -5324,7 +5400,9 @@ class EchoPlaybackService : MediaLibraryService() {
                         }
                     }
                     UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
-                        if (usbAudioManager.promptOnInsert) {
+                        if (v27Config.usb.autoStartOnInsert) {
+                            mainHandler.post { maybeAutoStartUsb() }
+                        } else if (usbAudioManager.promptOnInsert) {
                             bridgeListener?.onMediaCommand("usbDeviceAttached", null)
                         }
                     }
@@ -5351,6 +5429,223 @@ class EchoPlaybackService : MediaLibraryService() {
             unregisterReceiver(receiver)
         } catch (_: Exception) {
         }
+    }
+
+    // ---- v2.7: config / TTS / stream stats / driver release ----
+
+    fun setV27Config(configJson: JSONObject?) = mainHandler.post {
+        val parsed = V27Config.fromJson(configJson)
+        // Merge native per-device volume memory (recorded on volume change).
+        val remembered = loadDeviceVolumeMemory()
+        v27Config = if (remembered.isNotEmpty()) {
+            parsed.copy(
+                usb = parsed.usb.copy(
+                    deviceInitialVolume = remembered + parsed.usb.deviceInitialVolume,
+                ),
+            )
+        } else {
+            parsed
+        }
+        usbAudioManager.setV27Options(v27Config.usb)
+        LocalAudioTagParser.preferredMetadataEncoding = v27Config.metadataEncoding
+        v27ChunkBytes = v27Config.network.chunkKb * 1024
+        v27PersistedBufferSec = v27Config.network.bufferSec
+        v27PersistedQuickStart = v27Config.network.quickStart
+        // Persist network buffer for the next deck build (LoadControl is
+        // immutable per player; chunk size above applies immediately).
+        getSharedPreferences(POLICY_PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_V27_BUFFER_SEC, v27Config.network.bufferSec)
+            .putBoolean(KEY_V27_QUICK_START, v27Config.network.quickStart)
+            .apply()
+        applyDspSettingsToAllDecks()
+        if (v27Config.usb.autoStartOnInsert && !usbAudioManager.exclusiveEnabled) {
+            maybeAutoStartUsb()
+        }
+    }
+
+    private fun loadDeviceVolumeMemory(): Map<String, Int> {
+        val raw = getSharedPreferences(POLICY_PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_V27_DEVICE_VOLUMES, "") ?: ""
+        if (raw.isBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val map = mutableMapOf<String, Int>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                map[key] = obj.optInt(key, 70).coerceIn(0, 100)
+            }
+            map
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun recordDeviceVolumeMemory(percent: Int) {
+        val key = usbAudioManager.deviceKey()
+        if (key.isBlank()) return
+        val map = loadDeviceVolumeMemory().toMutableMap()
+        map[key] = percent.coerceIn(0, 100)
+        val obj = JSONObject()
+        for ((k, v) in map) obj.put(k, v)
+        getSharedPreferences(POLICY_PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY_V27_DEVICE_VOLUMES, obj.toString())
+            .apply()
+        v27Config = v27Config.copy(
+            usb = v27Config.usb.copy(deviceInitialVolume = map),
+        )
+        usbAudioManager.setV27Options(v27Config.usb)
+    }
+
+    /** Releases the USB driver back to the system (v2.7 release switches). */
+    private fun releaseUsbDriver() {
+        if (!usbAudioManager.exclusiveEnabled) return
+        usbAudioManager.setExclusiveEnabled(false)
+        stopUsbWatchdog()
+        bridgeListener?.onMediaCommand("usbExclusiveFallback", null)
+        reconfigureActiveDeckForOutputSwitch()
+    }
+
+    private fun maybeAutoStartUsb() {
+        if (!v27Config.usb.autoStartOnInsert || usbAudioManager.exclusiveEnabled) return
+        if (!usbAudioManager.hasPermissionForFirstDevice()) return
+        setUsbAudioConfig(
+            enabled = true,
+            promptOnInsert = usbAudioManager.promptOnInsert,
+            volumeMode = usbAudioManager.volumeMode.name.lowercase(),
+            digitalVolumePercent = usbAudioManager.digitalVolumePercent,
+            hardwareVolumeDb = usbAudioManager.hardwareVolumeDb,
+        )
+    }
+
+    fun registerHomeKeyReceiver() {
+        if (homeKeyReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action != Intent.ACTION_CLOSE_SYSTEM_DIALOGS) return
+                val reason = intent.getStringExtra("reason") ?: return
+                if (reason == "homekey" && v27Config.usb.releaseOnHome) {
+                    mainHandler.post { releaseUsbDriver() }
+                }
+            }
+        }
+        homeKeyReceiver = receiver
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+    }
+
+    // ---- TTS announcement with ducking ----
+
+    private fun ensureTtsEngine(onReady: (TextToSpeech) -> Unit) {
+        val existing = ttsEngine
+        if (existing != null && ttsReady) {
+            onReady(existing)
+            return
+        }
+        if (existing != null) return // still initializing
+        ttsEngine = TextToSpeech(applicationContext) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) {
+                ttsEngine?.language = Locale.TAIWAN
+                ttsEngine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) = Unit
+                    override fun onDone(utteranceId: String?) {
+                        mainHandler.post { restoreTtsDucking() }
+                    }
+                    @Deprecated("deprecated")
+                    override fun onError(utteranceId: String?) {
+                        mainHandler.post { restoreTtsDucking() }
+                    }
+                })
+                ttsEngine?.let(onReady)
+            }
+        }
+    }
+
+    private fun restoreTtsDucking() {
+        val restore = ttsDuckRestoreVolume ?: return
+        ttsDuckRestoreVolume = null
+        if (isPlayerReady()) exoPlayer.volume = restore
+    }
+
+    fun speakTts(text: String, volumePercent: Int, voiceName: String, ducking: Boolean) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        mainHandler.post {
+            ensureTtsEngine { engine ->
+                if (voiceName.isNotBlank()) {
+                    engine.voices?.firstOrNull { it.name == voiceName }?.let { engine.voice = it }
+                }
+                if (ducking && isPlayerReady() && exoPlayer.isPlaying) {
+                    if (ttsDuckRestoreVolume == null) {
+                        ttsDuckRestoreVolume = exoPlayer.volume
+                    }
+                    exoPlayer.volume = (ttsDuckRestoreVolume ?: 1.0f) * 0.25f
+                }
+                val params = Bundle().apply {
+                    putFloat(
+                        TextToSpeech.Engine.KEY_PARAM_VOLUME,
+                        volumePercent.coerceIn(0, 100) / 100.0f,
+                    )
+                }
+                engine.speak(clean, TextToSpeech.QUEUE_FLUSH, params, "miyin-tts")
+            }
+        }
+    }
+
+    fun listTtsVoices(callback: (List<String>) -> Unit) {
+        mainHandler.post {
+            ensureTtsEngine { engine ->
+                callback(engine.voices?.map { it.name }?.sorted() ?: emptyList())
+            }
+            if (ttsEngine == null) callback(emptyList())
+        }
+    }
+
+    // ---- Stream stats (download rate + Wi-Fi link speed + ICY) ----
+
+    data class StreamStats(
+        val downloadRateMbps: Double,
+        val wifiLinkSpeedMbps: Int,
+        val isWifi: Boolean,
+        val icyTitle: String,
+    )
+
+    fun streamStats(): StreamStats {
+        val now = SystemClock.elapsedRealtime()
+        val rx = TrafficStats.getUidRxBytes(android.os.Process.myUid())
+        if (rx >= 0 && lastRxBytes >= 0 && now > lastRxAtMs) {
+            val seconds = (now - lastRxAtMs) / 1000.0
+            if (seconds >= 0.5) {
+                lastDownloadRateMbps =
+                    ((rx - lastRxBytes).coerceAtLeast(0L) * 8.0 / seconds / 1_000_000.0)
+                lastRxBytes = rx
+                lastRxAtMs = now
+            }
+        } else if (rx >= 0) {
+            lastRxBytes = rx
+            lastRxAtMs = now
+        }
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        @Suppress("DEPRECATION")
+        val linkSpeed = runCatching { wifi?.connectionInfo?.linkSpeed ?: 0 }.getOrDefault(0)
+        val connectivity =
+            applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val isWifi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val caps = connectivity?.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        } else {
+            @Suppress("DEPRECATION")
+            connectivity?.activeNetworkInfo?.type == ConnectivityManager.TYPE_WIFI
+        }
+        return StreamStats(
+            downloadRateMbps = Math.round(lastDownloadRateMbps * 100.0) / 100.0,
+            wifiLinkSpeedMbps = linkSpeed.coerceAtLeast(0),
+            isWifi = isWifi,
+            icyTitle = icyTitle,
+        )
     }
 
     // ---- v2.6: signal path panel ----
@@ -5410,6 +5705,29 @@ class EchoPlaybackService : MediaLibraryService() {
             "usbExclusiveEnabled" to usbAudioManager.exclusiveEnabled,
             "outputDeviceName" to outputDeviceName,
             "processedFrames" to (dspSnap?.processedFrames ?: 0L),
+            // v2.7
+            "crossfeedEnabled" to (dspSnap?.crossfeedEnabled ?: false),
+            "crossfeedStrengthDb" to (dspSnap?.crossfeedStrengthDb ?: 0.0),
+            "crossfeedCutoffHz" to (dspSnap?.crossfeedCutoffHz ?: 0),
+            "balance" to (dspSnap?.balance ?: 0.0),
+            "monoEnabled" to (dspSnap?.monoEnabled ?: false),
+            "replayGainMode" to (dspSnap?.replayGainMode ?: "off"),
+            "replayGainAppliedDb" to (dspSnap?.replayGainAppliedDb ?: 0.0),
+            "loudnessPriority" to when {
+                dspSnap?.replayGainMode != null && dspSnap.replayGainMode != "off" &&
+                    deck?.dsp?.replayGainAppliedDb != null -> "replayGain"
+                volumeLevelingEnabled -> "bs1770"
+                else -> "none"
+            },
+            "bitPerfectMode" to v27Config.usb.bitPerfectMode,
+            "bitPerfectActive" to (dspSnap?.bitPerfectBypass ?: false),
+            "bitPerfectSupported" to usbAudioManager.bitPerfectDecision.supported,
+            "mqaDetected" to V27Logic.detectMqa(currentMetadata?.encoder),
+            "mqaEvidence" to (currentMetadata?.encoder ?: ""),
+            "icyTitle" to icyTitle,
+            "downloadRateMbps" to streamStats().downloadRateMbps,
+            "wifiLinkSpeedMbps" to streamStats().wifiLinkSpeedMbps,
+            "isWifi" to streamStats().isWifi,
         )
     }
 
@@ -6460,13 +6778,16 @@ class EchoPlaybackService : MediaLibraryService() {
         }
 
         fun createDeckLoadControl(): DefaultLoadControl {
+            // v2.7 network buffer / quick-start (persisted; applies at deck build).
+            val params = V27Logic.loadControlParams(
+                NetworkV27Options(
+                    bufferSec = v27PersistedBufferSec,
+                    chunkKb = 64,
+                    quickStart = v27PersistedQuickStart,
+                ),
+            )
             return DefaultLoadControl.Builder()
-                .setBufferDurationsMs(
-                    20_000, // minBufferMs: rock-solid mobile buffering
-                    30_000, // maxBufferMs: keeps next-track pre-buffering fresher than 50s default
-                    1_500,  // bufferForPlaybackMs
-                    3_000,  // bufferForPlaybackAfterRebufferMs
-                )
+                .setBufferDurationsMs(params[0], params[1], params[2], params[3])
                 .setBackBuffer(5_000, true)
                 .build()
         }
@@ -6706,6 +7027,14 @@ class EchoPlaybackService : MediaLibraryService() {
         const val POLICY_PREFS_NAME = "melune_playback_policy"
         const val KEY_AUTO_SKIP_UNPLAYABLE = "auto_skip_unplayable"
         const val KEY_LOCAL_OFFLINE_MODE = "local_offline_mode"
+        const val KEY_V27_BUFFER_SEC = "v27_buffer_sec"
+        const val KEY_V27_QUICK_START = "v27_quick_start"
+        const val KEY_V27_DEVICE_VOLUMES = "v27_device_volumes"
+
+        /** v2.7 network chunk cap (bytes), read by the upstream DataSource. */
+        @Volatile var v27ChunkBytes: Int = 64 * 1024
+        @Volatile var v27PersistedBufferSec: Int = 30
+        @Volatile var v27PersistedQuickStart: Boolean = true
         const val MAX_NATIVE_NETWORK_RETRIES = 5
 
         /** Delay before native network retry attempt N (1-based): 1/2/4/8/15s. */

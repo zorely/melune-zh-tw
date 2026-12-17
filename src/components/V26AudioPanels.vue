@@ -560,6 +560,18 @@ const dspStatusText = computed(() => {
   if (spBool('spatialActive')) parts.push(tt('audioV26.dspSpatial'));
   if (spStr('reverbId')) parts.push(`${tt('audioV26.signalReverb')} ${spStr('reverbId')}`);
   if (spBool('levelingEnabled')) parts.push(tt('audioV26.dspLeveling'));
+  // v2.7 DSP 狀態
+  if (spBool('crossfeedEnabled')) {
+    parts.push(`Crossfeed ${spNum('crossfeedStrengthDb') ?? ''}dB/${spNum('crossfeedCutoffHz') ?? ''}Hz`);
+  }
+  const bal = signalPath.value?.balance;
+  if (typeof bal === 'number' && Math.abs(bal) > 0.005) parts.push(`Balance ${bal.toFixed(2)}`);
+  if (spBool('monoEnabled')) parts.push(tt('v27.mono'));
+  if (spStr('replayGainMode') && spStr('replayGainMode') !== 'off') {
+    parts.push(`ReplayGain ${spStr('replayGainMode')} ${spNum('replayGainAppliedDb') ?? 0}dB`);
+  }
+  if (spBool('bitPerfectActive')) parts.push('Bit-perfect');
+  if (spBool('mqaDetected')) parts.push('MQA');
   if (spBool('ditherEnabled')) parts.push(tt('audioV26.signalDither'));
   if (spBool('reverseEnabled')) parts.push(tt('audioV26.signalReverse'));
   const pitch = spNum('pitchRatio');
@@ -1394,6 +1406,13 @@ onMounted(() => {
         <dd class="text-right font-semibold text-[var(--text-primary)] m-0">{{ usbStatusText }}</dd>
         <dt class="text-[var(--text-secondary)]">{{ tt('audioV26.motionCoverTitle') }}</dt>
         <dd class="text-right font-semibold text-[var(--text-primary)] m-0 break-all" data-v26-motion-cover-diag>{{ motionCoverText }}</dd>
+        <dt class="text-[var(--text-secondary)]">{{ tt('v27.streamRate') }}</dt>
+        <dd class="text-right font-semibold tabular-nums text-[var(--text-primary)] m-0">
+          {{ spNum('downloadRateMbps') !== null ? `${spNum('downloadRateMbps')} Mbps` : '—' }}
+          <template v-if="spNum('wifiLinkSpeedMbps')"> · Wi-Fi {{ spNum('wifiLinkSpeedMbps') }} Mbps</template>
+        </dd>
+        <dt v-if="spStr('icyTitle')" class="text-[var(--text-secondary)]">{{ tt('v27.radioNowPlaying') }}</dt>
+        <dd v-if="spStr('icyTitle')" class="text-right font-semibold text-[var(--text-primary)] m-0 truncate">{{ spStr('icyTitle') }}</dd>
         <dt class="text-[var(--text-secondary)]">{{ tt('audioV26.processedFrames') }}</dt>
         <dd class="text-right font-semibold tabular-nums text-[var(--text-primary)] m-0">
           {{ spNum('processedFrames') !== null ? spNum('processedFrames')!.toLocaleString() : '—' }}

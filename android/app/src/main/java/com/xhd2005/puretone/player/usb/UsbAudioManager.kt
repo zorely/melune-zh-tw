@@ -14,6 +14,8 @@ import android.os.Build
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
+import com.xhd2005.puretone.player.UsbV27Options
+import com.xhd2005.puretone.player.V27Logic
 
 /**
  * USB DAC exclusive output manager (v2.6).
@@ -102,6 +104,64 @@ class UsbAudioManager(private val appContext: Context) {
     @Volatile
     var promptOnInsert: Boolean = false
         private set
+
+    /** v2.7 USB advanced options (bit-perfect, warm-up, buffer, limits...). */
+    @Volatile
+    var v27Options: UsbV27Options = UsbV27Options()
+        private set
+
+    /** Last bit-perfect decision for the current source (signal path). */
+    @Volatile
+    var bitPerfectDecision: V27Logic.BitPerfectDecision =
+        V27Logic.BitPerfectDecision(false, false, true, "off")
+        private set
+
+    fun setV27Options(options: UsbV27Options) {
+        v27Options = options
+    }
+
+    /** DAC supported sample rates / max bit depth from descriptors. */
+    fun dacCapabilities(): Pair<List<Int>, Int> {
+        val device = firstAudioDevice() ?: return emptyList<Int>() to 0
+        val info = cachedInfo(device) ?: return emptyList<Int>() to 0
+        val rates = info.playableAltSettings.flatMap { it.sampleRates }.distinct()
+        val maxDepth = info.playableAltSettings.maxOfOrNull { it.bitResolution } ?: 0
+        return rates to maxDepth
+    }
+
+    fun updateBitPerfectDecision(sourceSampleRate: Int, sourceBitDepth: Int) {
+        val (rates, maxDepth) = dacCapabilities()
+        bitPerfectDecision = V27Logic.decideBitPerfect(
+            v27Options.bitPerfectMode, sourceSampleRate, sourceBitDepth, rates, maxDepth,
+        )
+    }
+
+    /** Effective stream rate after the user sample-rate limit. */
+    fun effectiveSampleRate(sourceRate: Int): Int =
+        V27Logic.limitedSampleRate(sourceRate, v27Options.sampleRateLimitHz)
+
+    /** Per-channel digital gain (separate L/R volume + bit-perfect bypass). */
+    fun channelGain(channel: Int): Double {
+        if (bitPerfectDecision.bypassDigitalVolume) return 1.0
+        val base = digitalGain()
+        if (!v27Options.separateChannelVolume) return base
+        val percent = if (channel == 0) v27Options.leftVolumePercent
+        else v27Options.rightVolumePercent
+        return base * (percent.coerceIn(0, 100) / 100.0)
+    }
+
+    /** Applies hardware volume from a 0..100 percent via curve + step quantization. */
+    fun setHardwareVolumePercent(percent: Double) {
+        val quantized = V27Logic.quantizeVolumePercent(percent, v27Options.volumeSteps)
+        setHardwareVolumeDb(
+            V27Logic.hardwareVolumeDbForPercent(quantized, v27Options.hardwareVolumeCurve),
+        )
+    }
+
+    fun deviceKey(): String {
+        val device = activeDevice ?: firstAudioDevice() ?: return ""
+        return "${device.vendorId}:${device.productId}:${device.deviceName}"
+    }
 
     /** Deck allowed to claim USB (service sets this to the active deck). */
     @Volatile
@@ -259,7 +319,7 @@ class UsbAudioManager(private val appContext: Context) {
         val info = cachedInfo(device) ?: return false
         return UsbAudioDescriptors.chooseAltSetting(
             info,
-            sampleRate,
+            effectiveSampleRate(sampleRate),
             channels,
             highSpeed = isHighSpeed(device),
         ) != null
@@ -298,7 +358,8 @@ class UsbAudioManager(private val appContext: Context) {
      * anything fails — the caller then falls back to system output.
      * Reuses the session when the format is unchanged.
      */
-    fun openStream(sampleRate: Int, channels: Int): StreamFormat? {
+    fun openStream(requestedSampleRate: Int, channels: Int): StreamFormat? {
+        val sampleRate = effectiveSampleRate(requestedSampleRate)
         synchronized(sessionLock) {
             activeFormat?.let { current ->
                 if (current.sampleRate == sampleRate && current.channels == channels &&
@@ -410,6 +471,16 @@ class UsbAudioManager(private val appContext: Context) {
             activeDevice = device
             activeInfo = info
             claimedInterfaces = claimed
+            // Per-device initial volume memory (v2.7): restore the percent
+            // last used with this DAC before any audio flows.
+            val rememberedPercent = v27Options.deviceInitialVolume[deviceKey()]
+            if (rememberedPercent != null) {
+                when (volumeMode) {
+                    VolumeMode.HARDWARE -> setHardwareVolumePercent(rememberedPercent.toDouble())
+                    VolumeMode.DIGITAL -> digitalVolumePercent = rememberedPercent.coerceIn(0, 100)
+                    VolumeMode.FIXED_0DB -> Unit
+                }
+            }
             when (volumeMode) {
                 VolumeMode.HARDWARE -> {
                     val db = hardwareVolumeDb ?: DEFAULT_HARDWARE_VOLUME_DB
@@ -422,7 +493,12 @@ class UsbAudioManager(private val appContext: Context) {
             val handle = UsbAudioNative.nativeOpen(
                 fd = conn.fileDescriptor,
                 outEndpoint = outEndpoint.address,
-                feedbackEndpoint = alt.feedbackEndpoint?.address ?: -1,
+                // Feedback sync can be disabled by the user (v2.7).
+                feedbackEndpoint = if (v27Options.feedbackEnabled) {
+                    alt.feedbackEndpoint?.address ?: -1
+                } else {
+                    -1
+                },
                 maxPacket = outEndpoint.effectiveMaxPacketSize,
                 feedbackMaxPacket = alt.feedbackEndpoint?.effectiveMaxPacketSize ?: 4,
                 highSpeed = highSpeed,
@@ -438,7 +514,12 @@ class UsbAudioManager(private val appContext: Context) {
             val format = StreamFormat(
                 sampleRate = sampleRate,
                 channels = channels,
-                bitResolution = alt.bitResolution,
+                // Force 16-bit output (v2.7) caps the DAC word length.
+                bitResolution = if (v27Options.force16Bit) {
+                    minOf(16, alt.bitResolution)
+                } else {
+                    alt.bitResolution
+                },
                 subslotBytes = alt.subslotBytes,
                 altSetting = alt.alternateSetting,
                 interfaceNumber = alt.interfaceNumber,

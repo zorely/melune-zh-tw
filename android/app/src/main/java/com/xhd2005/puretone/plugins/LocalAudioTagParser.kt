@@ -13,6 +13,14 @@ data class ExtractedAudioTags(
     val artist: String = "",
     val album: String = "",
     val durationMs: Long = 0L,
+    // v2.7: disc/track numbers, ReplayGain tags, encoder (MQA detection).
+    val discNumber: Int = 0,
+    val trackNumber: Int = 0,
+    val replayGainTrackDb: Double? = null,
+    val replayGainAlbumDb: Double? = null,
+    val replayGainTrackPeak: Double? = null,
+    val replayGainAlbumPeak: Double? = null,
+    val encoder: String = "",
 ) {
     fun hasAnyText(): Boolean = title.isNotBlank() || artist.isNotBlank() || album.isNotBlank()
 }
@@ -78,6 +86,39 @@ object LocalAudioTagParser {
             .getOrDefault(StandardCharsets.UTF_8)
     }
 
+    /**
+     * v2.7 user-selected metadata encoding ("auto" = existing heuristics).
+     * Applied to legacy 8-bit tag text (ID3 encoding 0 / mojibake repair).
+     */
+    @Volatile
+    var preferredMetadataEncoding: String = "auto"
+
+    private fun preferredCharset(): Charset? = when (preferredMetadataEncoding) {
+        "big5" -> runCatching { Charset.forName("Big5") }.getOrNull()
+        "gb18030" -> GB18030
+        "utf-8" -> StandardCharsets.UTF_8
+        "shift_jis" -> runCatching { Charset.forName("Shift_JIS") }.getOrNull()
+        "euc-kr" -> runCatching { Charset.forName("EUC-KR") }.getOrNull()
+        "iso-8859-1" -> StandardCharsets.ISO_8859_1
+        else -> null
+    }
+
+    /** Parses "2/3" style disc/track values; 0 when absent/invalid. */
+    fun parseDiscOrTrackNumber(raw: String?): Int {
+        val head = raw?.trim()?.substringBefore('/')?.trim().orEmpty()
+        return head.toIntOrNull()?.takeIf { it in 1..999 } ?: 0
+    }
+
+    fun parseReplayGainDb(raw: String?): Double? {
+        val match = raw?.trim()?.let { Regex("^[+-]?\\d+(?:\\.\\d+)?").find(it) } ?: return null
+        return match.value.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceIn(-24.0, 24.0)
+    }
+
+    fun parseReplayGainPeak(raw: String?): Double? {
+        val value = raw?.trim()?.toDoubleOrNull() ?: return null
+        return value.takeIf { it.isFinite() && it > 0.0 }?.coerceAtMost(4.0)
+    }
+
     private val UNKNOWN_VALUES = setOf(
         "",
         "<unknown>",
@@ -124,6 +165,11 @@ object LocalAudioTagParser {
         if (highLatinCount < 2) return cleaned
 
         val rawBytes = cleaned.toByteArray(StandardCharsets.ISO_8859_1)
+        val charset = preferredCharset()
+        if (charset != null && charset != StandardCharsets.ISO_8859_1) {
+            val forced = runCatching { String(rawBytes, charset).trim() }.getOrDefault("")
+            if (forced.isNotEmpty() && !forced.contains('\uFFFD')) return forced
+        }
         val decoded = runCatching { String(rawBytes, GB18030).trim() }.getOrDefault("")
         if (decoded.isEmpty() || decoded.contains('\uFFFD')) return cleaned
         // Accept GB18030 repair only when it genuinely recovers CJK characters
@@ -196,21 +242,50 @@ object LocalAudioTagParser {
         var artist = ""
         var albumArtist = ""
         var album = ""
+        var discNumber = 0
+        var trackNumber = 0
+        var rgTrack: Double? = null
+        var rgAlbum: Double? = null
+        var rgTrackPeak: Double? = null
+        var rgAlbumPeak: Double? = null
+        var encoder = ""
 
         for ((key, rawValue) in parseVorbisCommentEntries(payload)) {
             val value = repairMojibake(rawValue)
-            if (isUnknownTagValue(value)) continue
+            if (value.isEmpty()) continue
             when (key) {
-                "TITLE" -> if (title.isEmpty()) title = value
-                "ARTIST" -> artist = if (artist.isEmpty()) value else if (!artist.contains(value)) "$artist / $value" else artist
-                "ALBUMARTIST", "ALBUM ARTIST" -> if (albumArtist.isEmpty()) albumArtist = value
-                "ALBUM" -> if (album.isEmpty()) album = value
+                "DISCNUMBER", "DISC", "DISC NUMBER" ->
+                    if (discNumber == 0) discNumber = parseDiscOrTrackNumber(value)
+                "TRACKNUMBER", "TRACK" ->
+                    if (trackNumber == 0) trackNumber = parseDiscOrTrackNumber(value)
+                "REPLAYGAIN_TRACK_GAIN" -> rgTrack = parseReplayGainDb(value)
+                "REPLAYGAIN_ALBUM_GAIN" -> rgAlbum = parseReplayGainDb(value)
+                "REPLAYGAIN_TRACK_PEAK" -> rgTrackPeak = parseReplayGainPeak(value)
+                "REPLAYGAIN_ALBUM_PEAK" -> rgAlbumPeak = parseReplayGainPeak(value)
+                "ENCODER", "ENCODED BY", "ENCODING" -> if (encoder.isEmpty()) encoder = value
+                else -> {
+                    if (isUnknownTagValue(value)) continue
+                    when (key) {
+                        "TITLE" -> if (title.isEmpty()) title = value
+                        "ARTIST" -> artist = if (artist.isEmpty()) value else if (!artist.contains(value)) "$artist / $value" else artist
+                        "ALBUMARTIST", "ALBUM ARTIST" -> if (albumArtist.isEmpty()) albumArtist = value
+                        "ALBUM" -> if (album.isEmpty()) album = value
+                    }
+                }
             }
         }
 
         val finalArtist = artist.ifEmpty { albumArtist }
-        val result = ExtractedAudioTags(title = title, artist = finalArtist, album = album)
-        return if (result.hasAnyText()) result else null
+        val result = ExtractedAudioTags(
+            title = title, artist = finalArtist, album = album,
+            discNumber = discNumber, trackNumber = trackNumber,
+            replayGainTrackDb = rgTrack, replayGainAlbumDb = rgAlbum,
+            replayGainTrackPeak = rgTrackPeak, replayGainAlbumPeak = rgAlbumPeak,
+            encoder = encoder,
+        )
+        return if (result.hasAnyText() || discNumber > 0 || rgTrack != null ||
+            rgAlbum != null || encoder.isNotEmpty()
+        ) result else null
     }
 
     fun parseId3v2Frames(input: InputStream): ExtractedAudioTags? {
@@ -251,6 +326,13 @@ object LocalAudioTagParser {
         var artist = ""
         var albumArtist = ""
         var album = ""
+        var discNumber = 0
+        var trackNumber = 0
+        var rgTrack: Double? = null
+        var rgAlbum: Double? = null
+        var rgTrackPeak: Double? = null
+        var rgAlbumPeak: Double? = null
+        var encoder = ""
 
         val frameHeaderLen = if (majorVersion == 2) 6 else 10
         while (pos + frameHeaderLen <= actualLen) {
@@ -278,26 +360,53 @@ object LocalAudioTagParser {
                 "TPE1", "TP1" -> "ARTIST"
                 "TPE2", "TP2" -> "ALBUMARTIST"
                 "TALB", "TAL" -> "ALBUM"
+                "TPOS", "TPA" -> "DISC"
+                "TRCK", "TRK" -> "TRACK"
+                "TENC", "TEN" -> "ENCODER"
+                "TXXX", "TXX" -> "TXXX"
                 else -> ""
             }
             if (normalizedId.isNotEmpty() && frameSize > 1) {
                 val decoded = decodeId3TextFrame(buf, pos, frameSize)
-                if (!isUnknownTagValue(decoded)) {
+                if (decoded.isNotEmpty()) {
                     when (normalizedId) {
-                        "TITLE" -> if (title.isEmpty()) title = decoded
-                        "ARTIST" -> if (artist.isEmpty()) artist = decoded
-                        "ALBUMARTIST" -> if (albumArtist.isEmpty()) albumArtist = decoded
-                        "ALBUM" -> if (album.isEmpty()) album = decoded
+                        "TITLE" -> if (!isUnknownTagValue(decoded) && title.isEmpty()) title = decoded
+                        "ARTIST" -> if (!isUnknownTagValue(decoded) && artist.isEmpty()) artist = decoded
+                        "ALBUMARTIST" -> if (!isUnknownTagValue(decoded) && albumArtist.isEmpty()) albumArtist = decoded
+                        "ALBUM" -> if (!isUnknownTagValue(decoded) && album.isEmpty()) album = decoded
+                        "DISC" -> if (discNumber == 0) discNumber = parseDiscOrTrackNumber(decoded)
+                        "TRACK" -> if (trackNumber == 0) trackNumber = parseDiscOrTrackNumber(decoded)
+                        "ENCODER" -> if (encoder.isEmpty()) encoder = decoded
+                        "TXXX" -> {
+                            // "DESCRIPTION / value" (NUL became " / " in decode).
+                            val parts = decoded.split(" / ", limit = 2)
+                            if (parts.size == 2) {
+                                when (parts[0].trim().uppercase()) {
+                                    "REPLAYGAIN_TRACK_GAIN" -> rgTrack = parseReplayGainDb(parts[1])
+                                    "REPLAYGAIN_ALBUM_GAIN" -> rgAlbum = parseReplayGainDb(parts[1])
+                                    "REPLAYGAIN_TRACK_PEAK" -> rgTrackPeak = parseReplayGainPeak(parts[1])
+                                    "REPLAYGAIN_ALBUM_PEAK" -> rgAlbumPeak = parseReplayGainPeak(parts[1])
+                                    "ENCODER" -> if (encoder.isEmpty()) encoder = parts[1].trim()
+                                }
+                            }
+                        }
                     }
                 }
             }
             pos += frameSize
-            if (title.isNotEmpty() && artist.isNotEmpty() && album.isNotEmpty()) break
         }
 
         val finalArtist = artist.ifEmpty { albumArtist }
-        val result = ExtractedAudioTags(title = title, artist = finalArtist, album = album)
-        return if (result.hasAnyText()) result else null
+        val result = ExtractedAudioTags(
+            title = title, artist = finalArtist, album = album,
+            discNumber = discNumber, trackNumber = trackNumber,
+            replayGainTrackDb = rgTrack, replayGainAlbumDb = rgAlbum,
+            replayGainTrackPeak = rgTrackPeak, replayGainAlbumPeak = rgAlbumPeak,
+            encoder = encoder,
+        )
+        return if (result.hasAnyText() || discNumber > 0 || rgTrack != null ||
+            rgAlbum != null || encoder.isNotEmpty()
+        ) result else null
     }
 
     private fun decodeId3TextFrame(buf: ByteArray, offset: Int, length: Int): String {
@@ -2000,6 +2109,13 @@ object LocalAudioTagParser {
             artist = finalArtist,
             album = finalAlbum,
             durationMs = embedded?.durationMs ?: 0L,
+            discNumber = embedded?.discNumber ?: 0,
+            trackNumber = embedded?.trackNumber ?: 0,
+            replayGainTrackDb = embedded?.replayGainTrackDb,
+            replayGainAlbumDb = embedded?.replayGainAlbumDb,
+            replayGainTrackPeak = embedded?.replayGainTrackPeak,
+            replayGainAlbumPeak = embedded?.replayGainAlbumPeak,
+            encoder = embedded?.encoder.orEmpty(),
         )
     }
 

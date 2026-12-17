@@ -165,24 +165,7 @@ class DlnaController(private val appContext: Context) {
             runCatching { lock?.release() }
         }
 
-        val renderers = mutableListOf<Renderer>()
-        for ((location, ssdp) in locations) {
-            val xml = httpGet(location, timeoutMs = 4000) ?: continue
-            val description = DlnaProtocol.parseDeviceDescription(xml, location) ?: continue
-            val id = description.udn.ifBlank { ssdp.usn }.ifBlank { location }
-            if (renderers.any { it.id == id }) continue
-            renderers.add(
-                Renderer(
-                    id = id,
-                    friendlyName = description.friendlyName,
-                    manufacturer = description.manufacturer,
-                    modelName = description.modelName,
-                    descriptionUrl = location,
-                    avTransportControlUrl = description.avTransportControlUrl,
-                ),
-            )
-        }
-        return renderers.sortedBy { it.friendlyName.lowercase() }
+        return locations
     }
 
     /**

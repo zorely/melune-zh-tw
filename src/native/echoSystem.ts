@@ -128,6 +128,8 @@ export interface DlnaRenderer {
   name: string;
   manufacturer: string;
   modelName: string;
+  descriptionUrl?: string;
+  avTransportControlUrl?: string;
 }
 
 export interface DlnaDiscoverResult {

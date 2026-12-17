@@ -53,6 +53,12 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+
+        <!-- Chromecast（v2.8）：Cast SDK OptionsProvider，使用 Default Media Receiver -->
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.xhd2005.puretone.player.MiyinCastOptionsProvider" />
+
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />

@@ -8,6 +8,7 @@ import {
   type EqPresetId,
 } from '@/constants/audioEq';
 import type { V27Settings } from '@/services/v27/v27Core';
+import type { RemoteFileEntry, SacdDiscInfo, V28Settings } from '@/services/v28/v28Core';
 
 export type { DesktopAudioOutputDevice };
 
@@ -473,6 +474,71 @@ export interface UpnpServerInfo {
   contentDirectoryControlUrl: string;
 }
 
+// ---- v2.8 階段二原生型別 ----
+
+export interface V28RemoteBrowseResult {
+  ok: boolean;
+  entries: RemoteFileEntry[];
+  error?: string;
+}
+
+export interface UpnpRendererState {
+  ok: boolean;
+  running: boolean;
+  serviceName: string;
+  rendererUrl: string;
+  serverUrl: string;
+  libraryTrackCount: number;
+  error?: string;
+}
+
+export interface ChromecastDeviceInfo {
+  id: string;
+  name: string;
+  modelName: string;
+}
+
+export interface ChromecastState {
+  ok: boolean;
+  connected: boolean;
+  deviceId: string;
+  deviceName: string;
+  volumePercent: number;
+  error?: string;
+}
+
+export interface HiResDirectProbe {
+  ok: boolean;
+  brand: string;
+  model: string;
+  brandMatched: boolean;
+  modelMatched: boolean;
+  policyFiles: string[];
+  directOutputs: Array<{
+    name: string;
+    flags: string;
+    samplingRates: number[];
+    formats: string[];
+    isDirect: boolean;
+  }>;
+  supportedRates: number[];
+  error?: string;
+}
+
+export interface SacdListResult {
+  ok: boolean;
+  disc?: SacdDiscInfo;
+  error?: string;
+}
+
+export interface SacdExtractResult {
+  ok: boolean;
+  fileUri: string;
+  title: string;
+  durationSec: number;
+  error?: string;
+}
+
 /** Generic ok/error result for v2.6 setters. */
 export interface NativeOkResult {
   ok: boolean;
@@ -630,6 +696,66 @@ export interface EchoPlayerPluginInterface {
   discoverUpnpServers(options: {
     timeoutMs: number;
   }): Promise<{ ok: boolean; servers: UpnpServerInfo[]; error?: string }>;
+  setV28Config(options: { config: V28Settings }): Promise<NativeOkResult>;
+  browseSmb(options: { config: V28Settings['smb']; path: string }): Promise<V28RemoteBrowseResult>;
+  browseFtp(options: { config: V28Settings['ftp']; path: string }): Promise<V28RemoteBrowseResult>;
+  startUpnpRenderer(options: {
+    serviceName: string;
+    shareLibrary: boolean;
+    library: Array<{
+      title: string;
+      artist: string;
+      album: string;
+      path: string;
+      durationSec: number;
+    }>;
+  }): Promise<UpnpRendererState>;
+  stopUpnpRenderer(): Promise<UpnpRendererState>;
+  getUpnpRendererState(): Promise<UpnpRendererState>;
+  castProcessedToUpnp(options: {
+    rendererId: string;
+    rendererName: string;
+    avTransportControlUrl: string;
+    sourceMode: string;
+    format: string;
+    forceDsdAsPcm: boolean;
+    sampleRateCapHz: number;
+    title: string;
+    artist: string;
+    album: string;
+    durationMs: number;
+    originalFilePath: string;
+    originalMimeType: string;
+  }): Promise<NativeOkResult & { streamUrl?: string }>;
+  stopProcessedCast(): Promise<NativeOkResult>;
+  discoverChromecast(): Promise<{
+    ok: boolean;
+    devices: ChromecastDeviceInfo[];
+    error?: string;
+  }>;
+  startChromecast(options: {
+    deviceId: string;
+    sampleRateCapHz: number;
+    useProcessedAudio: boolean;
+    format: string;
+    title: string;
+    artist: string;
+    album: string;
+    durationMs: number;
+    originalFilePath: string;
+    originalMimeType: string;
+  }): Promise<ChromecastState>;
+  stopChromecast(): Promise<ChromecastState>;
+  setChromecastVolume(options: { volumePercent: number }): Promise<ChromecastState>;
+  getChromecastState(): Promise<ChromecastState>;
+  probeHiResDirect(): Promise<HiResDirectProbe>;
+  listSacdTracks(options: { path: string }): Promise<SacdListResult>;
+  extractSacdTrack(options: {
+    path: string;
+    areaIndex: number;
+    trackNumber: number;
+  }): Promise<SacdExtractResult>;
+  pickSacdIso(): Promise<{ ok: boolean; path: string; error?: string }>;
   checkRecordAudioPermission(): Promise<{ granted: boolean }>;
   requestRecordAudioPermission(): Promise<{ granted: boolean }>;
   addListener(eventName: 'timeUpdate', listener: (ev: PlayerTimeEvent) => void): Promise<PluginListenerHandle>;
@@ -1774,6 +1900,267 @@ export const echoPlayer = {
     return EchoPlayerNative.discoverUpnpServers({ timeoutMs: cleanTimeout }).catch(
       (err: any) => ({ ok: false, servers: [], error: err?.message || '搜尋 UPnP 伺服器失敗' }),
     );
+  },
+
+  async setV28Config(config: V28Settings): Promise<NativeOkResult> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.setV28Config({ config }).catch((err: any) => ({
+      ok: false,
+      error: err?.message || 'v2.8 設定失敗',
+    }));
+  },
+
+  async browseSmb(
+    config: V28Settings['smb'],
+    path: string,
+  ): Promise<V28RemoteBrowseResult> {
+    if (!Capacitor.isNativePlatform()) {
+      return { ok: false, entries: [], error: 'SMB 瀏覽僅支援 Android 原生環境' };
+    }
+    return EchoPlayerNative.browseSmb({ config, path }).catch((err: any) => ({
+      ok: false,
+      entries: [],
+      error: err?.message || 'SMB 瀏覽失敗',
+    }));
+  },
+
+  async browseFtp(
+    config: V28Settings['ftp'],
+    path: string,
+  ): Promise<V28RemoteBrowseResult> {
+    if (!Capacitor.isNativePlatform()) {
+      return { ok: false, entries: [], error: 'FTP 瀏覽僅支援 Android 原生環境' };
+    }
+    return EchoPlayerNative.browseFtp({ config, path }).catch((err: any) => ({
+      ok: false,
+      entries: [],
+      error: err?.message || 'FTP 瀏覽失敗',
+    }));
+  },
+
+  async startUpnpRenderer(options: {
+    serviceName: string;
+    shareLibrary: boolean;
+    library: Array<{
+      title: string;
+      artist: string;
+      album: string;
+      path: string;
+      durationSec: number;
+    }>;
+  }): Promise<UpnpRendererState> {
+    const empty: UpnpRendererState = {
+      ok: false,
+      running: false,
+      serviceName: options.serviceName,
+      rendererUrl: '',
+      serverUrl: '',
+      libraryTrackCount: 0,
+    };
+    if (!Capacitor.isNativePlatform()) return { ...empty, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.startUpnpRenderer(options).catch((err: any) => ({
+      ...empty,
+      error: err?.message || 'UPnP 服務啟動失敗',
+    }));
+  },
+
+  async stopUpnpRenderer(): Promise<UpnpRendererState> {
+    const empty: UpnpRendererState = {
+      ok: false,
+      running: false,
+      serviceName: '',
+      rendererUrl: '',
+      serverUrl: '',
+      libraryTrackCount: 0,
+    };
+    if (!Capacitor.isNativePlatform()) return { ...empty, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.stopUpnpRenderer().catch((err: any) => ({
+      ...empty,
+      error: err?.message || 'UPnP 服務停止失敗',
+    }));
+  },
+
+  async getUpnpRendererState(): Promise<UpnpRendererState> {
+    const empty: UpnpRendererState = {
+      ok: false,
+      running: false,
+      serviceName: '',
+      rendererUrl: '',
+      serverUrl: '',
+      libraryTrackCount: 0,
+    };
+    if (!Capacitor.isNativePlatform()) return { ...empty, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.getUpnpRendererState().catch((err: any) => ({
+      ...empty,
+      error: err?.message || '無法取得 UPnP 服務狀態',
+    }));
+  },
+
+  async castProcessedToUpnp(options: {
+    rendererId: string;
+    rendererName: string;
+    avTransportControlUrl: string;
+    sourceMode: string;
+    format: string;
+    forceDsdAsPcm: boolean;
+    sampleRateCapHz: number;
+    title: string;
+    artist: string;
+    album: string;
+    durationMs: number;
+    originalFilePath: string;
+    originalMimeType: string;
+  }): Promise<NativeOkResult & { streamUrl?: string }> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.castProcessedToUpnp(options).catch((err: any) => ({
+      ok: false,
+      error: err?.message || '投放失敗',
+    }));
+  },
+
+  async stopProcessedCast(): Promise<NativeOkResult> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.stopProcessedCast().catch((err: any) => ({
+      ok: false,
+      error: err?.message || '停止投放失敗',
+    }));
+  },
+
+  async discoverChromecast(): Promise<{
+    ok: boolean;
+    devices: ChromecastDeviceInfo[];
+    error?: string;
+  }> {
+    if (!Capacitor.isNativePlatform()) {
+      return { ok: false, devices: [], error: 'Chromecast 僅支援 Android 原生環境' };
+    }
+    return EchoPlayerNative.discoverChromecast().catch((err: any) => ({
+      ok: false,
+      devices: [],
+      error: err?.message || '搜尋 Chromecast 失敗',
+    }));
+  },
+
+  async startChromecast(options: {
+    deviceId: string;
+    sampleRateCapHz: number;
+    useProcessedAudio: boolean;
+    format: string;
+    title: string;
+    artist: string;
+    album: string;
+    durationMs: number;
+    originalFilePath: string;
+    originalMimeType: string;
+  }): Promise<ChromecastState> {
+    const empty: ChromecastState = {
+      ok: false,
+      connected: false,
+      deviceId: options.deviceId,
+      deviceName: '',
+      volumePercent: 0,
+    };
+    if (!Capacitor.isNativePlatform()) return { ...empty, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.startChromecast(options).catch((err: any) => ({
+      ...empty,
+      error: err?.message || 'Chromecast 連接失敗',
+    }));
+  },
+
+  async stopChromecast(): Promise<ChromecastState> {
+    const empty: ChromecastState = {
+      ok: false,
+      connected: false,
+      deviceId: '',
+      deviceName: '',
+      volumePercent: 0,
+    };
+    if (!Capacitor.isNativePlatform()) return { ...empty, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.stopChromecast().catch((err: any) => ({
+      ...empty,
+      error: err?.message || 'Chromecast 停止失敗',
+    }));
+  },
+
+  async setChromecastVolume(volumePercent: number): Promise<ChromecastState> {
+    const empty: ChromecastState = {
+      ok: false,
+      connected: false,
+      deviceId: '',
+      deviceName: '',
+      volumePercent,
+    };
+    if (!Capacitor.isNativePlatform()) return { ...empty, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.setChromecastVolume({ volumePercent }).catch((err: any) => ({
+      ...empty,
+      error: err?.message || 'Chromecast 音量設定失敗',
+    }));
+  },
+
+  async getChromecastState(): Promise<ChromecastState> {
+    const empty: ChromecastState = {
+      ok: false,
+      connected: false,
+      deviceId: '',
+      deviceName: '',
+      volumePercent: 0,
+    };
+    if (!Capacitor.isNativePlatform()) return { ...empty, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.getChromecastState().catch((err: any) => ({
+      ...empty,
+      error: err?.message || '無法取得 Chromecast 狀態',
+    }));
+  },
+
+  async probeHiResDirect(): Promise<HiResDirectProbe> {
+    const empty: HiResDirectProbe = {
+      ok: false,
+      brand: '',
+      model: '',
+      brandMatched: false,
+      modelMatched: false,
+      policyFiles: [],
+      directOutputs: [],
+      supportedRates: [],
+    };
+    if (!Capacitor.isNativePlatform()) return { ...empty, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.probeHiResDirect().catch((err: any) => ({
+      ...empty,
+      error: err?.message || 'HiRes Direct 偵測失敗',
+    }));
+  },
+
+  async listSacdTracks(path: string): Promise<SacdListResult> {
+    if (!Capacitor.isNativePlatform()) {
+      return { ok: false, error: 'SACD ISO 僅支援 Android 原生環境' };
+    }
+    return EchoPlayerNative.listSacdTracks({ path }).catch((err: any) => ({
+      ok: false,
+      error: err?.message || 'SACD ISO 解析失敗',
+    }));
+  },
+
+  async extractSacdTrack(
+    path: string,
+    areaIndex: number,
+    trackNumber: number,
+  ): Promise<SacdExtractResult> {
+    const empty: SacdExtractResult = { ok: false, fileUri: '', title: '', durationSec: 0 };
+    if (!Capacitor.isNativePlatform()) return { ...empty, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.extractSacdTrack({ path, areaIndex, trackNumber }).catch(
+      (err: any) => ({ ...empty, error: err?.message || 'SACD 曲目擷取失敗' }),
+    );
+  },
+
+  async pickSacdIso(): Promise<{ ok: boolean; path: string; error?: string }> {
+    if (!Capacitor.isNativePlatform()) {
+      return { ok: false, path: '', error: 'SACD ISO 僅支援 Android 原生環境' };
+    }
+    return EchoPlayerNative.pickSacdIso().catch((err: any) => ({
+      ok: false,
+      path: '',
+      error: err?.message || '無法開啟檔案選擇器',
+    }));
   },
 
   async checkRecordAudioPermission(): Promise<boolean> {

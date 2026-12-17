@@ -131,6 +131,28 @@ class HiResDspAudioSink(
     @Volatile
     var reverseEnabled: Boolean = false
 
+    /**
+     * 處理後音訊 tap（v2.8 投放）：DSP 後 PCM 的副本餵給串流伺服器。
+     * 只在使用者主動投放時由服務設定；null 時零成本。
+     * 參數：(buffer 副本, sampleRate, channels, Media3 encoding)。
+     */
+    @Volatile
+    var processedPcmTap: ((ByteBuffer, Int, Int, Int) -> Unit)? = null
+
+    /** DoP 直通（v2.8）：24-bit DoP 載波不經 DSP 修改直送 USB DAC。 */
+    @Volatile
+    var dopPassthroughEnabled: Boolean = false
+
+    /** HiRes Direct（v2.8 內置 DAC）：格式/位元完美/緩衝，下一首生效。 */
+    @Volatile
+    var hiresDirectEnabled: Boolean = false
+    @Volatile
+    var hiresDirectFormat: String = "auto"
+    @Volatile
+    var hiresBitPerfectMode: String = "whenPossible"
+    @Volatile
+    var hiresBufferBytes: Int = 0
+
     private val reverseAccum = java.io.ByteArrayOutputStream()
     private var reverseAccumFrames: Int = 0
     private var reverseFirstPtsUs: Long = 0L
@@ -208,7 +230,35 @@ class HiResDspAudioSink(
         }
         val useFloat = wantFloat &&
             floatTrackSupported(inputFormat.sampleRate, outChannels)
-        val outEncoding = if (useFloat) C.ENCODING_PCM_FLOAT else C.ENCODING_PCM_16BIT
+        // v2.8: DoP 載波（24-bit packed）直通優先；HiRes Direct 格式次之。
+        val dopActive = dopPassthroughEnabled && inEncoding == C.ENCODING_PCM_24BIT
+        dsp.dopPassthrough = dopActive
+        val hiresEncoding = if (hiresDirectEnabled && !dopActive) {
+            when (hiresDirectFormat) {
+                "packed24" -> C.ENCODING_PCM_24BIT
+                // 8.24 為廠商 32-bit 容器格式，Media3 無對應常數，
+                // 以 32-bit 整數容器近似（UI 已明示未逐機型驗證）。
+                "format824", "int32" -> C.ENCODING_PCM_32BIT
+                "int16" -> C.ENCODING_PCM_16BIT
+                "float" -> if (floatTrackSupported(inputFormat.sampleRate, outChannels)) {
+                    C.ENCODING_PCM_FLOAT
+                } else {
+                    C.ENCODING_PCM_16BIT
+                }
+                else -> null // auto 走既有邏輯
+            }
+        } else {
+            null
+        }
+        if (hiresDirectEnabled && hiresBitPerfectMode == "on") {
+            dsp.setBitPerfectBypass(true)
+        }
+        val outEncoding = when {
+            dopActive -> C.ENCODING_PCM_24BIT
+            hiresEncoding != null -> hiresEncoding
+            useFloat -> C.ENCODING_PCM_FLOAT
+            else -> C.ENCODING_PCM_16BIT
+        }
 
         dsp.outputEncodingOverride = outEncoding
         try {
@@ -256,6 +306,9 @@ class HiResDspAudioSink(
             outputFrameBytes = outChannels *
                 PureToneDspAudioProcessor.bytesPerSample(outEncoding),
         )
+        if (hiresDirectEnabled && hiresBufferBytes > 0) {
+            delegateBufferSize = hiresBufferBytes
+        }
         if (outputMode == "lowLatency" && delegateBufferSize > 0) {
             val frameBytes = outChannels *
                 PureToneDspAudioProcessor.bytesPerSample(outEncoding)
@@ -306,6 +359,15 @@ class HiResDspAudioSink(
             // success without feeding the delegate silence it must not play.
             buffer.position(buffer.limit())
             return true
+        }
+        processedPcmTap?.let { tap ->
+            runCatching {
+                val copy = ByteBuffer.allocate(processed.remaining())
+                    .order(ByteOrder.LITTLE_ENDIAN)
+                copy.put(processed.duplicate())
+                copy.flip()
+                tap(copy, outputSampleRate, outputChannelCount, outputEncoding)
+            }
         }
         if (reverseEnabled) {
             return handleReverseBuffer(buffer, processed, presentationTimeUs)
@@ -507,6 +569,8 @@ class HiResDspAudioSink(
         fun outputBitDepthForEncoding(encoding: Int): Int {
             return when (encoding) {
                 C.ENCODING_PCM_FLOAT -> 32
+                C.ENCODING_PCM_32BIT -> 32
+                C.ENCODING_PCM_24BIT -> 24
                 C.ENCODING_PCM_16BIT -> 16
                 else -> 0
             }

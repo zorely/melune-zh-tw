@@ -9,6 +9,7 @@ import { useI18n } from '@/i18n';
 import SegmentedControl, { type SegmentedOption } from './SegmentedControl.vue';
 import V26AudioPanels from './V26AudioPanels.vue';
 import V27Panels from './V27Panels.vue';
+import V28Panels from './V28Panels.vue';
 
 withDefaults(
   defineProps<{
@@ -165,6 +166,11 @@ const activeOutputGainHint = computed(() => {
     <!-- v2.7 階段一面板 -->
     <div v-if="showV26" class="bg-[var(--bg-subtle)]/40">
       <V27Panels />
+    </div>
+
+    <!-- v2.8 階段二面板 -->
+    <div v-if="showV26" class="bg-[var(--bg-subtle)]/40">
+      <V28Panels />
     </div>
   </div>
 </template>

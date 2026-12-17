@@ -39,6 +39,11 @@ import {
   type V27Settings,
 } from '@/services/v27/v27Core';
 import {
+  DEFAULT_V28_SETTINGS,
+  sanitizeV28Settings,
+  type V28Settings,
+} from '@/services/v28/v28Core';
+import {
   sanitizeKeepScreenOnMode,
   type KeepScreenOnMode,
 } from '@/utils/keepScreenOnPolicy';
@@ -227,6 +232,8 @@ export interface PersistedSettings {
   statusBarLyricMode: StatusBarLyricMode;
   /** v2.7 階段一設定總包（USB/DSP/RG/曲庫/Last.fm/TTS/電台/網路）。 */
   v27: V27Settings;
+  /** v2.8 階段二設定總包（串流來源/投放/DoP/耳機模擬/HiRes Direct/電台目錄）。 */
+  v28: V28Settings;
 }
 
 const STORAGE_KEY = 'settings.v1';
@@ -334,6 +341,7 @@ const DEFAULTS: PersistedSettings = {
   notificationLyricsEnabled: false,
   statusBarLyricMode: 'auto',
   v27: structuredClone(DEFAULT_V27_SETTINGS),
+  v28: structuredClone(DEFAULT_V28_SETTINGS),
 };
 
 export function sanitizeAudioSourcePriority(raw: unknown): string[] {
@@ -659,6 +667,7 @@ export interface V26NativeBridge {
   requestUsbAudioPermission?(): Promise<unknown>;
   getSignalPath?(): Promise<unknown>;
   setV27Config?(config: V27Settings): Promise<unknown>;
+  setV28Config?(config: V28Settings): Promise<unknown>;
 }
 
 function v26Native(): V26NativeBridge {
@@ -776,6 +785,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const notificationLyricsEnabled = ref<boolean>(DEFAULTS.notificationLyricsEnabled);
   const statusBarLyricMode = ref<StatusBarLyricMode>(DEFAULTS.statusBarLyricMode);
   const v27 = ref<V27Settings>(structuredClone(DEFAULT_V27_SETTINGS));
+  const v28 = ref<V28Settings>(structuredClone(DEFAULT_V28_SETTINGS));
 
   function getEffectiveAudioSourceOrder(activePluginIds: string[]): string[] {
     const activeSet = new Set(activePluginIds.map((x) => String(x || '').trim()).filter(Boolean));
@@ -1221,6 +1231,36 @@ export const useSettingsStore = defineStore('settings', () => {
     pushV27ConfigToNative();
   }
 
+  /** v2.8：把整包設定推給原生（投放/DSD/HiRes Direct 等）。 */
+  function pushV28ConfigToNative() {
+    const payload = sanitizeV28Settings(v28.value);
+    pushV26Once('v28', payload, () => v26Native().setV28Config?.(payload));
+  }
+
+  /** v2.8：局部更新設定（深層合併一層），自動清洗、持久化並推原生。 */
+  function patchV28(partial: Partial<V28Settings>) {
+    if (!partial || typeof partial !== 'object') return;
+    const merged: Record<string, unknown> = { ...v28.value };
+    for (const [key, value] of Object.entries(partial)) {
+      const current = (v28.value as unknown as Record<string, unknown>)[key];
+      if (
+        value && typeof value === 'object' && !Array.isArray(value) &&
+        current && typeof current === 'object' && !Array.isArray(current)
+      ) {
+        merged[key] = { ...(current as object), ...(value as object) };
+      } else {
+        merged[key] = value;
+      }
+    }
+    v28.value = sanitizeV28Settings(merged);
+    pushV28ConfigToNative();
+  }
+
+  function resetV28() {
+    v28.value = structuredClone(DEFAULT_V28_SETTINGS);
+    pushV28ConfigToNative();
+  }
+
   function hideSong(key: string) {
     const clean = typeof key === 'string' ? key.trim() : '';
     if (!clean || hiddenSongKeys.value.includes(clean)) return;
@@ -1301,6 +1341,7 @@ export const useSettingsStore = defineStore('settings', () => {
     );
     pushUsbAudioConfigToNative();
     pushV27ConfigToNative();
+    pushV28ConfigToNative();
     pushLyricDisplayModesToNative();
     if (reverseEnabled.value) {
       // 倒放需原生確認；失敗時 setReverseEnabled 會回滾並持久化關閉狀態。
@@ -1622,6 +1663,7 @@ export const useSettingsStore = defineStore('settings', () => {
         : showLockScreenLyrics.value;
     statusBarLyricMode.value = sanitizeStatusBarLyricMode(saved.statusBarLyricMode);
     v27.value = sanitizeV27Settings(saved.v27);
+    v28.value = sanitizeV28Settings(saved.v28);
     showLockScreenLyrics.value =
       carBluetoothLyricsEnabled.value || notificationLyricsEnabled.value;
     void nextTick(() => {
@@ -1767,6 +1809,7 @@ export const useSettingsStore = defineStore('settings', () => {
       notificationLyricsEnabled,
       statusBarLyricMode,
       v27,
+      v28,
     ],
     () => {
       applyDesktopVisualPrefs();
@@ -1912,6 +1955,7 @@ export const useSettingsStore = defineStore('settings', () => {
       notificationLyricsEnabled: notificationLyricsEnabled.value,
       statusBarLyricMode: sanitizeStatusBarLyricMode(statusBarLyricMode.value),
       v27: sanitizeV27Settings(v27.value),
+      v28: sanitizeV28Settings(v28.value),
     };
   }
 
@@ -2145,6 +2189,7 @@ export const useSettingsStore = defineStore('settings', () => {
       statusBarLyricMode.value = sanitizeStatusBarLyricMode(saved.statusBarLyricMode);
     }
     if (saved.v27 !== undefined) v27.value = sanitizeV27Settings(saved.v27);
+    if (saved.v28 !== undefined) v28.value = sanitizeV28Settings(saved.v28);
     showLockScreenLyrics.value =
       carBluetoothLyricsEnabled.value || notificationLyricsEnabled.value;
     void nextTick(() => {
@@ -2412,6 +2457,10 @@ export const useSettingsStore = defineStore('settings', () => {
     patchV27,
     resetV27,
     pushV27ConfigToNative,
+    v28,
+    patchV28,
+    resetV28,
+    pushV28ConfigToNative,
     setEqMode,
     applyParametricEqPreset,
     saveParametricEqPreset,

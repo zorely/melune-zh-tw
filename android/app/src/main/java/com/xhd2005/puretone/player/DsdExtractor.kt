@@ -83,6 +83,8 @@ class DsdExtractor : Extractor {
     private var emittedPcmFrames = 0L
     private var pendingSeekByteOffset: Long = -1L
 
+    private var dopMode: Boolean = false
+    private var dopMarker: Int = DopPacker.MARKER_A
     private var blockBuf = ByteArray(0)
     private var dffBuf = ByteArray(0)
     private val pcmScratch = ParsableByteArray(8192)
@@ -115,10 +117,11 @@ class DsdExtractor : Extractor {
         val safeUs = timeUs.coerceAtLeast(0L)
         val rawBits = (safeUs * hdr.sampleRateHz.toLong()) / 1_000_000L
         val rawBytes = rawBits / 8L
-        val bppf = hdr.bytesPerPcmFrame.toLong()
+        val bppf = (if (dopMode) 2 else hdr.bytesPerPcmFrame).toLong()
         val alignedChByte = ((rawBytes / bppf) * bppf).coerceIn(0L, hdr.totalChannelBytes)
 
         curChannelByte = alignedChByte
+        dopMarker = DopPacker.MARKER_A
         emittedPcmFrames = alignedChByte / bppf
         pendingSeekByteOffset = when (hdr.kind) {
             Kind.DSF -> {
@@ -138,12 +141,22 @@ class DsdExtractor : Extractor {
             blockBuf = ByteArray(parsed.blockSizePerChannel * parsed.channels)
             dffBuf = ByteArray(2048 * parsed.channels)
 
+            dopMode = dopOutputEnabled
+            dopMarker = DopPacker.MARKER_A
             trackOutput?.format(
                 Format.Builder()
                     .setSampleMimeType(MimeTypes.AUDIO_RAW)
                     .setChannelCount(2)
-                    .setSampleRate(TARGET_PCM_RATE)
-                    .setPcmEncoding(C.ENCODING_PCM_FLOAT)
+                    .setSampleRate(
+                        if (dopMode) {
+                            V28Logic.dopCarrierSampleRate(parsed.sampleRateHz)
+                        } else {
+                            TARGET_PCM_RATE
+                        },
+                    )
+                    .setPcmEncoding(
+                        if (dopMode) C.ENCODING_PCM_24BIT else C.ENCODING_PCM_FLOAT,
+                    )
                     .setAverageBitrate(parsed.sampleRateHz * parsed.channels)
                     .build(),
             )
@@ -172,8 +185,11 @@ class DsdExtractor : Extractor {
 
         val dl = decL ?: return Extractor.RESULT_END_OF_INPUT
         val dr = decR ?: return Extractor.RESULT_END_OF_INPUT
-        val bppf = hdr.bytesPerPcmFrame
         val channels = hdr.channels
+        if (dopMode) {
+            return readDopFrames(input, hdr)
+        }
+        val bppf = hdr.bytesPerPcmFrame
 
         var framesProduced = 0
         val outFloats = FloatArray(4096)
@@ -245,6 +261,85 @@ class DsdExtractor : Extractor {
         trackOutput?.sampleMetadata(ptsUs, C.BUFFER_FLAG_KEY_FRAME, byteCount, 0, null)
         emittedPcmFrames += framesProduced.toLong()
 
+        return Extractor.RESULT_CONTINUE
+    }
+
+    /**
+     * DoP 輸出（v2.8）：每聲道 2 個 DSD byte 封裝成 24-bit PCM 幀
+     * （0x05/0xFA 交替標記），載波率 = DSD 率 / 16。位元序：DSF 為
+     * LSB-first 時先反轉每 byte 位元，符合 DoP 規格的 MSB-first。
+     */
+    private fun readDopFrames(input: ExtractorInput, hdr: DsdHeader): Int {
+        val channels = hdr.channels
+        val framesWanted = 2048
+        val interleaved = ByteArray(framesWanted * 2 * 2)
+        var framesHere = 0
+        fun bitReverse(b: Byte): Byte {
+            var v = b.toInt() and 0xFF
+            v = ((v and 0x55) shl 1) or ((v shr 1) and 0x55)
+            v = ((v and 0x33) shl 2) or ((v shr 2) and 0x33)
+            v = ((v and 0x0F) shl 4) or ((v shr 4) and 0x0F)
+            return v.toByte()
+        }
+        fun fix(b: Byte): Byte = if (hdr.lsbFirst) bitReverse(b) else b
+        when (hdr.kind) {
+            Kind.DSF -> {
+                val blockSz = hdr.blockSizePerChannel
+                val offsetInBlock = (curChannelByte % blockSz.toLong()).toInt()
+                val needBytes = blockSz * channels
+                if (!input.readFully(blockBuf, 0, needBytes, true)) {
+                    return Extractor.RESULT_END_OF_INPUT
+                }
+                val avail = minOf(
+                    blockSz - offsetInBlock,
+                    (hdr.totalChannelBytes - curChannelByte).toInt(),
+                )
+                framesHere = minOf(avail / 2, framesWanted)
+                if (framesHere <= 0) return Extractor.RESULT_END_OF_INPUT
+                for (f in 0 until framesHere) {
+                    val base = offsetInBlock + f * 2
+                    interleaved[f * 4] = fix(blockBuf[base])
+                    interleaved[f * 4 + 1] = fix(blockBuf[base + 1])
+                    val br0 = if (channels >= 2) blockBuf[blockSz + base] else blockBuf[base]
+                    val br1 = if (channels >= 2) blockBuf[blockSz + base + 1] else blockBuf[base + 1]
+                    interleaved[f * 4 + 2] = fix(br0)
+                    interleaved[f * 4 + 3] = fix(br1)
+                }
+            }
+            Kind.DFF -> {
+                val remChBytes = (hdr.totalChannelBytes - curChannelByte)
+                    .coerceAtMost((framesWanted * 2).toLong()).toInt()
+                val alignedChBytes = (remChBytes / 2) * 2
+                if (alignedChBytes <= 0) return Extractor.RESULT_END_OF_INPUT
+                val toRead = alignedChBytes * channels
+                if (!input.readFully(dffBuf, 0, toRead, true)) {
+                    return Extractor.RESULT_END_OF_INPUT
+                }
+                framesHere = alignedChBytes / 2
+                for (f in 0 until framesHere) {
+                    for (k in 0 until 2) {
+                        val frameBase = (f * 2 + k) * channels
+                        interleaved[f * 4 + k] = fix(dffBuf[frameBase])
+                        interleaved[f * 4 + 2 + k] =
+                            fix(if (channels >= 2) dffBuf[frameBase + 1] else dffBuf[frameBase])
+                    }
+                }
+            }
+        }
+        val packed = DopPacker.pack(interleaved, 0, framesHere * 4, 2, dopMarker)
+        dopMarker = packed.nextMarker
+        val byteCount = packed.pcm.size
+        if (pcmScratch.capacity() < byteCount) pcmScratch.reset(byteCount)
+        System.arraycopy(packed.pcm, 0, pcmScratch.data, 0, byteCount)
+        pcmScratch.setPosition(0)
+        pcmScratch.setLimit(byteCount)
+        val carrierRate = V28Logic.dopCarrierSampleRate(hdr.sampleRateHz)
+            .coerceAtLeast(1)
+        val ptsUs = (emittedPcmFrames * 1_000_000L) / carrierRate.toLong()
+        trackOutput?.sampleData(pcmScratch, byteCount)
+        trackOutput?.sampleMetadata(ptsUs, C.BUFFER_FLAG_KEY_FRAME, byteCount, 0, null)
+        emittedPcmFrames += framesHere.toLong()
+        curChannelByte += framesHere.toLong() * 2L
         return Extractor.RESULT_CONTINUE
     }
 
@@ -393,6 +488,13 @@ class DsdExtractor : Extractor {
     }
 
     companion object {
+        /**
+         * DoP 輸出開關（v2.8）：由播放服務依 DSD 模式 + USB 獨佔狀態設定，
+         * 下一首 DSD 曲目生效。關閉時維持既有轉 PCM 路徑。
+         */
+        @Volatile
+        var dopOutputEnabled: Boolean = false
+
         private const val DSD64_BASE_RATE = 2_822_400
         private const val TARGET_PCM_RATE = 88_200
 

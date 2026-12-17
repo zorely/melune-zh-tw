@@ -23,8 +23,8 @@ android {
         applicationId "tw.zorely.miyin"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 93
-        versionName "2.8.3-miyin.2.7"
+        versionCode 94
+        versionName "2.8.3-miyin.2.8"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -135,6 +135,22 @@ dependencies {
     // External ROM status-bar / island lyric APIs (zero-config when user has SuperLyric or Lyric Getter)
     implementation 'com.github.HChenX:SuperLyricApi:4.0'
     implementation 'com.github.xiaowine:Lyric-Getter-Api:6.0.0'
+
+
+    // v2.8 階段二新依賴（授權聲明見 docs/licenses-v28.md）：
+    // smbj SMB2/3 client（Apache-2.0）、Apache Commons Net FTP/FTPS（Apache-2.0）、
+    // Google Cast SDK + AndroidX MediaRouter（Cast SDK 依 Google API 條款，
+    // MediaRouter 為 Apache-2.0）。僅在使用者主動使用對應功能時連線。
+    implementation('com.hierynomus:smbj:0.14.0') {
+        // Android 內建 BouncyCastle provider；排除桌面 bcprov 避免重複類別，
+        // smbj 的加密需求（NTLM/SPNEGO 簽章）走 JCA provider。
+        exclude group: 'org.bouncycastle', module: 'bcprov-jdk18on'
+        exclude group: 'org.bouncycastle', module: 'bcprov-jdk15on'
+    }
+    implementation 'org.slf4j:slf4j-api:2.0.16'
+    implementation 'commons-net:commons-net:3.11.1'
+    implementation 'com.google.android.gms:play-services-cast-framework:21.5.0'
+    implementation 'androidx.mediarouter:mediarouter:1.7.0'
 
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

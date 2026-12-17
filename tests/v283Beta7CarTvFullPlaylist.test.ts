@@ -326,8 +326,8 @@ describe('v2.8.3-beta.7 — Car & TV Full Playlist / Cloud / Chart Loading & Pro
     expect(pkg.version).toBe('2.8.3');
     expect(tauri.version).toBe('2.8.3');
     expect(FALLBACK_APP_VERSION).toBe('2.8.3');
-    expect(gradle).toContain('versionCode 93');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.7"');
+    expect(gradle).toContain('versionCode 94');
+    expect(gradle).toContain('versionName "2.8.3-miyin.2.8"');
     expect(cargo).toContain('version = "2.8.3"');
     expect(changelog).toContain('## v2.8.3-beta.7');
   });

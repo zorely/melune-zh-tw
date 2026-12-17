@@ -395,22 +395,40 @@ private class SchemeRoutingDataSource(
     private val localFactory: () -> DataSource,
     private val lanFactory: () -> DataSource,
     private val remoteFactory: () -> DataSource,
+    private val smbFactory: () -> DataSource = { SmbDataSource() },
+    private val ftpFactory: () -> DataSource = { FtpDataSource() },
 ) : DataSource {
     private val transferListeners = ArrayList<TransferListener>()
     private var activeDelegate: DataSource? = null
     private var localSource: DataSource? = null
     private var lanSource: DataSource? = null
     private var remoteSource: DataSource? = null
+    private var smbSource: DataSource? = null
+    private var ftpSource: DataSource? = null
 
     override fun addTransferListener(transferListener: TransferListener) {
         transferListeners.add(transferListener)
         localSource?.addTransferListener(transferListener)
         lanSource?.addTransferListener(transferListener)
         remoteSource?.addTransferListener(transferListener)
+        smbSource?.addTransferListener(transferListener)
+        ftpSource?.addTransferListener(transferListener)
     }
 
     override fun open(dataSpec: DataSpec): Long {
-        val delegate = if (EchoPlaybackService.isLocalAudioUri(dataSpec.uri.toString())) {
+        val scheme = dataSpec.uri.scheme?.lowercase().orEmpty()
+        val delegate = if (scheme == "smb") {
+            // v2.8 SMB 來源（使用者主動設定/點選才連線）。
+            smbSource ?: smbFactory().also { src ->
+                transferListeners.forEach { src.addTransferListener(it) }
+                smbSource = src
+            }
+        } else if (scheme == "ftp" || scheme == "ftps") {
+            ftpSource ?: ftpFactory().also { src ->
+                transferListeners.forEach { src.addTransferListener(it) }
+                ftpSource = src
+            }
+        } else if (EchoPlaybackService.isLocalAudioUri(dataSpec.uri.toString())) {
             localSource ?: localFactory().also { src ->
                 transferListeners.forEach { src.addTransferListener(it) }
                 localSource = src
@@ -891,6 +909,14 @@ class EchoPlaybackService : MediaLibraryService() {
 
     // ---- v2.7 state ----
     @Volatile private var v27Config: V27Config = V27Config()
+
+    // ---- v2.8 state（階段二：投放/DoP/HiRes Direct，皆使用者主動開啟）----
+    @Volatile private var v28Config: V28Config = V28Config()
+    private val processedStreamServer by lazy { ProcessedAudioStreamServer(applicationContext) }
+    private val chromecastController by lazy { ChromecastController(applicationContext) }
+    @Volatile private var upnpRendererServer: UpnpRendererServer? = null
+    @Volatile private var v28CastDlna: DlnaController? = null
+    @Volatile private var v28RendererVolumePercent: Int = 70
     @Volatile private var icyTitle: String = ""
     private var ttsEngine: TextToSpeech? = null
     private var ttsReady: Boolean = false
@@ -2722,6 +2748,9 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        runCatching { upnpRendererServer?.stop() }
+        runCatching { processedStreamServer.stopAll() }
+        runCatching { chromecastController.stop() }
         PlaybackFlightRecorder.record(applicationContext, "SERVICE_DESTROY", "seq=$currentTrackSeq")
         resetTrackVariantStateForNewTrack()
         cancelFade()
@@ -5118,6 +5147,15 @@ class EchoPlaybackService : MediaLibraryService() {
             deck.dsp.setBitPerfectBypass(false)
         }
         deck.sink.outputMode = outputMode
+        // v2.8: DoP 直通僅在 DSD 模式為 dop/native 且 USB 獨佔啟用時；
+        // HiRes Direct 格式/緩衝下一首生效。
+        val dopWanted = v28Config.dsd.mode != "pcm" && usbAudioManager.exclusiveEnabled
+        deck.sink.dopPassthroughEnabled = dopWanted
+        DsdExtractor.dopOutputEnabled = dopWanted
+        deck.sink.hiresDirectEnabled = v28Config.hiresDirect.enabled
+        deck.sink.hiresDirectFormat = v28Config.hiresDirect.format
+        deck.sink.hiresBitPerfectMode = v28Config.hiresDirect.bitPerfectMode
+        deck.sink.hiresBufferBytes = v28Config.hiresDirect.bufferBytes
         val entryUrl = deck.currentEntry?.url.orEmpty()
         deck.sink.reverseEnabled = reverseEnabled && entryUrl.isNotEmpty() &&
             isLocalTrackUrl(entryUrl)
@@ -5461,6 +5499,425 @@ class EchoPlaybackService : MediaLibraryService() {
         if (v27Config.usb.autoStartOnInsert && !usbAudioManager.exclusiveEnabled) {
             maybeAutoStartUsb()
         }
+    }
+
+    // ---- v2.8: 設定 / UPnP renderer+server / 處理後投放 / Chromecast /
+    //      DoP / SACD ISO / HiRes Direct 偵測 ----
+    // 所有網路服務只在使用者主動開啟/點選時啟動；本地播放零聯網守衛不動。
+
+    fun setV28Config(configJson: JSONObject?) = mainHandler.post {
+        v28Config = V28Config.fromJson(configJson)
+        applyDspSettingsToAllDecks()
+        if (v28Config.upnpRenderer.autoStart && upnpRendererServer?.isRunning() != true) {
+            // 自動啟動：先以空曲庫啟動 renderer；分享曲庫需在面板按啟動
+            // （曲庫清單由前端掃描後傳入，避免背景自行掃描/聯網）。
+            startUpnpRenderer(
+                v28Config.upnpRenderer.serviceName,
+                shareLibrary = false,
+                library = emptyList(),
+            )
+        }
+    }
+
+    private fun ensureUpnpRendererServer(): UpnpRendererServer {
+        upnpRendererServer?.let { return it }
+        val server = UpnpRendererServer(
+            applicationContext,
+            object : UpnpRendererServer.Callbacks {
+                override fun onSetUri(uri: String, title: String, artist: String, album: String) {
+                    mainHandler.post {
+                        loadTrack(
+                            url = uri,
+                            headers = emptyMap(),
+                            metadata = TrackMetadataPayload(
+                                title = title.ifBlank { "UPnP" },
+                                artist = artist,
+                                album = album,
+                                coverUrl = null,
+                                durationMs = 0L,
+                            ),
+                            autoPlay = true,
+                            trackSeq = currentTrackSeq + 1,
+                        )
+                    }
+                }
+
+                override fun onPlay() = play()
+                override fun onPause() = pause()
+                override fun onStop() = pause()
+                override fun onSeek(positionMs: Long) = seekTo(positionMs)
+                override fun onSetVolumePercent(percent: Int) {
+                    v28RendererVolumePercent = percent.coerceIn(0, 100)
+                    setVolume(v28RendererVolumePercent / 100f)
+                }
+
+                override fun queryState(): UpnpRendererServer.RendererState {
+                    val meta = currentMetadata
+                    val playing = isPlayerReady() && exoPlayer.isPlaying
+                    val position = if (isPlayerReady()) {
+                        exoPlayer.currentPosition.coerceAtLeast(0L)
+                    } else {
+                        0L
+                    }
+                    val duration = if (isPlayerReady() && exoPlayer.duration > 0) {
+                        exoPlayer.duration
+                    } else {
+                        meta?.durationMs ?: 0L
+                    }
+                    return UpnpRendererServer.RendererState(
+                        transportState = when {
+                            playing -> "PLAYING"
+                            meta != null -> "PAUSED_PLAYBACK"
+                            else -> "STOPPED"
+                        },
+                        positionMs = position,
+                        durationMs = duration,
+                        uri = decks.getOrNull(activeDeckIndex)?.currentEntry?.url.orEmpty(),
+                        title = meta?.title.orEmpty(),
+                        artist = meta?.artist.orEmpty(),
+                        album = meta?.album.orEmpty(),
+                        volumePercent = v28RendererVolumePercent,
+                    )
+                }
+            },
+        )
+        upnpRendererServer = server
+        return server
+    }
+
+    fun startUpnpRenderer(
+        serviceName: String,
+        shareLibrary: Boolean,
+        library: List<UpnpRendererServer.LibraryTrack>,
+    ): UpnpRendererServer.ServerInfo = ensureUpnpRendererServer()
+        .start(serviceName, shareLibrary, library)
+
+    fun stopUpnpRenderer(): UpnpRendererServer.ServerInfo {
+        upnpRendererServer?.stop()
+        return upnpRendererServer?.info() ?: UpnpRendererServer.ServerInfo(
+            running = false,
+            serviceName = v28Config.upnpRenderer.serviceName,
+            rendererUrl = "",
+            serverUrl = "",
+            libraryTrackCount = 0,
+        )
+    }
+
+    fun upnpRendererInfo(): UpnpRendererServer.ServerInfo =
+        upnpRendererServer?.info() ?: UpnpRendererServer.ServerInfo(
+            running = false,
+            serviceName = v28Config.upnpRenderer.serviceName,
+            rendererUrl = "",
+            serverUrl = "",
+            libraryTrackCount = 0,
+        )
+
+    private fun setProcessedTapEnabled(enabled: Boolean) {
+        if (!isPlayerReady()) return
+        for (deck in decks) {
+            deck.sink.processedPcmTap = if (enabled) {
+                { buffer, rate, channels, encoding ->
+                    processedStreamServer.onProcessedPcm(buffer, rate, channels, encoding)
+                }
+            } else {
+                null
+            }
+        }
+    }
+
+    /**
+     * 處理後音訊投放（UPnP）：processed = DSP 後即時串流（WAV/FLAC），
+     * original = 送原檔 token 路由。forceDsdAsPcm 時 DSD 一律走處理後
+     * PCM 串流（本機 DSD 已轉 PCM/DoP，投放不送 DSD 原始位元流）。
+     * 回傳錯誤訊息（繁體）或 null（成功，streamUrl 經 callback）。
+     */
+    fun castProcessedToUpnp(
+        rendererId: String,
+        rendererName: String,
+        avTransportControlUrl: String,
+        sourceMode: String,
+        format: String,
+        forceDsdAsPcm: Boolean,
+        sampleRateCapHz: Int,
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long,
+        originalFilePath: String,
+        originalMimeType: String,
+        callback: (error: String?, streamUrl: String?) -> Unit,
+    ) {
+        serviceScope.launch {
+            val isDsd = originalFilePath.endsWith(".dsf", true) ||
+                originalFilePath.endsWith(".dff", true) ||
+                originalFilePath.endsWith(".dsd", true)
+            val useProcessed = sourceMode != "original" || (isDsd && forceDsdAsPcm)
+            val streamUrl: String?
+            val mimeType: String
+            if (useProcessed) {
+                streamUrl = processedStreamServer.startProcessedStream(
+                    format, sampleRateCapHz, forceDsdAsPcm,
+                )
+                mimeType = if (format == "flac") "audio/flac" else "audio/wav"
+                if (streamUrl != null) {
+                    mainHandler.post { setProcessedTapEnabled(true) }
+                }
+            } else {
+                if (originalFilePath.isBlank()) {
+                    callback("送原檔模式需要本地檔案，請先播放本地曲目或改用處理後串流", null)
+                    return@launch
+                }
+                streamUrl = processedStreamServer.registerOriginalFile(
+                    originalFilePath,
+                    originalMimeType.ifBlank {
+                        UpnpRendererServer.mimeTypeForExtension(
+                            originalFilePath.substringAfterLast('.', ""),
+                        )
+                    },
+                )
+                mimeType = originalMimeType.ifBlank { "audio/*" }
+            }
+            if (streamUrl.isNullOrBlank()) {
+                callback("無法建立區域網路串流，請確認已連上 Wi-Fi 後重試", null)
+                return@launch
+            }
+            if (avTransportControlUrl.isBlank()) {
+                callback("找不到投放裝置的控制位址，請重新搜尋裝置", null)
+                return@launch
+            }
+            val dlna = DlnaController(applicationContext)
+            v28CastDlna = dlna
+            val renderer = DlnaController.Renderer(
+                id = rendererId,
+                friendlyName = rendererName,
+                manufacturer = "",
+                modelName = "",
+                descriptionUrl = "",
+                avTransportControlUrl = avTransportControlUrl,
+            )
+            val error = dlna.cast(
+                renderer, streamUrl, title, artist, album,
+                if (useProcessed) 0L else durationMs, mimeType,
+            )
+            callback(error, if (error == null) streamUrl else null)
+        }
+    }
+
+    fun stopProcessedCast() {
+        setProcessedTapEnabled(false)
+        processedStreamServer.stopAll()
+        serviceScope.launch { runCatching { v28CastDlna?.stop() } }
+        v28CastDlna = null
+    }
+
+    fun discoverChromecast(
+        callback: (List<ChromecastController.DeviceInfo>, String?) -> Unit,
+    ) = chromecastController.discover(callback = callback)
+
+    fun startChromecast(
+        deviceId: String,
+        sampleRateCapHz: Int,
+        useProcessedAudio: Boolean,
+        format: String,
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long,
+        originalFilePath: String,
+        originalMimeType: String,
+        callback: (error: String?) -> Unit,
+    ) {
+        val streamUrl: String?
+        val contentType: String
+        if (useProcessedAudio || originalFilePath.isBlank()) {
+            streamUrl = processedStreamServer.startProcessedStream(
+                format, sampleRateCapHz, forceDsdAsPcm = true,
+            )
+            contentType = ChromecastController.contentTypeForFormat(format)
+            if (streamUrl != null) setProcessedTapEnabled(true)
+        } else {
+            streamUrl = processedStreamServer.registerOriginalFile(
+                originalFilePath,
+                originalMimeType.ifBlank {
+                    UpnpRendererServer.mimeTypeForExtension(
+                        originalFilePath.substringAfterLast('.', ""),
+                    )
+                },
+            )
+            contentType = originalMimeType.ifBlank { "audio/*" }
+        }
+        if (streamUrl.isNullOrBlank()) {
+            callback("無法建立區域網路串流，請確認已連上 Wi-Fi 後重試")
+            return
+        }
+        chromecastController.startCast(
+            deviceId, streamUrl, contentType, title, artist, album,
+            if (useProcessedAudio) 0L else durationMs, callback,
+        )
+    }
+
+    fun stopChromecast() {
+        chromecastController.stop()
+        setProcessedTapEnabled(false)
+        processedStreamServer.stopAll()
+    }
+
+    fun setChromecastVolumePercent(percent: Int) =
+        chromecastController.setVolumePercent(percent)
+
+    fun chromecastState(): ChromecastController.CastState = chromecastController.state()
+
+    /** HiRes Direct 偵測：機型清單 + audio policy direct output 解析。 */
+    fun probeHiResDirect(): JSONObject {
+        val brand = Build.BRAND.orEmpty()
+        val model = Build.MODEL.orEmpty()
+        val match = V28Logic.matchHiResDirectDevice(brand, model)
+        val policyPaths = listOf(
+            "/vendor/etc/audio_policy_configuration.xml",
+            "/odm/etc/audio_policy_configuration.xml",
+            "/system/etc/audio_policy_configuration.xml",
+            "/etc/audio_policy_configuration.xml",
+        )
+        val foundFiles = mutableListOf<String>()
+        val outputs = mutableListOf<V28Logic.AudioPolicyOutput>()
+        for (path in policyPaths) {
+            val file = java.io.File(path)
+            if (!file.canRead()) continue
+            val xml = runCatching { file.readText() }.getOrNull() ?: continue
+            foundFiles.add(path)
+            outputs.addAll(V28Logic.parseAudioPolicyConfiguration(xml))
+        }
+        val direct = outputs.filter { it.isDirect }
+        val rates = V28Logic.hiResDirectSupportedRates(outputs)
+        val arr = org.json.JSONArray()
+        for (out in direct) {
+            arr.put(
+                JSONObject()
+                    .put("name", out.name)
+                    .put("flags", out.flags)
+                    .put("samplingRates", org.json.JSONArray(out.samplingRates))
+                    .put("formats", org.json.JSONArray(out.formats))
+                    .put("isDirect", true),
+            )
+        }
+        return JSONObject()
+            .put("ok", true)
+            .put("brand", brand)
+            .put("model", model)
+            .put("brandMatched", match.brandMatched)
+            .put("modelMatched", match.modelMatched)
+            .put("policyFiles", org.json.JSONArray(foundFiles))
+            .put("directOutputs", arr)
+            .put("supportedRates", org.json.JSONArray(rates))
+    }
+
+    /** SACD ISO 曲目列表（未壓縮 DSD 可播；DST 明示不支援）。 */
+    fun listSacdTracks(path: String): JSONObject {
+        val file = resolveSacdFile(path)
+            ?: return JSONObject().put("ok", false)
+                .put("error", "找不到 SACD ISO 檔案，請重新選擇檔案")
+        return try {
+            val disc = SacdIso.parse(file)
+            val areas = org.json.JSONArray()
+            val tracks = org.json.JSONArray()
+            for (area in disc.areas) {
+                areas.put(
+                    JSONObject()
+                        .put("areaIndex", area.areaIndex)
+                        .put("kind", area.kind)
+                        .put("channels", area.channels)
+                        .put("dst", area.dst)
+                        .put("trackCount", area.tracks.size),
+                )
+                for (track in area.tracks) {
+                    tracks.put(
+                        JSONObject()
+                            .put("areaIndex", track.areaIndex)
+                            .put("trackNumber", track.trackNumber)
+                            .put("title", track.title)
+                            .put("startLsn", track.startLsn)
+                            .put("lengthLsn", track.lengthLsn)
+                            .put("durationSec", track.durationSec)
+                            .put("channels", track.channels)
+                            .put("dst", track.dst),
+                    )
+                }
+            }
+            JSONObject().put("ok", true).put(
+                "disc",
+                JSONObject()
+                    .put("albumTitle", disc.albumTitle)
+                    .put("iso9660VolumeId", disc.iso9660VolumeId)
+                    .put("areas", areas)
+                    .put("tracks", tracks),
+            )
+        } catch (e: SacdIso.SacdException) {
+            JSONObject().put("ok", false).put("error", e.message ?: "SACD ISO 解析失敗")
+        } catch (e: Exception) {
+            JSONObject().put("ok", false)
+                .put("error", "SACD ISO 解析失敗，請確認檔案完整後重試")
+        }
+    }
+
+    /** 擷取未壓縮 DSD 曲目為 DSF 快取檔，回傳 file:// URI 播放。 */
+    fun extractSacdTrack(path: String, areaIndex: Int, trackNumber: Int): JSONObject {
+        val file = resolveSacdFile(path)
+            ?: return JSONObject().put("ok", false).put("fileUri", "")
+                .put("error", "找不到 SACD ISO 檔案，請重新選擇檔案")
+        return try {
+            val disc = SacdIso.parse(file)
+            val track = disc.tracks.firstOrNull {
+                it.areaIndex == areaIndex && it.trackNumber == trackNumber
+            } ?: return JSONObject().put("ok", false).put("fileUri", "")
+                .put("error", "找不到這首 SACD 曲目，請重新整理曲目列表")
+            if (track.dst) {
+                return JSONObject().put("ok", false).put("fileUri", "")
+                    .put("error", "此曲目為 DST 壓縮，v2.8 僅支援未壓縮 DSD 曲目")
+            }
+            val dir = java.io.File(cacheDir, "sacd").apply { mkdirs() }
+            val out = java.io.File(
+                dir,
+                "${file.nameWithoutExtension}-a$areaIndex-t$trackNumber.dsf",
+            )
+            if (!out.exists() || out.length() == 0L) {
+                SacdIso.extractTrackToDsf(file, track, out)
+            }
+            JSONObject().put("ok", true)
+                .put("fileUri", Uri.fromFile(out).toString())
+                .put("title", track.title.ifBlank { "Track $trackNumber" })
+                .put("durationSec", track.durationSec)
+        } catch (e: SacdIso.SacdException) {
+            JSONObject().put("ok", false).put("fileUri", "")
+                .put("error", e.message ?: "SACD 曲目擷取失敗")
+        } catch (e: Exception) {
+            JSONObject().put("ok", false).put("fileUri", "")
+                .put("error", "SACD 曲目擷取失敗，請確認儲存空間後重試")
+        }
+    }
+
+    private fun resolveSacdFile(path: String): java.io.File? {
+        val clean = path.trim()
+        if (clean.isBlank()) return null
+        val direct = when {
+            clean.startsWith("file://") -> Uri.parse(clean).path?.let { java.io.File(it) }
+            clean.startsWith("/") -> java.io.File(clean)
+            else -> null
+        }
+        if (direct != null && direct.isFile) return direct
+        if (clean.startsWith("content://")) {
+            // SAF 選取的 ISO 落盤到快取再解析（大檔可能需時，僅使用者點選時）。
+            return runCatching {
+                val dir = java.io.File(cacheDir, "sacd").apply { mkdirs() }
+                val out = java.io.File(dir, "picked-${clean.hashCode()}.iso")
+                if (!out.exists() || out.length() == 0L) {
+                    contentResolver.openInputStream(Uri.parse(clean))?.use { input ->
+                        out.outputStream().use { output -> input.copyTo(output) }
+                    } ?: return null
+                }
+                out.takeIf { it.isFile }
+            }.getOrNull()
+        }
+        return direct?.takeIf { it.isFile }
     }
 
     private fun loadDeviceVolumeMemory(): Map<String, Int> {

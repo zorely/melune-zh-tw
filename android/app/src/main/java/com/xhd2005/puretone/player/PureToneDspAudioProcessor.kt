@@ -255,6 +255,10 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
     /** USB bit-perfect: bypass the whole DSP chain (decided by service). */
     @Volatile
     var bitPerfectBypass: Boolean = false
+
+    /** DoP passthrough (v2.8): 24-bit DoP frames must reach the DAC untouched. */
+    @Volatile
+    var dopPassthrough: Boolean = false
         private set
 
     fun setCrossfeed(enabled: Boolean, strengthDb: Double, cutoffHz: Int) {
@@ -556,7 +560,9 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         }
         val outputEncoding = outputEncodingOverride ?: defaultOutputEncoding(encoding)
-        if (outputEncoding != C.ENCODING_PCM_FLOAT && outputEncoding != C.ENCODING_PCM_16BIT) {
+        if (outputEncoding != C.ENCODING_PCM_FLOAT && outputEncoding != C.ENCODING_PCM_16BIT &&
+            outputEncoding != C.ENCODING_PCM_24BIT && outputEncoding != C.ENCODING_PCM_32BIT
+        ) {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         }
         appliedOutputEncodingOverride = outputEncodingOverride
@@ -797,7 +803,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         } else {
             currentPreset == "flat"
         }
-        val isBitPerfect = bitPerfectBypass || (eqFlat &&
+        val isBitPerfect = dopPassthrough || bitPerfectBypass || (eqFlat &&
             !convolver.isActive() &&
             !compressor.isActive() &&
             !pitchShifter.isActive() &&
@@ -865,10 +871,18 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         }
     }
 
-    /** Writes one processed sample; output is only ever float or 16-bit. */
+    /** Writes one processed sample (float / 16 / 24 packed / 32-bit). */
     private fun encodeSample(output: ByteBuffer, encoding: Int, value: Double) {
         if (encoding == C.ENCODING_PCM_FLOAT) {
             output.putFloat(value.toFloat())
+        } else if (encoding == C.ENCODING_PCM_24BIT) {
+            val scaled = (value * 8388607.0).roundToInt().coerceIn(-8388608, 8388607)
+            output.put((scaled and 0xFF).toByte())
+            output.put(((scaled shr 8) and 0xFF).toByte())
+            output.put(((scaled shr 16) and 0xFF).toByte())
+        } else if (encoding == C.ENCODING_PCM_32BIT) {
+            val scaled = (value * 2147483647.0).toLong().coerceIn(-2147483648L, 2147483647L)
+            output.putInt(scaled.toInt())
         } else if (tpdfDitherEnabled) {
             output.putShort(tpdfDither.quantize16(value).toShort())
         } else {
@@ -889,6 +903,12 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         output: ByteBuffer,
         outputEncoding: Int,
     ) {
+        if (outputEncoding == C.ENCODING_PCM_24BIT || outputEncoding == C.ENCODING_PCM_32BIT) {
+            // Exact integer scaling through Double (53-bit mantissa covers
+            // 32-bit integers exactly).
+            encodeSample(output, outputEncoding, decodeSample(input, inputEncoding))
+            return
+        }
         if (outputEncoding == C.ENCODING_PCM_FLOAT) {
             val value = when (inputEncoding) {
                 C.ENCODING_PCM_24BIT -> readInt24LittleEndian(input).toFloat() / 8388608.0f

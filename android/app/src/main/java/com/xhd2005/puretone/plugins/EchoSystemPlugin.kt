@@ -2080,7 +2080,9 @@ class EchoSystemPlugin : Plugin() {
             for (renderer in found) {
                 dlnaRenderers[renderer.id] = renderer
                 arr.put(JSObject().put("id", renderer.id).put("name", renderer.friendlyName)
-                    .put("manufacturer", renderer.manufacturer).put("modelName", renderer.modelName))
+                    .put("manufacturer", renderer.manufacturer).put("modelName", renderer.modelName)
+                    .put("descriptionUrl", renderer.descriptionUrl)
+                    .put("avTransportControlUrl", renderer.avTransportControlUrl))
             }
             call.resolve(JSObject().put("ok", true).put("renderers", arr))
         }

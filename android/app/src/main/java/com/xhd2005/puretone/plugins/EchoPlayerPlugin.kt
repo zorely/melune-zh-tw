@@ -848,6 +848,408 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
         }
     }
 
+    // ---- v2.8 階段二 ----
+
+    private fun remoteEntriesJson(entries: List<com.xhd2005.puretone.player.RemoteEntry>): JSArray {
+        val arr = JSArray()
+        for (entry in entries) {
+            arr.put(
+                JSObject()
+                    .put("name", entry.name)
+                    .put("path", entry.path)
+                    .put("isDirectory", entry.isDirectory)
+                    .put("sizeBytes", entry.sizeBytes)
+                    .put("modifiedMs", entry.modifiedMs),
+            )
+        }
+        return arr
+    }
+
+    @PluginMethod
+    fun setV28Config(call: PluginCall) {
+        val config = call.getObject("config")
+        ensureServiceBound(
+            onTimeout = { call.resolve(JSObject().put("ok", false).put("error", "播放服務未就緒")) },
+        ) { svc ->
+            svc.setV28Config(config)
+            call.resolve(JSObject().put("ok", true))
+        }
+    }
+
+    @PluginMethod
+    fun browseSmb(call: PluginCall) {
+        val cfg = call.getObject("config") ?: JSONObject()
+        val path = call.getString("path")?.trim().orEmpty()
+        ioExecutor.execute {
+            try {
+                val entries = com.xhd2005.puretone.player.SmbBrowser.browse(
+                    com.xhd2005.puretone.player.SmbConfig(
+                        host = cfg.optString("host").trim(),
+                        share = cfg.optString("share").trim(),
+                        username = cfg.optString("username").trim(),
+                        password = cfg.optString("password"),
+                        domain = cfg.optString("domain").trim(),
+                    ),
+                    path,
+                )
+                call.resolve(
+                    JSObject().put("ok", true).put("entries", remoteEntriesJson(entries)),
+                )
+            } catch (e: Exception) {
+                call.resolve(
+                    JSObject().put("ok", false).put("entries", JSArray())
+                        .put("error", "SMB 連線失敗，請檢查主機、共用名稱、帳號密碼與區域網路後重試"),
+                )
+            }
+        }
+    }
+
+    @PluginMethod
+    fun browseFtp(call: PluginCall) {
+        val cfg = call.getObject("config") ?: JSONObject()
+        val path = call.getString("path")?.trim().orEmpty()
+        ioExecutor.execute {
+            try {
+                val entries = com.xhd2005.puretone.player.FtpBrowser.browse(
+                    com.xhd2005.puretone.player.FtpConfig(
+                        host = cfg.optString("host").trim(),
+                        port = cfg.optInt("port", 21).coerceIn(1, 65535),
+                        username = cfg.optString("username").trim(),
+                        password = cfg.optString("password"),
+                        passive = cfg.optBoolean("passive", true),
+                        secure = cfg.optBoolean("secure", false),
+                    ),
+                    path,
+                )
+                call.resolve(
+                    JSObject().put("ok", true).put("entries", remoteEntriesJson(entries)),
+                )
+            } catch (e: Exception) {
+                call.resolve(
+                    JSObject().put("ok", false).put("entries", JSArray())
+                        .put("error", "FTP 連線失敗，請檢查主機、連接埠、帳號密碼與被動模式設定後重試"),
+                )
+            }
+        }
+    }
+
+    private fun upnpRendererStateJson(
+        info: com.xhd2005.puretone.player.UpnpRendererServer.ServerInfo,
+        error: String? = null,
+    ): JSObject {
+        val obj = JSObject()
+            .put("ok", error == null)
+            .put("running", info.running)
+            .put("serviceName", info.serviceName)
+            .put("rendererUrl", info.rendererUrl)
+            .put("serverUrl", info.serverUrl)
+            .put("libraryTrackCount", info.libraryTrackCount)
+        if (error != null) obj.put("error", error)
+        return obj
+    }
+
+    @PluginMethod
+    fun startUpnpRenderer(call: PluginCall) {
+        val serviceName = call.getString("serviceName")?.trim().orEmpty()
+        val shareLibrary = call.getBoolean("shareLibrary", false) ?: false
+        val libraryArr = call.getArray("library")
+        val library = mutableListOf<com.xhd2005.puretone.player.UpnpRendererServer.LibraryTrack>()
+        if (libraryArr != null) {
+            for (i in 0 until libraryArr.length()) {
+                val item = libraryArr.optJSONObject(i) ?: continue
+                val path = item.optString("path").trim()
+                if (path.isBlank()) continue
+                library.add(
+                    com.xhd2005.puretone.player.UpnpRendererServer.LibraryTrack(
+                        title = item.optString("title"),
+                        artist = item.optString("artist"),
+                        album = item.optString("album"),
+                        path = path,
+                        durationSec = item.optLong("durationSec", 0L),
+                    ),
+                )
+            }
+        }
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(
+                    JSObject().put("ok", false).put("running", false)
+                        .put("serviceName", serviceName).put("rendererUrl", "")
+                        .put("serverUrl", "").put("libraryTrackCount", 0)
+                        .put("error", "播放服務未就緒，請稍後再試"),
+                )
+            },
+        ) { svc ->
+            ioExecutor.execute {
+                val info = svc.startUpnpRenderer(serviceName, shareLibrary, library)
+                call.resolve(
+                    upnpRendererStateJson(
+                        info,
+                        if (info.running) null else "UPnP 服務啟動失敗，請確認已連上 Wi-Fi 後重試",
+                    ),
+                )
+            }
+        }
+    }
+
+    @PluginMethod
+    fun stopUpnpRenderer(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(
+                    JSObject().put("ok", true).put("running", false)
+                        .put("serviceName", "").put("rendererUrl", "")
+                        .put("serverUrl", "").put("libraryTrackCount", 0),
+                )
+            },
+        ) { svc ->
+            ioExecutor.execute { call.resolve(upnpRendererStateJson(svc.stopUpnpRenderer())) }
+        }
+    }
+
+    @PluginMethod
+    fun getUpnpRendererState(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(
+                    JSObject().put("ok", true).put("running", false)
+                        .put("serviceName", "").put("rendererUrl", "")
+                        .put("serverUrl", "").put("libraryTrackCount", 0),
+                )
+            },
+        ) { svc -> call.resolve(upnpRendererStateJson(svc.upnpRendererInfo())) }
+    }
+
+    @PluginMethod
+    fun castProcessedToUpnp(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(JSObject().put("ok", false).put("error", "播放服務未就緒，請稍後再試"))
+            },
+        ) { svc ->
+            svc.castProcessedToUpnp(
+                rendererId = call.getString("rendererId")?.trim().orEmpty(),
+                rendererName = call.getString("rendererName")?.trim().orEmpty(),
+                avTransportControlUrl = call.getString("avTransportControlUrl")?.trim().orEmpty(),
+                sourceMode = call.getString("sourceMode")?.trim().orEmpty(),
+                format = call.getString("format")?.trim().orEmpty(),
+                forceDsdAsPcm = call.getBoolean("forceDsdAsPcm", true) ?: true,
+                sampleRateCapHz = call.getInt("sampleRateCapHz") ?: 96000,
+                title = call.getString("title")?.trim().orEmpty(),
+                artist = call.getString("artist")?.trim().orEmpty(),
+                album = call.getString("album")?.trim().orEmpty(),
+                durationMs = (call.getInt("durationMs") ?: 0).toLong(),
+                originalFilePath = call.getString("originalFilePath")?.trim().orEmpty(),
+                originalMimeType = call.getString("originalMimeType")?.trim().orEmpty(),
+            ) { error, streamUrl ->
+                val obj = JSObject().put("ok", error == null)
+                if (error != null) obj.put("error", error)
+                if (streamUrl != null) obj.put("streamUrl", streamUrl)
+                call.resolve(obj)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun stopProcessedCast(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = { call.resolve(JSObject().put("ok", true)) },
+        ) { svc ->
+            svc.stopProcessedCast()
+            call.resolve(JSObject().put("ok", true))
+        }
+    }
+
+    private fun chromecastStateJson(
+        state: com.xhd2005.puretone.player.ChromecastController.CastState?,
+        error: String? = null,
+    ): JSObject {
+        val obj = JSObject()
+            .put("ok", error == null)
+            .put("connected", state?.connected ?: false)
+            .put("deviceId", state?.deviceId.orEmpty())
+            .put("deviceName", state?.deviceName.orEmpty())
+            .put("volumePercent", state?.volumePercent ?: 0)
+        if (error != null) obj.put("error", error)
+        return obj
+    }
+
+    @PluginMethod
+    fun discoverChromecast(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(
+                    JSObject().put("ok", false).put("devices", JSArray())
+                        .put("error", "播放服務未就緒，請稍後再試"),
+                )
+            },
+        ) { svc ->
+            svc.discoverChromecast { devices, error ->
+                val arr = JSArray()
+                for (device in devices) {
+                    arr.put(
+                        JSObject().put("id", device.id).put("name", device.name)
+                            .put("modelName", device.modelName),
+                    )
+                }
+                val obj = JSObject().put("ok", error == null).put("devices", arr)
+                if (error != null) obj.put("error", error)
+                call.resolve(obj)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun startChromecast(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(chromecastStateJson(null, "播放服務未就緒，請稍後再試"))
+            },
+        ) { svc ->
+            svc.startChromecast(
+                deviceId = call.getString("deviceId")?.trim().orEmpty(),
+                sampleRateCapHz = call.getInt("sampleRateCapHz") ?: 96000,
+                useProcessedAudio = call.getBoolean("useProcessedAudio", true) ?: true,
+                format = call.getString("format")?.trim().orEmpty(),
+                title = call.getString("title")?.trim().orEmpty(),
+                artist = call.getString("artist")?.trim().orEmpty(),
+                album = call.getString("album")?.trim().orEmpty(),
+                durationMs = (call.getInt("durationMs") ?: 0).toLong(),
+                originalFilePath = call.getString("originalFilePath")?.trim().orEmpty(),
+                originalMimeType = call.getString("originalMimeType")?.trim().orEmpty(),
+            ) { error ->
+                // Cast session 建立為非同步，稍等再回報狀態。
+                mainHandler.postDelayed(
+                    { call.resolve(chromecastStateJson(svc.chromecastState(), error)) },
+                    if (error == null) 600L else 0L,
+                )
+            }
+        }
+    }
+
+    @PluginMethod
+    fun stopChromecast(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = { call.resolve(chromecastStateJson(null)) },
+        ) { svc ->
+            svc.stopChromecast()
+            call.resolve(chromecastStateJson(svc.chromecastState()))
+        }
+    }
+
+    @PluginMethod
+    fun setChromecastVolume(call: PluginCall) {
+        val percent = (call.getInt("volumePercent") ?: 50).coerceIn(0, 100)
+        ensureServiceBound(
+            onTimeout = { call.resolve(chromecastStateJson(null)) },
+        ) { svc ->
+            svc.setChromecastVolumePercent(percent)
+            mainHandler.postDelayed(
+                { call.resolve(chromecastStateJson(svc.chromecastState())) },
+                300L,
+            )
+        }
+    }
+
+    @PluginMethod
+    fun getChromecastState(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = { call.resolve(chromecastStateJson(null)) },
+        ) { svc -> call.resolve(chromecastStateJson(svc.chromecastState())) }
+    }
+
+    @PluginMethod
+    fun probeHiResDirect(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(
+                    JSObject().put("ok", false).put("brand", "").put("model", "")
+                        .put("brandMatched", false).put("modelMatched", false)
+                        .put("policyFiles", JSArray()).put("directOutputs", JSArray())
+                        .put("supportedRates", JSArray())
+                        .put("error", "播放服務未就緒，請稍後再試"),
+                )
+            },
+        ) { svc ->
+            ioExecutor.execute {
+                call.resolve(JSObject.fromJSONObject(svc.probeHiResDirect()))
+            }
+        }
+    }
+
+    @PluginMethod
+    fun listSacdTracks(call: PluginCall) {
+        val path = call.getString("path")?.trim().orEmpty()
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(
+                    JSObject().put("ok", false)
+                        .put("error", "播放服務未就緒，請稍後再試"),
+                )
+            },
+        ) { svc ->
+            ioExecutor.execute {
+                call.resolve(JSObject.fromJSONObject(svc.listSacdTracks(path)))
+            }
+        }
+    }
+
+    @PluginMethod
+    fun extractSacdTrack(call: PluginCall) {
+        val path = call.getString("path")?.trim().orEmpty()
+        val areaIndex = call.getInt("areaIndex") ?: 0
+        val trackNumber = call.getInt("trackNumber") ?: 1
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(
+                    JSObject().put("ok", false).put("fileUri", "").put("title", "")
+                        .put("durationSec", 0)
+                        .put("error", "播放服務未就緒，請稍後再試"),
+                )
+            },
+        ) { svc ->
+            ioExecutor.execute {
+                call.resolve(
+                    JSObject.fromJSONObject(
+                        svc.extractSacdTrack(path, areaIndex, trackNumber),
+                    ),
+                )
+            }
+        }
+    }
+
+    @PluginMethod
+    fun pickSacdIso(call: PluginCall) {
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            startActivityForResult(call, intent, "onSacdIsoPicked")
+        } catch (e: Exception) {
+            call.resolve(
+                JSObject().put("ok", false).put("path", "")
+                    .put("error", "無法開啟檔案選擇器，請改貼上 ISO 檔案路徑"),
+            )
+        }
+    }
+
+    @ActivityCallback
+    private fun onSacdIsoPicked(call: PluginCall, result: ActivityResult) {
+        if (result.resultCode != Activity.RESULT_OK || result.data?.data == null) {
+            call.resolve(JSObject().put("ok", false).put("path", ""))
+            return
+        }
+        val uri = result.data!!.data!!
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+        call.resolve(JSObject().put("ok", true).put("path", uri.toString()))
+    }
+
     @PluginMethod
     fun speakTts(call: PluginCall) {
         val text = call.getString("text")?.trim().orEmpty()

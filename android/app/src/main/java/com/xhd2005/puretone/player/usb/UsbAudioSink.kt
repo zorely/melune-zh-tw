@@ -62,7 +62,8 @@ class UsbAudioSink(private val manager: UsbAudioManager) : AudioSink {
             return AudioSink.SINK_FORMAT_UNSUPPORTED
         }
         if (format.pcmEncoding != C.ENCODING_PCM_FLOAT &&
-            format.pcmEncoding != C.ENCODING_PCM_16BIT
+            format.pcmEncoding != C.ENCODING_PCM_16BIT &&
+            format.pcmEncoding != C.ENCODING_PCM_24BIT
         ) {
             return AudioSink.SINK_FORMAT_UNSUPPORTED
         }
@@ -299,6 +300,35 @@ class UsbAudioSink(private val manager: UsbAudioManager) : AudioSink {
         format: UsbAudioManager.StreamFormat,
     ): ByteArray? {
         buffer.order(ByteOrder.LITTLE_ENDIAN)
+        // DoP / 24-bit packed passthrough (v2.8): exact repack into the DAC
+        // subslot with no gain, resampling or volume — the DoP marker byte
+        // must reach the DAC untouched. Requires the DAC stream rate to
+        // equal the DoP carrier rate (checked by canPlay at configure).
+        if (input.pcmEncoding == C.ENCODING_PCM_24BIT) {
+            if (input.sampleRate != format.sampleRate) return null
+            val frames24 = buffer.remaining() / (input.channelCount * 3)
+            if (frames24 <= 0) return ByteArray(0)
+            val out24 = ByteArray(frames24 * format.frameBytes)
+            var outPos24 = 0
+            val shift = (format.subslotBytes * 8) - 24
+            repeat(frames24) {
+                for (channel in 0 until format.channels) {
+                    val sample24 = if (channel < input.channelCount) {
+                        val b0 = buffer.get().toInt() and 0xFF
+                        val b1 = buffer.get().toInt() and 0xFF
+                        val b2 = buffer.get().toInt() and 0xFF
+                        b0 or (b1 shl 8) or (b2 shl 16)
+                    } else {
+                        0
+                    }
+                    val shifted = sample24.toLong() shl shift
+                    for (i in 0 until format.subslotBytes) {
+                        out24[outPos24++] = ((shifted shr (8 * i)) and 0xFF).toByte()
+                    }
+                }
+            }
+            return out24
+        }
         val inputBytesPerSample = if (input.pcmEncoding == C.ENCODING_PCM_FLOAT) 4 else 2
         val frameBytesIn = input.channelCount * inputBytesPerSample
         if (frameBytesIn <= 0) return null

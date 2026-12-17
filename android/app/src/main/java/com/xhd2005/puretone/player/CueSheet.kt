@@ -57,10 +57,22 @@ object CueSheet {
     internal fun pickLegacyDecoding(gb: String?, big5: String?): String? {
         if (gb == null) return big5
         if (big5 == null) return gb
+        // GB18030 happily decodes Big5 bytes into valid-looking kana /
+        // Greek / Cyrillic / rare CJK, so replacement counting alone
+        // mis-detects most Traditional titles. Penalize foreign scripts
+        // and reward common Traditional characters.
+        val commonTraditional = "臺灣樂專輯歌曲標題繁體中文測試張學友演唱會蔡琴民歌鄧麗君鳳飛飛國語愛情夢想心裡這裡們個為與時後來過還麼點開關門問間聞聲聽說讀寫買賣車馬龍雲風雨電話語認讓給結絕綠紅藍黃黑白長門隊隨險難雙雜離雜"
         fun score(s: String): Int {
             var bad = 0
             for (ch in s) {
-                if (ch == '\uFFFD' || ch in '\uE000'..'\uF8FF') bad++
+                when {
+                    ch == '\uFFFD' || ch in '\uE000'..'\uF8FF' -> bad += 3
+                    ch in '\u3040'..'\u30FF' -> bad += 2 // kana
+                    ch in '\u0370'..'\u03FF' -> bad += 2 // Greek
+                    ch in '\u0400'..'\u04FF' -> bad += 2 // Cyrillic
+                    ch in '\uAC00'..'\uD7AF' -> bad += 2 // Hangul
+                    ch in commonTraditional -> bad -= 1
+                }
             }
             return bad
         }

@@ -29,6 +29,7 @@ import AppShell from '@/layouts/AppShell.vue';
 import SplashOverlay from '@/components/SplashOverlay.vue';
 import NowPlayingSheet from '@/components/NowPlayingSheet.vue';
 import { DesktopShellAsync } from '@/desktop/loadDesktopShell';
+import { installV27Runtime } from '@/services/v27/v27Runtime';
 import ComplianceDisclaimerModal, {
   COMPLIANCE_ACCEPTED_KEY,
   hasComplianceFastMirror,
@@ -805,6 +806,7 @@ onMounted(async () => {
     stats.hydrate(),
     hydratePlaylistCoverCache(),
   ]);
+  installV27Runtime();
 
   // Instant 0ms cold launch by default! Only play brand splash when explicitly enabled in Settings.
   if (settings.enableSplashAnimation && !launchFlags.playbackServiceActive && !launchFlags.openNowPlaying) {

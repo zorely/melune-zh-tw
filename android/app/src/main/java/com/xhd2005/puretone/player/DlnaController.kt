@@ -33,6 +33,15 @@ class DlnaController(private val appContext: Context) {
         val avTransportControlUrl: String,
     )
 
+    data class MediaServer(
+        val id: String,
+        val friendlyName: String,
+        val manufacturer: String,
+        val modelName: String,
+        val descriptionUrl: String,
+        val contentDirectoryControlUrl: String,
+    )
+
     data class CastState(
         val rendererId: String,
         val rendererName: String,
@@ -55,6 +64,60 @@ class DlnaController(private val appContext: Context) {
      * only for the duration of the search.
      */
     fun discover(timeoutMs: Long = 3500L): List<Renderer> {
+        val locations = ssdpLocations(
+            listOf(DlnaProtocol.MEDIA_RENDERER_TYPE, DlnaProtocol.AV_TRANSPORT_TYPE),
+            timeoutMs,
+        )
+        val renderers = mutableListOf<Renderer>()
+        for ((location, ssdp) in locations) {
+            val xml = httpGet(location, timeoutMs = 4000) ?: continue
+            val description = DlnaProtocol.parseDeviceDescription(xml, location) ?: continue
+            val id = description.udn.ifBlank { ssdp.usn }.ifBlank { location }
+            if (renderers.any { it.id == id }) continue
+            renderers.add(
+                Renderer(
+                    id = id,
+                    friendlyName = description.friendlyName,
+                    manufacturer = description.manufacturer,
+                    modelName = description.modelName,
+                    descriptionUrl = location,
+                    avTransportControlUrl = description.avTransportControlUrl,
+                ),
+            )
+        }
+        return renderers.sortedBy { it.friendlyName.lowercase() }
+    }
+
+    /** Discovers UPnP MediaServers (NAS) exposing ContentDirectory (v2.7). */
+    fun discoverServers(timeoutMs: Long = 4000L): List<MediaServer> {
+        val locations = ssdpLocations(
+            listOf(DlnaProtocol.MEDIA_SERVER_TYPE, DlnaProtocol.CONTENT_DIRECTORY_TYPE),
+            timeoutMs,
+        )
+        val servers = mutableListOf<MediaServer>()
+        for ((location, ssdp) in locations) {
+            val xml = httpGet(location, timeoutMs = 4000) ?: continue
+            val description = DlnaProtocol.parseServerDescription(xml, location) ?: continue
+            val id = description.udn.ifBlank { ssdp.usn }.ifBlank { location }
+            if (servers.any { it.id == id }) continue
+            servers.add(
+                MediaServer(
+                    id = id,
+                    friendlyName = description.friendlyName,
+                    manufacturer = description.manufacturer,
+                    modelName = description.modelName,
+                    descriptionUrl = location,
+                    contentDirectoryControlUrl = description.contentDirectoryControlUrl,
+                ),
+            )
+        }
+        return servers.sortedBy { it.friendlyName.lowercase() }
+    }
+
+    private fun ssdpLocations(
+        targets: List<String>,
+        timeoutMs: Long,
+    ): Map<String, DlnaProtocol.SsdpResponse> {
         val wifi = appContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         val lock = wifi?.createMulticastLock("miyin-dlna-discovery")?.apply {
             setReferenceCounted(false)
@@ -78,10 +141,6 @@ class DlnaController(private val appContext: Context) {
                     }
                 if (lanInterface != null) socket.networkInterface = lanInterface
             }
-            val targets = listOf(
-                DlnaProtocol.MEDIA_RENDERER_TYPE,
-                DlnaProtocol.AV_TRANSPORT_TYPE,
-            )
             for (target in targets) {
                 val packet = DlnaProtocol.buildMSearch(target)
                 socket.send(DatagramPacket(packet, packet.size, group, 1900))

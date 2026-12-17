@@ -87,7 +87,13 @@ const discGroups = computed(() => {
     if (!groups.has(disc)) groups.set(disc, []);
     groups.get(disc)!.push(song);
   }
-  return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([disc, list]) => ({ disc, list }));
+  return [...groups.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([disc, list]) => ({
+      disc,
+      // v2.7：碟內依曲號排序（無曲號者保持原順序排後）。
+      list: [...list].sort((x, y) => (x.trackNumber || 9999) - (y.trackNumber || 9999)),
+    }));
 });
 
 const compactTitleOpacity = computed(() => Number(Math.max(0, Math.min(1, (scrollTop.value - 200) / 40)).toFixed(3)));

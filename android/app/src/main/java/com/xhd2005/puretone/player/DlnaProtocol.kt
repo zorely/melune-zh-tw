@@ -10,6 +10,8 @@ object DlnaProtocol {
 
     const val AV_TRANSPORT_TYPE = "urn:schemas-upnp-org:service:AVTransport:1"
     const val MEDIA_RENDERER_TYPE = "urn:schemas-upnp-org:device:MediaRenderer:1"
+    const val CONTENT_DIRECTORY_TYPE = "urn:schemas-upnp-org:service:ContentDirectory:1"
+    const val MEDIA_SERVER_TYPE = "urn:schemas-upnp-org:device:MediaServer:1"
 
     data class SsdpResponse(
         val location: String,
@@ -25,6 +27,14 @@ object DlnaProtocol {
         val udn: String,
         val avTransportControlUrl: String,
         val renderingControlUrl: String,
+    )
+
+    data class ServerDescription(
+        val friendlyName: String,
+        val manufacturer: String,
+        val modelName: String,
+        val udn: String,
+        val contentDirectoryControlUrl: String,
     )
 
     data class PositionInfo(
@@ -100,6 +110,33 @@ object DlnaProtocol {
             udn = tagText(xml, "UDN").orEmpty(),
             avTransportControlUrl = controlUrl,
             renderingControlUrl = renderingControl.orEmpty(),
+        )
+    }
+
+    /** Parses a MediaServer description; null without ContentDirectory. */
+    fun parseServerDescription(xml: String, baseUrl: String): ServerDescription? {
+        val friendlyName = tagText(xml, "friendlyName") ?: return null
+        var control: String? = null
+        val serviceBlocks = Regex(
+            "<(?:\\w+:)?service\\b[^>]*>(.*?)</(?:\\w+:)?service>",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+        ).findAll(xml)
+        for (block in serviceBlocks) {
+            val body = block.groupValues[1]
+            val type = tagText(body, "serviceType").orEmpty()
+            val controlUrl = tagText(body, "controlURL").orEmpty()
+            if (controlUrl.isBlank()) continue
+            if (type.contains("ContentDirectory", ignoreCase = true)) {
+                control = resolveUrl(baseUrl, controlUrl)
+            }
+        }
+        val controlUrl = control ?: return null
+        return ServerDescription(
+            friendlyName = friendlyName,
+            manufacturer = tagText(xml, "manufacturer").orEmpty(),
+            modelName = tagText(xml, "modelName").orEmpty(),
+            udn = tagText(xml, "UDN").orEmpty(),
+            contentDirectoryControlUrl = controlUrl,
         )
     }
 

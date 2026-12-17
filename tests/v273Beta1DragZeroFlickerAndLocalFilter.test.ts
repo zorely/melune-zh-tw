@@ -283,7 +283,7 @@ describe('MELUNE v2.7.3-beta.1 Zero-Flicker Direct-DOM Drag, Replay Profile & Lo
     expect(pkg.version).toBe(FALLBACK_APP_VERSION);
 
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain(`versionName "${pkg.version}-miyin.2.6.3"`);
+    expect(gradle).toContain(`versionName "${pkg.version}-miyin.2.7"`);
 
     const notes = extractVersionChangelog(read('CHANGELOG.md'), '2.7.3-beta.1');
     expect(notes).toContain('useDraggableSheet.ts');

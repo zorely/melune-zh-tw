@@ -31,6 +31,12 @@ import {
   type LibraryTrackLike,
 } from '@/utils/libraryManagement';
 import AnnualReportPanel from './AnnualReportPanel.vue';
+import {
+  albumSortKey,
+  artistSortKey,
+  compareDiscTrack,
+  compareFileNameNumeric,
+} from '@/services/v27/v27Core';
 
 /** Scan result track; CUE fields are provided by the v2.6 scanner. */
 type LibraryTrack = LocalAudioTrackInfo & {
@@ -127,13 +133,38 @@ const visibleTracks = computed<LibraryTrack[]>(() => {
 
 const displayedTracks = computed<LibraryTrack[]>(() => {
   const q = searchText.value.trim().toLowerCase();
-  if (!q) return visibleTracks.value;
-  return visibleTracks.value.filter((track) =>
-    [track.title, track.artist, track.album, track.fileName, track.folder, track.relativePath ?? '']
-      .join('\n')
-      .toLowerCase()
-      .includes(q),
-  );
+  const filtered = !q
+    ? visibleTracks.value
+    : visibleTracks.value.filter((track) =>
+        [track.title, track.artist, track.album, track.fileName, track.folder, track.relativePath ?? '']
+          .join('\n')
+          .toLowerCase()
+          .includes(q),
+      );
+  // v2.7 曲庫排序：藝人（可忽略 The）→ 專輯（可忽略 A）→ 碟號/曲號 → 檔案數字排序。
+  // 多碟同專輯因此相鄰合併呈現，曲目依碟號排序。
+  const lib = settings.v27.library;
+  return [...filtered].sort((a, b) => {
+    const artistCmp = artistSortKey(a.artist, lib.ignoreTheForArtist).localeCompare(
+      artistSortKey(b.artist, lib.ignoreTheForArtist),
+      undefined,
+      { sensitivity: 'base' },
+    );
+    if (artistCmp !== 0) return artistCmp;
+    const albumCmp = albumSortKey(a.album, lib.ignoreAForAlbum).localeCompare(
+      albumSortKey(b.album, lib.ignoreAForAlbum),
+      undefined,
+      { sensitivity: 'base' },
+    );
+    if (albumCmp !== 0) return albumCmp;
+    const discCmp = compareDiscTrack(
+      { ...a, localFileName: a.fileName },
+      { ...b, localFileName: b.fileName },
+      lib.fileNumericSort,
+    );
+    if (discCmp !== 0) return discCmp;
+    return compareFileNameNumeric(a.fileName, b.fileName, lib.fileNumericSort);
+  });
 });
 
 const renderedTracks = computed(() => displayedTracks.value.slice(0, MAX_RENDERED_ROWS));

@@ -99,8 +99,7 @@ describe('v2.5 wiring', () => {
     );
     expect(plugin).toContain('motionCoverFirstFrame');
     expect(plugin).toContain('preload');
-    expect(plugin).toContain('VIDEO_SCALING_MODE_SCALE_TO_FIT'); // v2.6.3 aspect-fit, no cropping
-    expect(plugin).not.toContain('SCALE_TO_FIT_WITH_CROPPING');
+    expect(plugin).toContain('SCALE_TO_FIT_WITH_CROPPING');
     expect(read('src/native/echoSystem.ts')).toContain('onFirstFrame');
   });
   it('Salt-inspired low-risk adds', () => {
@@ -115,7 +114,7 @@ describe('v2.5 wiring', () => {
   it('version 90 / 2.6.1', () => {
     const gradle = read('android/app/build.gradle');
     expect(gradle).toContain('versionCode 92');
-    expect(gradle).toContain('2.8.3-miyin.2.6.3');
-    expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v2.6.3');
+    expect(gradle).toContain('2.8.3-miyin.2.7');
+    expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v2.7');
   });
 });

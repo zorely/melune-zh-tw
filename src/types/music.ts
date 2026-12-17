@@ -73,6 +73,14 @@ export interface Song {
   cueEndMs?: number;
   /** 1-based track number inside the .cue sheet, when scanner-provided. */
   cueTrackNumber?: number;
+  /** ReplayGain 標籤（v2.7，檔案內標籤值，單位 dB / peak 線性）。 */
+  replayGainTrackDb?: number;
+  replayGainAlbumDb?: number;
+  replayGainTrackPeak?: number;
+  replayGainAlbumPeak?: number;
+  /** Encoder metadata 原文（MQA 偵測依據，v2.7）。 */
+  encoder?: string;
+  isMqa?: boolean;
   /** True when track originates from KuGou Personal Cloud Disk (prioritizes /user/cloud/url) */
   isCloudTrack?: boolean;
   cloudKvId?: string;

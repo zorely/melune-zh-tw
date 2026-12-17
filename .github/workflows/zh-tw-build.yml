@@ -82,13 +82,13 @@ jobs:
       - name: Package APK
         run: |
           mkdir -p dist-zh-tw
-          cp android/app/build/outputs/apk/release/app-release.apk dist-zh-tw/Miyin-zh-TW-Android-ARM64-v2.6.3.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist-zh-tw/Miyin-zh-TW-Android-ARM64-v2.7.apk
           ls -la dist-zh-tw
           sha256sum dist-zh-tw/*
       - uses: actions/upload-artifact@v4
         with:
-          name: Miyin-zh-TW-Android-ARM64-v2.6.3
-          path: dist-zh-tw/Miyin-zh-TW-Android-ARM64-v2.6.3.apk
+          name: Miyin-zh-TW-Android-ARM64-v2.7
+          path: dist-zh-tw/Miyin-zh-TW-Android-ARM64-v2.7.apk
           retention-days: 30
 
   macos-arm64:

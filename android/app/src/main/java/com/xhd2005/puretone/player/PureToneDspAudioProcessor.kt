@@ -232,6 +232,59 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
     val compressor = CompressorDsp()
     val pitchShifter = PitchShifterDsp()
 
+    // ---- v2.7: crossfeed / balance / mono / ReplayGain / bit-perfect ----
+    val crossfeed = CrossfeedDsp()
+
+    @Volatile
+    var balance: Double = 0.0
+        private set
+
+    @Volatile
+    var monoEnabled: Boolean = false
+        private set
+
+    /** ReplayGain applied gain (dB); null = no RG tag / mode off. */
+    @Volatile
+    var replayGainAppliedDb: Double? = null
+        private set
+
+    @Volatile
+    var replayGainMode: String = "off"
+        private set
+
+    /** USB bit-perfect: bypass the whole DSP chain (decided by service). */
+    @Volatile
+    var bitPerfectBypass: Boolean = false
+        private set
+
+    fun setCrossfeed(enabled: Boolean, strengthDb: Double, cutoffHz: Int) {
+        crossfeed.enabled = enabled
+        crossfeed.strengthDb = strengthDb
+        crossfeed.cutoffHz = cutoffHz.toDouble()
+        configVersion.incrementAndGet()
+    }
+
+    fun setBalance(value: Double) {
+        balance = if (value.isFinite()) value.coerceIn(-1.0, 1.0) else 0.0
+        configVersion.incrementAndGet()
+    }
+
+    fun setMonoEnabled(enabled: Boolean) {
+        monoEnabled = enabled
+        configVersion.incrementAndGet()
+    }
+
+    fun setReplayGain(mode: String, appliedDb: Double?) {
+        replayGainMode = mode
+        replayGainAppliedDb = appliedDb?.takeIf { it.isFinite() }?.coerceIn(-24.0, 24.0)
+        configVersion.incrementAndGet()
+    }
+
+    fun setBitPerfectBypass(enabled: Boolean) {
+        bitPerfectBypass = enabled
+        configVersion.incrementAndGet()
+    }
+
     @Volatile
     var tpdfDitherEnabled: Boolean = false
     private val tpdfDither = TpdfDither()
@@ -257,6 +310,14 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         val pitchRatio: Double,
         val ditherEnabled: Boolean,
         val processedFrames: Long,
+        val crossfeedEnabled: Boolean = false,
+        val crossfeedStrengthDb: Double = 0.0,
+        val crossfeedCutoffHz: Int = 0,
+        val balance: Double = 0.0,
+        val monoEnabled: Boolean = false,
+        val replayGainMode: String = "off",
+        val replayGainAppliedDb: Double = 0.0,
+        val bitPerfectBypass: Boolean = false,
     )
 
     fun snapshot(): DspSnapshot {
@@ -278,6 +339,14 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
             pitchRatio = pitchShifter.ratio,
             ditherEnabled = tpdfDitherEnabled,
             processedFrames = processedFrames.get(),
+            crossfeedEnabled = crossfeed.isActive(),
+            crossfeedStrengthDb = crossfeed.strengthDb,
+            crossfeedCutoffHz = crossfeed.cutoffHz.toInt(),
+            balance = balance,
+            monoEnabled = monoEnabled,
+            replayGainMode = replayGainMode,
+            replayGainAppliedDb = replayGainAppliedDb ?: 0.0,
+            bitPerfectBypass = bitPerfectBypass,
         )
     }
 
@@ -549,6 +618,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         currentEqOutputLinear = targetEqOutputLinear
         compressor.configure(sampleRate.toDouble())
         pitchShifter.configure(sampleRate.toDouble())
+        crossfeed.configure(sampleRate.toDouble())
         currentMakeupLinear = targetMakeupLinear
         startMakeupLinear = targetMakeupLinear
         targetLevelerWet = if (leveling) 1.0 else 0.0
@@ -603,6 +673,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         convolver.reset()
         compressor.reset()
         pitchShifter.reset()
+        crossfeed.reset()
         crossfadeRemainingFrames = 0
         currentMakeupLinear = targetMakeupLinear
         currentEqInputLinear = targetEqInputLinear
@@ -726,10 +797,14 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         } else {
             currentPreset == "flat"
         }
-        val isBitPerfect = eqFlat &&
+        val isBitPerfect = bitPerfectBypass || (eqFlat &&
             !convolver.isActive() &&
             !compressor.isActive() &&
             !pitchShifter.isActive() &&
+            !crossfeed.isActive() &&
+            abs(balance) < 0.005 &&
+            !monoEnabled &&
+            replayGainAppliedDb == null &&
             !(tpdfDitherEnabled && outputEncoding == C.ENCODING_PCM_16BIT &&
                 inputEncoding != C.ENCODING_PCM_16BIT) &&
             crossfadeRemainingFrames == 0 &&
@@ -739,7 +814,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
             currentLiveWidthWet == 0.0 &&
             abs(targetOutputGainLinear - 1.0) < 1e-6 &&
             abs(currentOutputGainLinear - 1.0) < 1e-6 &&
-            abs(currentMakeupLinear - 1.0) < 1e-6
+            abs(currentMakeupLinear - 1.0) < 1e-6)
 
         val trailingBytes = remaining - frameCount * inputFrameBytes
         val outputSize = frameCount * outputFrameBytes +
@@ -935,7 +1010,8 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
 
         // Capture dry pre-EQ / pre-convolver loudness side-chain so EQ & spatial reverb NEVER cause AGC volume pumping
         var dryKMeanSqSum = 0.0
-        val measureLoudness = currentLevelerWet > 1e-6
+        // ReplayGain priority: with an RG tag applied, BS.1770 leveling pauses.
+        val measureLoudness = currentLevelerWet > 1e-6 && replayGainAppliedDb == null
         if (measureLoudness) {
             val hasKBanks = kWeightBanks.size >= channels
             for (c in 0 until channels) {
@@ -1005,6 +1081,19 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
             compressor.processFrame(samples, channels)
         }
 
+        // Stage 1.9 (v2.7): crossfeed, then mono/balance.
+        if (channels == 2 && crossfeed.isActive()) {
+            crossfeed.processFrame(samples, channels)
+        }
+        if (channels >= 2 && monoEnabled) {
+            applyMono(samples, channels)
+        }
+        if (channels >= 2 && abs(balance) > 0.005) {
+            val gains = balanceGains(balance)
+            samples[0] *= gains[0]
+            samples[1] *= gains[1]
+        }
+
         // Stage 2: ITU-R BS.1770-4 dry-side-chain bidirectional AGC (immune to EQ/Spatial pumping)
         var dynamicGain = 1.0
         if (measureLoudness) {
@@ -1049,7 +1138,8 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         }
 
         // Stage 3: Apply dynamic gain + user output loudness compensation + transparent -0.2 dBFS soft-knee tanh limiter
-        val totalStage3Gain = dynamicGain * currentOutputGainLinear * currentEqOutputLinear
+        val replayGainLinear = replayGainAppliedDb?.let { dbToLinear(it) } ?: 1.0
+        val totalStage3Gain = dynamicGain * currentOutputGainLinear * currentEqOutputLinear * replayGainLinear
         for (c in 0 until channels) {
             samples[c] = softLimit(samples[c] * totalStage3Gain)
         }

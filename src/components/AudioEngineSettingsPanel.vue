@@ -8,6 +8,7 @@ import { useSettingsStore } from '@/stores/settings';
 import { useI18n } from '@/i18n';
 import SegmentedControl, { type SegmentedOption } from './SegmentedControl.vue';
 import V26AudioPanels from './V26AudioPanels.vue';
+import V27Panels from './V27Panels.vue';
 
 withDefaults(
   defineProps<{
@@ -159,6 +160,11 @@ const activeOutputGainHint = computed(() => {
     <!-- v2.6 engine panels (only where the host opts in, e.g. effect sheet) -->
     <div v-if="showV26" :class="compact ? 'px-3 py-3' : 'px-3 py-3.5'" class="bg-[var(--bg-subtle)]/40">
       <V26AudioPanels section="engine" />
+    </div>
+
+    <!-- v2.7 階段一面板 -->
+    <div v-if="showV26" class="bg-[var(--bg-subtle)]/40">
+      <V27Panels />
     </div>
   </div>
 </template>

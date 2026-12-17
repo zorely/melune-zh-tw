@@ -111,6 +111,14 @@ export interface LocalAudioTrackInfo {
   cueStartMs?: number;
   cueEndMs?: number;
   cueTrackNumber?: number;
+  /** v2.7 標籤：碟號/曲號/ReplayGain/encoder。 */
+  discNumber?: number;
+  trackNumber?: number;
+  replayGainTrackDb?: number;
+  replayGainAlbumDb?: number;
+  replayGainTrackPeak?: number;
+  replayGainAlbumPeak?: number;
+  encoder?: string;
 }
 
 // ---- v2.6 DLNA casting / external tag editor ----

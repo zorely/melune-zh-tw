@@ -7,6 +7,7 @@ import {
   EQ_PRESET_BANDS,
   type EqPresetId,
 } from '@/constants/audioEq';
+import type { V27Settings } from '@/services/v27/v27Core';
 
 export type { DesktopAudioOutputDevice };
 
@@ -16,6 +17,12 @@ export interface PlayerTrackMetadata {
   album: string;
   coverUrl?: string;
   durationMs?: number;
+  // v2.7 ReplayGain tags + encoder (MQA detection)
+  replayGainTrackDb?: number;
+  replayGainAlbumDb?: number;
+  replayGainTrackPeak?: number;
+  replayGainAlbumPeak?: number;
+  encoder?: string;
 }
 
 export interface VocalRemovalConfigPayload {
@@ -428,6 +435,42 @@ export interface SignalPathSnapshot {
   usbExclusiveEnabled?: boolean;
   outputDeviceName?: string;
   processedFrames?: number;
+  // v2.7
+  crossfeedEnabled?: boolean;
+  crossfeedStrengthDb?: number;
+  crossfeedCutoffHz?: number;
+  balance?: number;
+  monoEnabled?: boolean;
+  replayGainMode?: string;
+  replayGainAppliedDb?: number;
+  loudnessPriority?: string;
+  bitPerfectMode?: string;
+  bitPerfectActive?: boolean;
+  bitPerfectSupported?: boolean;
+  mqaDetected?: boolean;
+  mqaEvidence?: string;
+  icyTitle?: string;
+  downloadRateMbps?: number;
+  wifiLinkSpeedMbps?: number;
+  isWifi?: boolean;
+}
+
+export interface StreamStatsSnapshot {
+  ok: boolean;
+  error?: string;
+  downloadRateMbps: number;
+  wifiLinkSpeedMbps: number;
+  isWifi: boolean;
+  icyTitle: string;
+}
+
+export interface UpnpServerInfo {
+  id: string;
+  name: string;
+  manufacturer: string;
+  modelName: string;
+  descriptionUrl: string;
+  contentDirectoryControlUrl: string;
 }
 
 /** Generic ok/error result for v2.6 setters. */
@@ -575,6 +618,20 @@ export interface EchoPlayerPluginInterface {
   getUsbAudioState(): Promise<UsbAudioState>;
   requestUsbAudioPermission(): Promise<UsbAudioState>;
   setUsbAudioConfig(options: UsbAudioConfig): Promise<UsbAudioState>;
+  setV27Config(options: { config: V27Settings }): Promise<NativeOkResult>;
+  speakTts(options: {
+    text: string;
+    volumePercent: number;
+    voiceName: string;
+    ducking: boolean;
+  }): Promise<NativeOkResult>;
+  listTtsVoices(): Promise<{ ok: boolean; voices: string[]; error?: string }>;
+  getStreamStats(): Promise<StreamStatsSnapshot>;
+  discoverUpnpServers(options: {
+    timeoutMs: number;
+  }): Promise<{ ok: boolean; servers: UpnpServerInfo[]; error?: string }>;
+  checkRecordAudioPermission(): Promise<{ granted: boolean }>;
+  requestRecordAudioPermission(): Promise<{ granted: boolean }>;
   addListener(eventName: 'timeUpdate', listener: (ev: PlayerTimeEvent) => void): Promise<PluginListenerHandle>;
   addListener(eventName: 'stateChange', listener: (ev: PlayerStateEvent) => void): Promise<PluginListenerHandle>;
   addListener(eventName: 'playerError', listener: (ev: PlayerErrorEvent) => void): Promise<PluginListenerHandle>;
@@ -1660,5 +1717,78 @@ export const echoPlayer = {
           ? undefined
           : clampFinite(config.hardwareVolumeDb, -60, 0, 0),
     }).catch((err: any) => emptyUsbAudioState(err?.message || 'USB 音訊設定失敗'));
+  },
+
+  async setV27Config(config: V27Settings): Promise<NativeOkResult> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.setV27Config({ config }).catch((err: any) => ({
+      ok: false,
+      error: err?.message || 'v2.7 設定失敗',
+    }));
+  },
+
+  async speakTts(options: {
+    text: string;
+    volumePercent: number;
+    voiceName: string;
+    ducking: boolean;
+  }): Promise<NativeOkResult> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.speakTts(options).catch((err: any) => ({
+      ok: false,
+      error: err?.message || '語音播報失敗',
+    }));
+  },
+
+  async listTtsVoices(): Promise<{ ok: boolean; voices: string[]; error?: string }> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, voices: [], error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.listTtsVoices().catch((err: any) => ({
+      ok: false,
+      voices: [],
+      error: err?.message || '無法取得語音清單',
+    }));
+  },
+
+  async getStreamStats(): Promise<StreamStatsSnapshot> {
+    const empty: StreamStatsSnapshot = {
+      ok: false,
+      downloadRateMbps: 0,
+      wifiLinkSpeedMbps: 0,
+      isWifi: false,
+      icyTitle: '',
+    };
+    if (!Capacitor.isNativePlatform()) return { ...empty, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.getStreamStats().catch((err: any) => ({
+      ...empty,
+      error: err?.message || '無法取得串流狀態',
+    }));
+  },
+
+  async discoverUpnpServers(
+    timeoutMs = 4000,
+  ): Promise<{ ok: boolean; servers: UpnpServerInfo[]; error?: string }> {
+    if (!Capacitor.isNativePlatform()) {
+      return { ok: false, servers: [], error: 'UPnP 瀏覽僅支援 Android 原生環境' };
+    }
+    const cleanTimeout = Math.max(1000, Math.min(10000, Math.round(Number(timeoutMs) || 4000)));
+    return EchoPlayerNative.discoverUpnpServers({ timeoutMs: cleanTimeout }).catch(
+      (err: any) => ({ ok: false, servers: [], error: err?.message || '搜尋 UPnP 伺服器失敗' }),
+    );
+  },
+
+  async checkRecordAudioPermission(): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) return false;
+    const res = await EchoPlayerNative.checkRecordAudioPermission().catch(() => ({
+      granted: false,
+    }));
+    return Boolean(res?.granted);
+  },
+
+  async requestRecordAudioPermission(): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) return false;
+    const res = await EchoPlayerNative.requestRecordAudioPermission().catch(() => ({
+      granted: false,
+    }));
+    return Boolean(res?.granted);
   },
 };

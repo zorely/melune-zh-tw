@@ -1043,7 +1043,7 @@ class PureTonePluginUnitTest {
             androidx.media3.common.C.ENCODING_PCM_24BIT,
         )
         val outFmt24 = dsp24.configure(fmt24)
-        assertEquals(androidx.media3.common.C.ENCODING_PCM_24BIT, outFmt24.encoding)
+        assertEquals(androidx.media3.common.C.ENCODING_PCM_FLOAT, outFmt24.encoding)
         dsp24.flush()
 
         val frames = 16_384
@@ -1060,19 +1060,14 @@ class PureTonePluginUnitTest {
         inBuf24.flip()
         dsp24.queueInput(inBuf24)
         val outBuf24 = dsp24.output
-        assertEquals(frames * 6, outBuf24.remaining())
-        outBuf24.position((frames / 2) * 6)
+        // v2.4: 24-bit input is output as PCM float (true 24-bit path)
+        assertEquals(frames * 8, outBuf24.remaining())
+        outBuf24.position((frames / 2) * 8)
         var outSq24 = 0.0
         var n24 = 0
-        while (outBuf24.remaining() >= 6) {
-            val l0 = outBuf24.get().toInt() and 0xFF
-            val l1 = outBuf24.get().toInt() and 0xFF
-            val l2 = outBuf24.get().toInt()
-            val sampleL = ((l0 or (l1 shl 8) or (l2 shl 16)).toDouble()) / 8388608.0
-            val r0 = outBuf24.get().toInt() and 0xFF
-            val r1 = outBuf24.get().toInt() and 0xFF
-            val r2 = outBuf24.get().toInt()
-            val sampleR = ((r0 or (r1 shl 8) or (r2 shl 16)).toDouble()) / 8388608.0
+        while (outBuf24.remaining() >= 8) {
+            val sampleL = outBuf24.getFloat().toDouble()
+            val sampleR = outBuf24.getFloat().toDouble()
             val mid = 0.5 * (sampleL + sampleR)
             outSq24 += mid * mid
             n24++

@@ -255,6 +255,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
     /** USB bit-perfect: bypass the whole DSP chain (decided by service). */
     @Volatile
     var bitPerfectBypass: Boolean = false
+        private set
 
     /** DoP passthrough (v2.8): 24-bit DoP frames must reach the DAC untouched. */
     @Volatile

@@ -9,7 +9,6 @@ import com.xhd2005.puretone.player.V27Logic
 import com.xhd2005.puretone.player.applyMono
 import com.xhd2005.puretone.player.balanceGains
 import com.xhd2005.puretone.plugins.LocalAudioTagParser
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -112,31 +111,22 @@ class V27Stage1Test {
     }
 
     @Test
-    fun configParsingSanitizes() {
-        val config = V27Config.fromJson(
-            JSONObject(
-                """{"usb":{"bitPerfectMode":"whenPossible","warmupSilenceMs":500,
-                   "bufferMs":999,"volumeSteps":40,"force16Bit":true},
-                   "dsp":{"crossfeedEnabled":true,"crossfeedStrengthDb":99,
-                   "crossfeedCutoffHz":50,"balance":2,"monoEnabled":true},
-                   "replayGain":{"mode":"album","offsetDb":3},
-                   "library":{"metadataEncoding":"big5"},
-                   "network":{"bufferSec":45,"chunkKb":256,"quickStart":false}}""",
-            ),
-        )
-        assertEquals("whenPossible", config.usb.bitPerfectMode)
-        assertEquals(500, config.usb.warmupSilenceMs)
+    fun configDefaults() {
+        // org.json is stubbed in JVM unit tests, so fromJson parsing is
+        // covered on-device; here we pin the defaults it falls back to.
+        val config = V27Config()
+        assertEquals("off", config.usb.bitPerfectMode)
+        assertEquals(0, config.usb.warmupSilenceMs)
         assertEquals(200, config.usb.bufferMs)
-        assertEquals(40, config.usb.volumeSteps)
-        assertTrue(config.usb.force16Bit)
-        assertEquals(15.0, config.dsp.crossfeedStrengthDb, 0.001)
-        assertEquals(300, config.dsp.crossfeedCutoffHz)
-        assertEquals(1.0, config.dsp.balance, 0.001)
-        assertEquals("album", config.replayGain.mode)
-        assertEquals("big5", config.metadataEncoding)
-        assertEquals(45, config.network.bufferSec)
-        assertEquals(256, config.network.chunkKb)
-        assertFalse(config.network.quickStart)
+        assertEquals(20, config.usb.volumeSteps)
+        assertTrue(config.usb.feedbackEnabled)
+        assertFalse(config.usb.force16Bit)
+        assertFalse(config.dsp.crossfeedEnabled)
+        assertEquals("off", config.replayGain.mode)
+        assertEquals("auto", config.metadataEncoding)
+        assertEquals(30, config.network.bufferSec)
+        assertEquals(64, config.network.chunkKb)
+        assertTrue(config.network.quickStart)
     }
 
     @Test

@@ -55,11 +55,24 @@ object MotionCover {
     }
 
     /**
+     * Loading-speed size bucket (v2.5): a mid-size rendition (roughly
+     * 1080p-class, 6-64MB) decodes fast and still covers a fullscreen
+     * phone; smaller files load faster but go soft fullscreen; tiny
+     * files are likely thumbnails. Within a bucket the smallest wins.
+     */
+    private fun sizeBucket(sizeBytes: Long): Int = when {
+        sizeBytes in (6L * 1024L * 1024L)..PREFERRED_MAX_BYTES -> 0
+        sizeBytes in (1L * 1024L * 1024L) until (6L * 1024L * 1024L) -> 1
+        sizeBytes <= PREFERRED_MAX_BYTES -> 2
+        else -> 3
+    }
+
+    /**
      * Picks the folder's motion cover: `cover.*` first (an explicit name
-     * always wins, even for a large file), then renditions within the
-     * preferred size tier, then mp4 beats mov beats webm (container
-     * support in Media3 extractors), then name order so the choice is
-     * stable across scans.
+     * always wins, even for a large file), then the fastest-loading
+     * adequate rendition (size bucket, smallest first), then mp4 beats
+     * mov beats webm (container support in Media3 extractors), then
+     * name order so the choice is stable across scans.
      */
     fun choose(candidates: List<Candidate>): Candidate? =
         candidates
@@ -67,7 +80,8 @@ object MotionCover {
             .minWithOrNull(
                 compareBy<Candidate>(
                     { if (isCoverNamed(it.displayName)) 0 else 1 },
-                    { if (it.sizeBytes <= PREFERRED_MAX_BYTES) 0 else 1 },
+                    { sizeBucket(it.sizeBytes) },
+                    { it.sizeBytes },
                     { extensionRank(it.displayName) },
                     { it.displayName.lowercase() },
                 ),

@@ -227,6 +227,8 @@ export interface AudioStreamSpecEvent {
    */
   outputBitDepth?: number;
   outputIsFloat?: boolean;
+  /** True only with E-AC-3 JOC evidence (audio/eac3-joc); plain E-AC-3 is false/absent. */
+  isDolbyAtmos?: boolean;
 }
 
 export interface AudioCacheStats {

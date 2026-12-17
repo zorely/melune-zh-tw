@@ -193,6 +193,7 @@ interface PlayerBridgeListener {
         trackSeq: Int,
         outputBitDepth: Int = 0,
         outputIsFloat: Boolean = false,
+        isDolbyAtmos: Boolean = false,
     ) {}
 }
 
@@ -551,6 +552,9 @@ class EchoPlaybackService : MediaLibraryService() {
         // device without float AudioTrack must say so.
         val outputBitDepth: Int = 0,
         val outputIsFloat: Boolean = false,
+        // E-AC-3 JOC evidence from the stream mime (audio/eac3-joc).
+        // Plain E-AC-3 stays false: it is surround, not Atmos.
+        val isDolbyAtmos: Boolean = false,
     )
 
     @Volatile
@@ -568,6 +572,10 @@ class EchoPlaybackService : MediaLibraryService() {
             mime == MimeTypes.AUDIO_AAC || codecs.contains("mp4a") -> "AAC"
             mime == MimeTypes.AUDIO_OPUS || codecs.contains("opus") -> "OPUS"
             mime == MimeTypes.AUDIO_VORBIS || mime == MimeTypes.AUDIO_OGG || codecs.contains("vorbis") -> "OGG"
+            // Atmos: Media3 reports the JOC stream mime explicitly. This
+            // must win over the plain E-AC-3 branch below (v2.5: the label
+            // reached the UI as EAC3-JOC but no Atmos badge followed).
+            mime == "audio/eac3-joc" || codecs.contains("ec-3-joc") -> "EAC3-JOC"
             mime == MimeTypes.AUDIO_E_AC3 || codecs.contains("ec-3") -> "EAC3"
             mime == MimeTypes.AUDIO_AC3 || codecs.contains("ac-3") -> "AC3"
             mime == MimeTypes.AUDIO_RAW || mime == MimeTypes.AUDIO_WAV -> {
@@ -743,6 +751,7 @@ class EchoPlaybackService : MediaLibraryService() {
                 outputBitDepth = HiResDspAudioSink
                     .outputBitDepthForEncoding(sinkOutputEncoding),
                 outputIsFloat = sinkOutputEncoding == C.ENCODING_PCM_FLOAT,
+                isDolbyAtmos = codec == "EAC3-JOC",
             )
             if (snap == latestAudioSpec) return
             latestAudioSpec = snap
@@ -756,6 +765,7 @@ class EchoPlaybackService : MediaLibraryService() {
                 trackSeq = snap.trackSeq,
                 outputBitDepth = snap.outputBitDepth,
                 outputIsFloat = snap.outputIsFloat,
+                isDolbyAtmos = snap.isDolbyAtmos,
             )
         } catch (_: Exception) {
             // non-fatal telemetry

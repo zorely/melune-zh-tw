@@ -329,6 +329,8 @@ export type MelunePanelBlock =
         subtitle?: string;
         badge?: string;
         coverUrl?: string;
+        /** Local motion-cover video URI for shelf/stack centre playback. */
+        motionCover?: string;
         placeholderColor?: string;
         action: string;
         payload?: Record<string, unknown>;

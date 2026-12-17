@@ -55,6 +55,7 @@ import {
   isGenericQualityTag,
   isHiResSpec,
   resolveDisplayAudioSpec,
+  backfillSongSpecFromDecoded,
 } from '@/services/playback/hiResBadge';
 import { resolveEffectiveLocale, translateKey, type I18nKey } from '@/i18n';
 import { fetchLyricsForSong } from '@/services/playback/krcParser';
@@ -1883,6 +1884,12 @@ export const usePlayerStore = defineStore('player', () => {
       await echoPlayer.onAudioSpec((spec) => {
         if (!spec || spec.trackSeq < trackSeq) return;
         activeAudioSpec.value = spec;
+        // v2.5: backfill the playing Song's spec fields from the decoded
+        // stream so SongRow HR / Atmos badges survive plugin-built Song
+        // objects that dropped scanner codec/bitDepth/isDolbyAtmos.
+        if (backfillSongSpecFromDecoded(currentSong.value, spec)) {
+          void persistQueue();
+        }
         // Reconcile official stream label with real hardware decoded codec/sampleRate/bitDepth/bitrate (Issue #22)
         const inferred = inferQualityFromAudioSpec(spec);
         if (inferred) {

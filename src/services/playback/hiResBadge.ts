@@ -13,6 +13,8 @@
 
 export interface AudioSpecLike {
   codec?: string | null;
+  /** E-AC-3 JOC evidence carried on the decoded-stream spec (v2.5). */
+  isDolbyAtmos?: boolean | null;
   /** File bit depth. Hi-Res is judged on this only, never on output. */
   bitDepth?: number | null;
   sampleRate?: number | null;
@@ -93,9 +95,33 @@ export interface AtmosEvidenceLike {
   dolbyAtmosSpec?: string | null;
 }
 
+/**
+ * JOC evidence can arrive on three carriers: the scanner flag on the song,
+ * the detected spec text ("E-AC-3 JOC · 5.1"), or the decoded-stream codec
+ * itself — Media3 reports an Atmos stream's mime as audio/eac3-joc, which
+ * the native spec mapper surfaces as codec "EAC3-JOC" (v2.5 fix: the
+ * playback page showed that label yet no Atmos badge, because the badge
+ * only read the song flag, which the local-library plugin may drop when
+ * it builds Song objects). Plain E-AC-3 / AC-3 carries none of these and
+ * is never upgraded.
+ */
+export function hasAtmosEvidence(
+  song?: AtmosEvidenceLike | null,
+  spec?: AudioSpecLike | null,
+): boolean {
+  if (song?.isDolbyAtmos || spec?.isDolbyAtmos) return true;
+  const codec = String(spec?.codec || '').trim().toUpperCase();
+  if (codec === 'EAC3-JOC' || codec === 'E-AC-3-JOC' || codec === 'EC-3-JOC') return true;
+  const detected = String(song?.dolbyAtmosSpec || '');
+  return /\bJOC\b/i.test(detected);
+}
+
 /** "Dolby Atmos" only with JOC evidence; otherwise null (never upgrade plain E-AC-3). */
-export function atmosBadgeLabel(song?: AtmosEvidenceLike | null): string | null {
-  return song?.isDolbyAtmos ? 'Dolby Atmos' : null;
+export function atmosBadgeLabel(
+  song?: AtmosEvidenceLike | null,
+  spec?: AudioSpecLike | null,
+): string | null {
+  return hasAtmosEvidence(song, spec) ? 'Dolby Atmos' : null;
 }
 
 /**
@@ -109,6 +135,7 @@ export function surroundSpecLabel(
   const detected = String(song?.dolbyAtmosSpec || '').trim();
   if (detected) return detected;
   const codec = String(spec?.codec || '').trim().toUpperCase();
+  if (codec === 'EAC3-JOC' || codec === 'E-AC-3-JOC' || codec === 'EC-3-JOC') return 'E-AC-3 JOC';
   if (codec === 'E-AC-3' || codec === 'EC-3' || codec === 'EAC3') return 'E-AC-3';
   if (codec === 'AC-3' || codec === 'AC3') return 'AC-3';
   return '';
@@ -155,7 +182,24 @@ export function resolveDisplayAudioSpec(
   const codec = String(fileSpec?.codec || decodedSpec?.codec || '').trim().toUpperCase();
   const fileBits = Number(fileSpec?.bitDepth || 0);
   const decodedBits = Number(decodedSpec?.bitDepth || 0);
-  const bitDepth = fileBits > 0 ? fileBits : options?.isLocal ? 0 : decodedBits;
+  // v2.5 HR fix: the native spec's bitDepth is the FILE depth (ALAC cookie
+  // probe / FLAC streaminfo), not the output container — output depth is
+  // reported separately. The old local-file distrust discarded it whenever
+  // the Song object arrived without scanner bitDepth (the local-library
+  // plugin drops fields), so 24-bit tracks never showed HR. Trust the
+  // decoded depth for lossless codecs; lossy codecs have no meaningful
+  // bit depth, so theirs stays unknown on local files.
+  const bitDepth =
+    fileBits > 0
+      ? fileBits
+      : options?.isLocal
+        ? // Local: trust only a hi-res decoded depth (>16) from a lossless
+          // codec — a 16-bit decoded value may be a down-converted output
+          // container, so it stays unknown rather than mislabeling.
+          isLosslessCodec(codec) && decodedBits > 16
+          ? decodedBits
+          : 0
+        : decodedBits;
   const sampleRate = Number(fileSpec?.sampleRate || 0) || Number(decodedSpec?.sampleRate || 0);
   const bitrateKbps = Number(fileSpec?.bitrateKbps || 0) || Number(decodedSpec?.bitrateKbps || 0);
   // Output container comes only from the live decoded stream; file
@@ -170,6 +214,7 @@ export function resolveDisplayAudioSpec(
     bitrateKbps: bitrateKbps || undefined,
     outputBitDepth: outputBitDepth || undefined,
     outputIsFloat: outputIsFloat || undefined,
+    isDolbyAtmos: hasAtmosEvidence(null, decodedSpec) || undefined,
   };
 }
 
@@ -250,4 +295,56 @@ export function isGenericQualityTag(tag?: string | null): boolean {
   return /^(?:Hi-Res|本地(?:無損|无损|音訊|音频|音樂|音乐)?\s*[A-Za-z0-9-]*|(?:無損|无损)\s*(?:FLAC|WAV|ALAC|PCM|AIFF|APE|DSD\d*)|高品\s*320k|標準\s*128k|标准\s*128k|(?:OGG|OPUS|AAC|MP3)\s*(?:128|320)k|(?:FLAC|ALAC|WAV|AAC|MP3|OGG|OPUS)(?:\s+\d+(?:位元|位|-bit)(?:\/[\d.]+kHz)?|\s+[\d.]+kHz(?:\s*·\s*\d+kbps)?)?(?:\s*·\s*(?:輸出|输出|out)\s*(?:float32|\d+(?:位元|位|-bit)))?)$/i.test(
     clean,
   );
+}
+
+export interface SongSpecBackfillTarget {
+  codec?: string;
+  bitDepth?: number;
+  sampleRate?: number;
+  bitrateKbps?: number;
+  isDolbyAtmos?: boolean;
+  dolbyAtmosSpec?: string;
+}
+
+/**
+ * Backfill a Song's spec fields from the live decoded-stream spec (v2.5).
+ * The local-library plugin builds Song objects from scanner tracks and may
+ * drop codec/bitDepth/isDolbyAtmos, which starved the SongRow HR badge and
+ * the playback Atmos badge. Once a track actually plays, the native spec
+ * is ground truth for that file: fill only missing fields (scanner data
+ * already on the song wins), never invent. Returns true when changed.
+ * Lossy bit depth is not backfilled (meaningless); JOC evidence is.
+ */
+export function backfillSongSpecFromDecoded(
+  song: SongSpecBackfillTarget | null | undefined,
+  spec: AudioSpecLike | null | undefined,
+): boolean {
+  if (!song || !spec) return false;
+  let changed = false;
+  const codec = String(spec.codec || '').trim().toUpperCase();
+  if (codec && !song.codec) {
+    song.codec = codec === 'EAC3-JOC' ? 'E-AC-3' : codec;
+    changed = true;
+  }
+  const bits = Number(spec.bitDepth || 0);
+  if (bits > 0 && !song.bitDepth && isLosslessCodec(codec || song.codec)) {
+    song.bitDepth = bits;
+    changed = true;
+  }
+  const rate = Number(spec.sampleRate || 0);
+  if (rate > 0 && !song.sampleRate) {
+    song.sampleRate = rate;
+    changed = true;
+  }
+  const kbps = Math.round(Number(spec.bitrateKbps || 0));
+  if (kbps > 0 && !song.bitrateKbps) {
+    song.bitrateKbps = kbps;
+    changed = true;
+  }
+  if (hasAtmosEvidence(null, spec) && !song.isDolbyAtmos) {
+    song.isDolbyAtmos = true;
+    if (!song.dolbyAtmosSpec) song.dolbyAtmosSpec = 'E-AC-3 JOC';
+    changed = true;
+  }
+  return changed;
 }

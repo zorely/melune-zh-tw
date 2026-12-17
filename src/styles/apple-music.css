@@ -262,6 +262,20 @@ html.np-dark-backdrop body {
   background-color: #0d0d10;
 }
 
+/* v2.5 motion backdrop: native video plays BEHIND the WebView; the page
+   surface goes transparent and the app shell under the sheet hides so
+   only the video + now-playing chrome composite. Restored the moment
+   the backdrop ends (mode switch, sheet close, error). */
+html.np-motion-backdrop,
+html.np-motion-backdrop body,
+html.np-motion-backdrop #app {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+html.np-motion-backdrop .shell-stage {
+  visibility: hidden;
+}
+
 /* Pure zero-alpha surface for floating transparent desktop sub-windows (Tray Menu & Desktop Lyrics Overlay) */
 html.is-transparent-window,
 html.is-transparent-window body,

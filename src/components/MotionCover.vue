@@ -33,9 +33,18 @@ const props = withDefaults(
     src?: string | null;
     /** Play only while true (playing + cover visible). */
     active?: boolean;
+    /**
+     * Fullscreen backdrop mode (v2.5, immersive now-playing): native
+     * video behind the transparent WebView, controls/gradient over it.
+     * Emits `ready` on first frame so the caller can drop its static
+     * cover / fluid background only once video is actually showing.
+     */
+    backdrop?: boolean;
   }>(),
-  { src: '', active: false },
+  { src: '', active: false, backdrop: false },
 );
+
+const emit = defineEmits<{ ready: [src: string] }>();
 
 const useNative = motionCoverNative.isSupported();
 const owner = `motion-cover-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -85,6 +94,7 @@ let lastModalCheckAt = 0;
 let modalObscured = false;
 let intersectionObserver: IntersectionObserver | null = null;
 let removeErrorListener: (() => void) | null = null;
+let removeFirstFrameListener: (() => void) | null = null;
 let unmounted = false;
 
 function hideNative() {
@@ -154,8 +164,10 @@ function measureAndSync(): boolean {
     (parseFloat(getComputedStyle(parent).borderTopLeftRadius) || 22) * scale;
 
   // Badge row inside the cover: clipped out of the native overlay.
+  // Backdrop mode needs no notch: badges/controls render in the WebView
+  // above the behind-WebView video.
   let badge: MotionCoverShowOptions['badge'] = null;
-  const badgeEl = parent.querySelector('[data-np-cover-badges]');
+  const badgeEl = props.backdrop ? null : parent.querySelector('[data-np-cover-badges]');
   if (badgeEl) {
     const badgeRect = badgeEl.getBoundingClientRect();
     if (badgeRect.width > 0 && badgeRect.height > 0) {
@@ -177,7 +189,12 @@ function measureAndSync(): boolean {
   // the sharp upper region and the blurred static cover + controls show
   // through below — the Apple Music immersive look without covering UI.
   let modalMaxFraction = 1;
-  const scrimEl = el.closest('.np-content')?.querySelector('[data-np-immersive-scrim]');
+  // v2.5: the old scrim notch (video only in the sharp upper region,
+  // blurred static cover below) is gone in backdrop mode — the video
+  // fills the screen and the gradient scrim composites over it.
+  const scrimEl = props.backdrop
+    ? null
+    : el.closest('.np-content')?.querySelector('[data-np-immersive-scrim]');
   if (scrimEl) {
     const scrimRect = scrimEl.getBoundingClientRect();
     if (scrimRect.width > 0 && scrimRect.height > 0) {
@@ -197,8 +214,10 @@ function measureAndSync(): boolean {
 
   // Heart burst sits above the cover in the WebView; hide the overlay
   // for its brief animation instead of covering it.
-  const heartObscured = Boolean(parent.querySelector('.heart-burst-overlay'));
-  const visible = !heartObscured && !checkModalObscured(parent, rect, modalMaxFraction);
+  const heartObscured = !props.backdrop && Boolean(parent.querySelector('.heart-burst-overlay'));
+  const visible =
+    props.backdrop ||
+    (!heartObscured && !checkModalObscured(parent, rect, modalMaxFraction));
 
   const payload: MotionCoverShowOptions = {
     owner,
@@ -207,12 +226,13 @@ function measureAndSync(): boolean {
     y: rect.top,
     width: rect.width,
     height: rect.height,
-    cornerRadius,
+    cornerRadius: props.backdrop ? 0 : cornerRadius,
     alpha,
     active: Boolean(props.active) && visible,
     visible,
     dpr: window.devicePixelRatio || 1,
     badge,
+    backdrop: Boolean(props.backdrop),
   };
   if (motionCoverPayloadChanged(lastPayload, payload)) {
     motionCoverNative.show(payload);
@@ -262,7 +282,7 @@ watch(nativeVisible, () => {
   }
 }, { flush: 'post' });
 watch(
-  () => [props.src, props.active],
+  () => [props.src, props.active, props.backdrop],
   () => {
     lastPayload = null;
     startLoop();
@@ -287,6 +307,15 @@ onMounted(() => {
         if (unmounted) remove();
         else removeErrorListener = remove;
       });
+    void motionCoverNative
+      .onFirstFrame((ev) => {
+        if (ev.owner !== owner || ev.src !== nativeSrc.value) return;
+        emit('ready', ev.src);
+      })
+      .then((remove) => {
+        if (unmounted) remove();
+        else removeFirstFrameListener = remove;
+      });
     if (typeof IntersectionObserver !== 'undefined' && rootRef.value) {
       intersectionObserver = new IntersectionObserver(
         (entries) => {
@@ -309,6 +338,7 @@ onBeforeUnmount(() => {
     loopRunning = false;
     intersectionObserver?.disconnect();
     removeErrorListener?.();
+    removeFirstFrameListener?.();
     motionCoverNative.release(owner);
   }
 });
@@ -335,7 +365,7 @@ onBeforeUnmount(() => {
     preload="auto"
     aria-hidden="true"
     @error="onWebError"
-    @canplay="syncWebPlayback"
+    @canplay="syncWebPlayback(); emit('ready', resolvedSrc)"
   />
 </template>
 

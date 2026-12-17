@@ -2,6 +2,9 @@ package com.xhd2005.puretone.plugins
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.SystemClock
 import android.graphics.Path
 import android.graphics.RectF
 import android.net.Uri
@@ -56,6 +59,20 @@ import kotlin.math.roundToInt
  *   accepted; http(s) is rejected so a motion cover can never trigger
  *   network traffic. content:// is streamed in place (MediaStore /
  *   persisted SAF grant), never copied.
+ *
+ * v2.5 additions:
+ * - Backdrop mode (immersive fullscreen): the overlay moves BEHIND the
+ *   WebView and the WebView background goes transparent, so the video
+ *   fills the whole screen like Apple Music while meta/controls and the
+ *   gradient scrim composite over it in the WebView. This replaces the
+ *   v2.4 clip notch that confined video to the sharp upper region.
+ * - Preload: a second paused player prepares the next track's cover;
+ *   show() swaps it in when the source matches, so a track switch does
+ *   not pay decoder init + first-frame latency again.
+ * - release() keeps the player warm (paused, hidden) instead of
+ *   destroying it; only activity destroy tears players down.
+ * - First-frame latency is measured (prepare -> onRenderedFirstFrame)
+ *   and reported to JS as motionCoverFirstFrame.
  */
 @CapacitorPlugin(name = "MotionCover")
 class MotionCoverPlugin : Plugin() {
@@ -63,6 +80,15 @@ class MotionCoverPlugin : Plugin() {
     private var player: ExoPlayer? = null
     private var overlay: MotionCoverOverlayView? = null
     private var textureView: TextureView? = null
+
+    // Preload slot: next track's cover, prepared and paused (v2.5).
+    private var preloadPlayer: ExoPlayer? = null
+    private var preloadSrc: String = ""
+    private var preloadFirstFrame: Boolean = false
+
+    private var backdropMode: Boolean = false
+    private var savedWebViewBg: Int? = null
+    private var prepareStartedAtMs: Long = 0L
 
     private var currentOwner: String = ""
     private var currentSrc: String = ""
@@ -92,13 +118,14 @@ class MotionCoverPlugin : Plugin() {
         val visible = data.optBoolean("visible", true)
         val dpr = data.optDouble("dpr", 0.0)
         val badge = data.optJSONObject("badge")
+        val backdrop = data.optBoolean("backdrop", false)
         call.resolve()
         val act = activity ?: return
         act.runOnUiThread {
             runCatching {
                 applyShow(
                     owner, src, x, y, width, height, cornerRadius, alpha,
-                    active, visible, dpr,
+                    active, visible, dpr, backdrop,
                     badge?.let {
                         doubleArrayOf(
                             it.optDouble("x", 0.0),
@@ -121,6 +148,7 @@ class MotionCoverPlugin : Plugin() {
             if (owner.isNotEmpty() && owner != currentOwner) return@runOnUiThread
             desiredVisible = false
             desiredActive = false
+            setBackdropMode(false)
             applyPlaybackState()
         }
     }
@@ -131,7 +159,24 @@ class MotionCoverPlugin : Plugin() {
         call.resolve()
         activity?.runOnUiThread {
             if (owner.isNotEmpty() && owner != currentOwner) return@runOnUiThread
-            releaseAll()
+            // v2.5: keep the player warm for the next open (decoder init
+            // is the slow part); just hide + pause and leave backdrop
+            // mode so the WebView background is always restored.
+            desiredVisible = false
+            desiredActive = false
+            setBackdropMode(false)
+            applyPlaybackState()
+        }
+    }
+
+    /** Prepares [src] in the paused preload player (next-track warm-up). */
+    @PluginMethod
+    fun preload(call: PluginCall) {
+        val src = call.data.optString("src", "").trim()
+        call.resolve()
+        val act = activity ?: return
+        act.runOnUiThread {
+            runCatching { applyPreload(act, src) }
         }
     }
 
@@ -164,6 +209,7 @@ class MotionCoverPlugin : Plugin() {
         active: Boolean,
         visible: Boolean,
         dpr: Double,
+        backdrop: Boolean,
         badgeCss: DoubleArray?,
     ) {
         val act = activity ?: return
@@ -179,6 +225,7 @@ class MotionCoverPlugin : Plugin() {
         currentOwner = owner
         desiredVisible = visible
         desiredActive = active
+        setBackdropMode(backdrop)
 
         val overlayView = ensureOverlay(act)
         val scale = if (dpr > 0.0) dpr else act.resources.displayMetrics.density.toDouble()
@@ -214,15 +261,91 @@ class MotionCoverPlugin : Plugin() {
         applyTextureLayout()
 
         if (src != currentSrc) {
-            currentSrc = src
-            firstFrameRendered = false
-            if (src != failedSrc) {
-                val exo = ensurePlayer(act)
-                exo.setMediaItem(MediaItem.fromUri(uri))
-                exo.prepare()
+            if (src == preloadSrc && preloadPlayer != null && src != failedSrc) {
+                // Swap the preloaded player in: its decoder is already
+                // prepared, so the first frame is (nearly) instant. The
+                // outgoing player becomes the preload slot for swipe-back.
+                val outgoing = player
+                val outgoingSrc = currentSrc
+                val outgoingFirstFrame = firstFrameRendered
+                val incomingFirstFrame = preloadFirstFrame
+                player = preloadPlayer
+                preloadPlayer = outgoing
+                preloadSrc = outgoingSrc
+                preloadFirstFrame = outgoingFirstFrame
+                currentSrc = src
+                firstFrameRendered = incomingFirstFrame
+                preloadPlayer?.playWhenReady = false
+                textureView?.let { tex ->
+                    preloadPlayer?.clearVideoTextureView(tex)
+                    player?.setVideoTextureView(tex)
+                }
+                if (firstFrameRendered) emitFirstFrame(owner, src, 0L)
+            } else {
+                currentSrc = src
+                firstFrameRendered = false
+                if (src != failedSrc) {
+                    val exo = ensurePlayer(act)
+                    prepareStartedAtMs = SystemClock.elapsedRealtime()
+                    exo.setMediaItem(MediaItem.fromUri(uri))
+                    exo.prepare()
+                }
+            }
+        }
+        // Cap track selection at the on-screen size: multi-rendition
+        // files pick the smallest rendition that covers the rect.
+        player?.let { exo ->
+            val current = exo.trackSelectionParameters
+            if (current.maxVideoWidth != widthPx || current.maxVideoHeight != heightPx) {
+                exo.trackSelectionParameters = current.buildUpon()
+                    .setMaxVideoSize(widthPx, heightPx)
+                    .build()
             }
         }
         applyPlaybackState()
+    }
+
+    /**
+     * Backdrop mode placement (v2.5): behind the WebView content with a
+     * transparent WebView background, or back on top with the original
+     * background restored. Re-adding the overlay detaches the
+     * TextureView surface, so the player is re-attached afterwards.
+     */
+    private fun setBackdropMode(enabled: Boolean) {
+        if (enabled == backdropMode && overlay?.parent != null) return
+        val act = activity ?: return
+        val decor = act.window.decorView as ViewGroup
+        val overlayView = ensureOverlay(act)
+        backdropMode = enabled
+        (overlayView.parent as? ViewGroup)?.removeView(overlayView)
+        if (enabled) {
+            decor.addView(overlayView, 0, overlayView.layoutParams)
+            bridge?.webView?.let { wv ->
+                if (savedWebViewBg == null) {
+                    savedWebViewBg =
+                        (wv.background as? ColorDrawable)?.color ?: Color.TRANSPARENT
+                }
+                wv.setBackgroundColor(Color.TRANSPARENT)
+            }
+        } else {
+            decor.addView(overlayView, overlayView.layoutParams)
+            bridge?.webView?.let { wv ->
+                savedWebViewBg?.let { wv.setBackgroundColor(it) }
+            }
+            savedWebViewBg = null
+        }
+        textureView?.let { tex -> player?.setVideoTextureView(tex) }
+    }
+
+    private fun applyPreload(act: android.app.Activity, src: String) {
+        if (src.isEmpty() || src == currentSrc || src == preloadSrc || src == failedSrc) return
+        val uri = localUriOrNull(src) ?: return
+        val exo = preloadPlayer ?: createPlayer(act, isPreload = true).also { preloadPlayer = it }
+        preloadSrc = src
+        preloadFirstFrame = false
+        exo.playWhenReady = false
+        exo.setMediaItem(MediaItem.fromUri(uri))
+        exo.prepare()
     }
 
     private fun applyPlaybackState() {
@@ -253,10 +376,14 @@ class MotionCoverPlugin : Plugin() {
             ),
         )
         container.visibility = View.INVISIBLE
-        decor.addView(
-            container,
-            FrameLayout.LayoutParams(1, 1),
-        )
+        if (backdropMode) {
+            decor.addView(container, 0, FrameLayout.LayoutParams(1, 1))
+        } else {
+            decor.addView(
+                container,
+                FrameLayout.LayoutParams(1, 1),
+            )
+        }
         overlay = container
         textureView = texture
         player?.setVideoTextureView(texture)
@@ -265,29 +392,56 @@ class MotionCoverPlugin : Plugin() {
 
     private fun ensurePlayer(act: android.app.Activity): ExoPlayer {
         player?.let { return it }
+        val exo = createPlayer(act, isPreload = false)
+        textureView?.let { exo.setVideoTextureView(it) }
+        player = exo
+        return exo
+    }
+
+    private fun createPlayer(act: android.app.Activity, isPreload: Boolean): ExoPlayer {
         val renderersFactory = DefaultRenderersFactory(act)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            // Hardware HEVC/H.264 first; FFmpeg extension only as fallback.
+            .setEnableDecoderFallback(true)
         val loadControl = DefaultLoadControl.Builder()
-            // Local file: a few seconds of buffer is plenty and keeps a
-            // 90MB 2160p cover from being buffered wholesale.
-            .setBufferDurationsMs(1500, 5000, 500, 1000)
+            // Local file: start on a sliver of buffer (v2.5 loading:
+            // 250ms to first frame instead of 500ms) and never buffer a
+            // 90MB 2160p cover wholesale.
+            .setBufferDurationsMs(1000, 4000, 250, 500)
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         val exo = ExoPlayer.Builder(act, renderersFactory)
             .setLoadControl(loadControl)
             .build()
         exo.repeatMode = Player.REPEAT_MODE_ALL
         exo.volume = 0f
+        exo.videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
         exo.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
-                firstFrameRendered = true
-                applyPlaybackState()
+                // The listener follows its player across preload swaps:
+                // identity decides which slot's flag it sets.
+                if (exo === player) {
+                    firstFrameRendered = true
+                    val elapsed =
+                        if (prepareStartedAtMs > 0L) {
+                            SystemClock.elapsedRealtime() - prepareStartedAtMs
+                        } else {
+                            0L
+                        }
+                    prepareStartedAtMs = 0L
+                    emitFirstFrame(currentOwner, currentSrc, elapsed)
+                    applyPlaybackState()
+                } else if (exo === preloadPlayer) {
+                    preloadFirstFrame = true
+                }
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (exo !== player) return
                 if (videoSize.width <= 0 || videoSize.height <= 0) return
                 videoRotationDeg = videoSize.unappliedRotationDegrees
                 var aspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
@@ -299,13 +453,18 @@ class MotionCoverPlugin : Plugin() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                failedSrc = currentSrc
-                emitError(currentOwner, currentSrc, error.message ?: "playback error")
-                applyPlaybackState()
+                if (exo === player) {
+                    failedSrc = currentSrc
+                    emitError(currentOwner, currentSrc, error.message ?: "playback error")
+                    applyPlaybackState()
+                } else if (exo === preloadPlayer) {
+                    // Preload failure is silent: show() will retry in the
+                    // primary player and surface the error then.
+                    preloadSrc = ""
+                    preloadFirstFrame = false
+                }
             }
         })
-        textureView?.let { exo.setVideoTextureView(it) }
-        player = exo
         return exo
     }
 
@@ -348,11 +507,16 @@ class MotionCoverPlugin : Plugin() {
     }
 
     private fun releaseAll() {
+        setBackdropMode(false)
         player?.let { exo ->
             textureView?.let { exo.clearVideoTextureView(it) }
             exo.release()
         }
         player = null
+        preloadPlayer?.release()
+        preloadPlayer = null
+        preloadSrc = ""
+        preloadFirstFrame = false
         overlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
         overlay = null
         textureView = null
@@ -364,6 +528,16 @@ class MotionCoverPlugin : Plugin() {
         firstFrameRendered = false
         videoAspect = 0f
         videoRotationDeg = 0
+    }
+
+    private fun emitFirstFrame(owner: String, src: String, firstFrameMs: Long) {
+        notifyListeners(
+            "motionCoverFirstFrame",
+            JSObject()
+                .put("owner", owner)
+                .put("src", src)
+                .put("firstFrameMs", firstFrameMs),
+        )
     }
 
     private fun emitError(owner: String, src: String, message: String) {

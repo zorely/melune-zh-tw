@@ -1059,6 +1059,53 @@ async function handleCopyDiagnostics() {
         />
       </label>
 
+      <!-- HR badge style (v2.5, Salt-Player-style custom gold mark) -->
+      <div class="px-4 py-3 space-y-2.5" data-hr-badge-style-setting>
+        <div class="min-w-0">
+          <div class="text-[14px] font-medium text-[var(--text-primary)] leading-snug">
+            {{ t('settings.hrBadgeStyleTitle') }}
+          </div>
+          <div class="text-[11px] text-[var(--text-secondary)] leading-snug mt-0.5">
+            {{ t('settings.hrBadgeStyleSub') }}
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <button
+            v-for="opt in (['gold', 'silver', 'outline'] as const)"
+            :key="opt"
+            type="button"
+            class="px-3 py-1.5 rounded-full text-[12px] am-tap border"
+            :class="
+              settings.hrBadgeStyle === opt
+                ? 'am-accent-bg border-transparent'
+                : 'bg-transparent text-[var(--text-secondary)] border-[var(--hairline)]'
+            "
+            :data-hr-badge-style-option="opt"
+            @click="settings.hrBadgeStyle = opt"
+          >
+            {{ t(opt === 'gold' ? 'settings.hrBadgeGold' : opt === 'silver' ? 'settings.hrBadgeSilver' : 'settings.hrBadgeOutline') }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Main-interface cover wallpaper material -->
+      <label class="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer" data-cover-wallpaper-setting>
+        <div class="min-w-0">
+          <div class="text-[14px] font-medium text-[var(--text-primary)] leading-snug">
+            {{ t('settings.coverWallpaperTitle') }}
+          </div>
+          <div class="text-[11px] text-[var(--text-secondary)] leading-snug mt-0.5">
+            {{ t('settings.coverWallpaperSub') }}
+          </div>
+        </div>
+        <input
+          v-model="settings.coverWallpaperEnabled"
+          type="checkbox"
+          class="ios-switch shrink-0"
+          data-cover-wallpaper-toggle
+        />
+      </label>
+
       <!-- Default Landscape Stage Mode -->
       <div
         v-if="landscapeDefaultModeOptions.length > 0"

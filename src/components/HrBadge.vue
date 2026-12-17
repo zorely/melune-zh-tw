@@ -6,11 +6,16 @@
  * downloaded, or bundled. Visibility is decided by the caller via
  * isHiResSpec (lossless codec + actual file bitDepth >= 24).
  */
+import { computed } from 'vue';
+import { useSettingsStore } from '@/stores/settings';
+
 withDefaults(defineProps<{ size?: 'sm' | 'md' }>(), { size: 'sm' });
+const settings = useSettingsStore();
+const styleClass = computed(() => `is-style-${settings.hrBadgeStyle}`);
 </script>
 
 <template>
-  <span class="hr-badge" :class="`is-${size}`" data-hr-badge role="img" aria-label="Hi-Res Audio HR">
+  <span class="hr-badge" :class="[`is-${size}`, styleClass]" data-hr-badge role="img" aria-label="Hi-Res Audio HR">
     <span class="hr-badge-letters" aria-hidden="true">HR</span>
   </span>
 </template>
@@ -47,5 +52,21 @@ withDefaults(defineProps<{ size?: 'sm' | 'md' }>(), { size: 'sm' });
 }
 .is-md .hr-badge-letters {
   font-size: 14px;
+}
+
+.hr-badge.is-style-silver {
+  border-color: rgba(70, 76, 88, 0.55);
+  color: #1c2027;
+  background: linear-gradient(150deg, #f4f6f9 0%, #d7dde6 38%, #a9b4c2 72%, #8793a3 100%);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+.hr-badge.is-style-outline {
+  border-color: rgba(201, 150, 18, 0.85);
+  color: #e9c44c;
+  background: rgba(201, 150, 18, 0.12);
+  box-shadow: none;
 }
 </style>

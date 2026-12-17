@@ -725,9 +725,9 @@ export const echoSystem = {
       return EchoSystemNative.getLaunchFlags();
     }
     if (isDesktopUiMode()) {
-      return { openNowPlaying: false, pendingDeepLink: '', versionName: '2.8.3-miyin.2', versionCode: 81 };
+      return { openNowPlaying: false, pendingDeepLink: '', versionName: '2.8.3-miyin.2.5', versionCode: 88 };
     }
-    return { openNowPlaying: false, pendingDeepLink: '', versionName: '2.8.3-miyin.2', versionCode: 81 };
+    return { openNowPlaying: false, pendingDeepLink: '', versionName: '2.8.3-miyin.2.5', versionCode: 88 };
   },
 
   async checkNotificationPermission(): Promise<{ granted: boolean; systemEnabled: boolean; runtimeGranted: boolean }> {
@@ -1583,6 +1583,20 @@ export interface MotionCoverShowOptions {
   dpr: number;
   /** Badge row rect to clip out of the overlay so it shows through. */
   badge?: MotionCoverBadgeRect | null;
+  /**
+   * Fullscreen backdrop mode (v2.5): the native video sits BEHIND the
+   * WebView (which goes transparent) so it fills the whole screen like
+   * Apple Music, with meta/controls/gradient scrim composited over it
+   * in the WebView. No badge notch is needed in this mode.
+   */
+  backdrop?: boolean;
+}
+
+export interface MotionCoverFirstFrameEvent {
+  owner: string;
+  src: string;
+  /** Prepare-to-first-frame latency measured natively (loading metric). */
+  firstFrameMs: number;
 }
 
 export interface MotionCoverErrorEvent {
@@ -1595,9 +1609,14 @@ interface MotionCoverPluginInterface {
   show(options: MotionCoverShowOptions): Promise<void>;
   hide(options: { owner: string }): Promise<void>;
   release(options: { owner: string }): Promise<void>;
+  preload(options: { src: string }): Promise<void>;
   addListener(
     eventName: 'motionCoverError',
     listener: (ev: MotionCoverErrorEvent) => void,
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'motionCoverFirstFrame',
+    listener: (ev: MotionCoverFirstFrameEvent) => void,
   ): Promise<PluginListenerHandle>;
 }
 
@@ -1637,7 +1656,8 @@ export function motionCoverPayloadChanged(
     prev.src !== next.src ||
     prev.active !== next.active ||
     prev.visible !== next.visible ||
-    prev.dpr !== next.dpr
+    prev.dpr !== next.dpr ||
+    Boolean(prev.backdrop) !== Boolean(next.backdrop)
   ) {
     return true;
   }
@@ -1680,6 +1700,17 @@ export const motionCoverNative = {
     void MotionCoverNative.release({ owner }).catch(() => {});
   },
 
+  /**
+   * Warm the next track's motion cover in a second paused player so a
+   * track switch swaps in an already-prepared decoder (v2.5 loading
+   * optimisation). Local sources only, same gate as show().
+   */
+  preload(src: string): void {
+    if (!isNativeMotionCoverSupported()) return;
+    if (!isLocalMotionCoverNativeSrc(src)) return;
+    void MotionCoverNative.preload({ src }).catch(() => {});
+  },
+
   async onError(cb: (ev: MotionCoverErrorEvent) => void): Promise<() => void> {
     if (!isNativeMotionCoverSupported()) return () => {};
     const handle = await MotionCoverNative.addListener('motionCoverError', (ev) => {
@@ -1687,6 +1718,22 @@ export const motionCoverNative = {
         owner: String(ev?.owner || ''),
         src: String(ev?.src || ''),
         message: String(ev?.message || ''),
+      });
+    }).catch(() => null);
+    return () => {
+      void handle?.remove().catch(() => {});
+    };
+  },
+
+  async onFirstFrame(
+    cb: (ev: MotionCoverFirstFrameEvent) => void,
+  ): Promise<() => void> {
+    if (!isNativeMotionCoverSupported()) return () => {};
+    const handle = await MotionCoverNative.addListener('motionCoverFirstFrame', (ev) => {
+      cb({
+        owner: String(ev?.owner || ''),
+        src: String(ev?.src || ''),
+        firstFrameMs: Number(ev?.firstFrameMs || 0),
       });
     }).catch(() => null);
     return () => {

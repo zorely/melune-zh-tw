@@ -15,6 +15,8 @@ import iconPuzzle from '@iconify/icons-tabler/puzzle';
 import iconSettings from '@iconify/icons-tabler/settings';
 import { useUiStore } from '@/stores/ui';
 import { useSettingsStore } from '@/stores/settings';
+import { usePlayerStore } from '@/stores/player';
+import { visibleCoverUrlFor } from '@/services/playback/localOfflineGuard';
 import { useAccountsStore } from '@/stores/accounts';
 import { usePlaylistsStore } from '@/stores/playlists';
 import { usePluginsStore } from '@/stores/plugins';
@@ -33,6 +35,12 @@ const route = useRoute();
 const router = useRouter();
 const ui = useUiStore();
 const settings = useSettingsStore();
+const player = usePlayerStore();
+const wallpaperUrl = computed(() =>
+  settings.coverWallpaperEnabled
+    ? visibleCoverUrlFor(player.currentSong, settings.localOfflineModeEnabled)
+    : '',
+);
 const accounts = useAccountsStore();
 const playlistsStore = usePlaylistsStore();
 const pluginsStore = usePluginsStore();
@@ -141,7 +149,14 @@ function openAccountSection(section: 'plugins' | 'settings') {
 
 <template>
   <div class="shell-stage">
-    <div class="shell-root">
+    <div
+      v-if="wallpaperUrl"
+      class="shell-cover-wallpaper"
+      data-shell-cover-wallpaper
+      aria-hidden="true"
+      :style="{ backgroundImage: `url(${wallpaperUrl})` }"
+    />
+    <div class="shell-root" :class="{ 'has-cover-wallpaper': wallpaperUrl }">
       <!-- Tablet / Landscape iPadOS-style Liquid Glass Sidebar (>= 768px) -->
       <aside class="tablet-sidebar am-glass hidden md:flex flex-col" data-tablet-sidebar>
         <div class="pt-[calc(var(--safe-top)+18px)] px-4 pb-4 flex items-center justify-between">
@@ -340,6 +355,29 @@ function openAccountSection(section: 'plugins' | 'settings') {
   height: 100%;
   display: flex;
   background-color: var(--bg-canvas);
+  position: relative;
+  z-index: 1;
+}
+
+/* Main-interface cover wallpaper material (v2.5): blurred current cover
+   behind a translucent shell; pages keep their own surfaces above it. */
+.shell-stage {
+  position: relative;
+}
+.shell-cover-wallpaper {
+  position: absolute;
+  inset: -12%;
+  background-size: cover;
+  background-position: center;
+  filter: blur(72px) saturate(160%) brightness(0.82);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.shell-root.has-cover-wallpaper {
+  background-color: rgba(255, 255, 255, 0.55);
+}
+.dark .shell-root.has-cover-wallpaper {
+  background-color: rgba(0, 0, 0, 0.45);
 }
 
 .page-layer {

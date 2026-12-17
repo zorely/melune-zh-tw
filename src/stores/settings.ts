@@ -148,6 +148,10 @@ export interface PersistedSettings {
   localOfflineModeEnabled?: boolean;
   /** Local motion cover video on the playing page. Default on. */
   motionCoverEnabled?: boolean;
+  /** HR badge style: gold (default) / silver / outline. */
+  hrBadgeStyle?: 'gold' | 'silver' | 'outline';
+  /** Main-interface wallpaper: blurred current cover behind the shell. */
+  coverWallpaperEnabled?: boolean;
 }
 
 const STORAGE_KEY = 'settings.v1';
@@ -224,6 +228,8 @@ const DEFAULTS: PersistedSettings = {
   autoSkipUnplayableEnabled: true,
   localOfflineModeEnabled: true,
   motionCoverEnabled: true,
+  hrBadgeStyle: 'gold',
+  coverWallpaperEnabled: false,
 };
 
 export function sanitizeAudioSourcePriority(raw: unknown): string[] {
@@ -465,6 +471,8 @@ export const useSettingsStore = defineStore('settings', () => {
   const autoSkipUnplayableEnabled = ref<boolean>(true);
   const localOfflineModeEnabled = ref<boolean>(true);
   const motionCoverEnabled = ref<boolean>(true);
+  const hrBadgeStyle = ref<'gold' | 'silver' | 'outline'>('gold');
+  const coverWallpaperEnabled = ref<boolean>(false);
 
   function getEffectiveAudioSourceOrder(activePluginIds: string[]): string[] {
     const activeSet = new Set(activePluginIds.map((x) => String(x || '').trim()).filter(Boolean));
@@ -865,6 +873,10 @@ export const useSettingsStore = defineStore('settings', () => {
       typeof saved.localOfflineModeEnabled === 'boolean' ? saved.localOfflineModeEnabled : true;
     motionCoverEnabled.value =
       typeof saved.motionCoverEnabled === 'boolean' ? saved.motionCoverEnabled : true;
+    hrBadgeStyle.value =
+      saved.hrBadgeStyle === 'silver' || saved.hrBadgeStyle === 'outline' ? saved.hrBadgeStyle : 'gold';
+    coverWallpaperEnabled.value =
+      typeof saved.coverWallpaperEnabled === 'boolean' ? saved.coverWallpaperEnabled : false;
     if (isDesktopRuntime()) {
       void tauriSystemBridge.setCloseToTray(desktopCloseToTray.value).catch(() => {});
     }
@@ -979,6 +991,8 @@ export const useSettingsStore = defineStore('settings', () => {
       autoSkipUnplayableEnabled,
       localOfflineModeEnabled,
       motionCoverEnabled,
+      hrBadgeStyle,
+      coverWallpaperEnabled,
     ],
     () => {
       applyDesktopVisualPrefs();
@@ -1100,6 +1114,8 @@ export const useSettingsStore = defineStore('settings', () => {
       autoSkipUnplayableEnabled: autoSkipUnplayableEnabled.value,
       localOfflineModeEnabled: localOfflineModeEnabled.value,
       motionCoverEnabled: motionCoverEnabled.value,
+      hrBadgeStyle: hrBadgeStyle.value,
+      coverWallpaperEnabled: coverWallpaperEnabled.value,
     };
   }
 
@@ -1274,6 +1290,12 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     if (typeof saved.motionCoverEnabled === 'boolean') {
       motionCoverEnabled.value = saved.motionCoverEnabled;
+    }
+    if (saved.hrBadgeStyle === 'gold' || saved.hrBadgeStyle === 'silver' || saved.hrBadgeStyle === 'outline') {
+      hrBadgeStyle.value = saved.hrBadgeStyle;
+    }
+    if (typeof saved.coverWallpaperEnabled === 'boolean') {
+      coverWallpaperEnabled.value = saved.coverWallpaperEnabled;
     }
     mobileHiddenTabs.value = [];
     applyThemeClass();
@@ -1509,6 +1531,8 @@ export const useSettingsStore = defineStore('settings', () => {
     autoSkipUnplayableEnabled,
     localOfflineModeEnabled,
     motionCoverEnabled,
+    hrBadgeStyle,
+    coverWallpaperEnabled,
     pushPlaybackPolicyToNative,
     getEffectiveAudioSourceOrder,
     moveAudioSourcePriority,

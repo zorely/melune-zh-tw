@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n';
 import { convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 import HrBadge from './HrBadge.vue';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
+import MotionCover from './MotionCover.vue';
 
 export interface AlbumShelfItem {
   id: string;
@@ -15,6 +16,8 @@ export interface AlbumShelfItem {
   /** Album-level badges (utils/albumBadges policy), set by the caller. */
   isHr?: boolean;
   isDolbyAtmos?: boolean;
+  /** Local album-folder motion-cover video URI (centre item plays it). */
+  motionCover?: string;
 }
 
 const props = withDefaults(
@@ -320,6 +323,12 @@ onBeforeUnmount(() => {
             <span class="album-shelf-spine" :style="{ background: spineColor(item) }">
               <span class="album-shelf-spine-text">{{ spineText(item) }}</span>
             </span>
+            <MotionCover
+              v-if="item.motionCover && Math.abs(index - centerIndex) <= 0.5 && !effectiveReduced"
+              :src="item.motionCover"
+              :active="Math.abs(index - centerIndex) <= 0.08"
+              data-shelf-motion-cover
+            />
             <span v-if="item.isHr || item.isDolbyAtmos" class="album-shelf-badges">
               <DolbyAtmosBadge v-if="item.isDolbyAtmos" data-shelf-atmos-badge />
               <HrBadge v-if="item.isHr" data-shelf-hr-badge />

@@ -584,12 +584,12 @@ onUnmounted(() => {
         <div class="flex justify-end pb-3"><AlbumDisplayToggle /></div>
         <AlbumStackView
           v-if="settings.albumDisplayMode === 'stack'"
-          :items="albumGroups.map((a) => ({ id: a.name, name: a.name, artist: a.subtitle, coverUrl: a.coverUrl, isHr: albumIsHr(a.tracks), isDolbyAtmos: albumIsDolbyAtmos(a.tracks) }))"
+          :items="albumGroups.map((a) => ({ id: a.name, name: a.name, artist: a.subtitle, coverUrl: a.coverUrl, isHr: albumIsHr(a.tracks), isDolbyAtmos: albumIsDolbyAtmos(a.tracks), motionCover: settings.motionCoverEnabled ? a.tracks.find((tr) => tr.motionCover)?.motionCover : undefined }))"
           @select="(item) => openGroup('album', item.id)"
         />
         <AlbumShelfView
           v-else-if="settings.albumDisplayMode === 'shelf'"
-          :items="albumGroups.map((a) => ({ id: a.name, name: a.name, subtitle: a.subtitle, coverUrl: a.coverUrl, isHr: albumIsHr(a.tracks), isDolbyAtmos: albumIsDolbyAtmos(a.tracks) }))"
+          :items="albumGroups.map((a) => ({ id: a.name, name: a.name, subtitle: a.subtitle, coverUrl: a.coverUrl, isHr: albumIsHr(a.tracks), isDolbyAtmos: albumIsDolbyAtmos(a.tracks), motionCover: settings.motionCoverEnabled ? a.tracks.find((tr) => tr.motionCover)?.motionCover : undefined }))"
           @select="(item) => openGroup('album', item.id)"
         />
         <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">

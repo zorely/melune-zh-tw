@@ -5,6 +5,7 @@ import { useSettingsStore, type LyricRenderMode } from '@/stores/settings';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import { advanceMonotonicLyricTime, findActiveLyricIndex } from '@/utils/lyricClock';
+import { lyricPaletteFromCover } from '@/utils/lyricPalette';
 import {
   computeDesiredScrollY,
   hitTestLyricLine,
@@ -243,6 +244,9 @@ function drawNow() {
     alphas: lineAlphas,
     renderMode: effectiveRenderMode.value,
     edgeMaskGradient,
+    // v2.5: cover-adaptive ink + Apple Duo distance blur on dark theme.
+    colors: props.theme === 'dark' ? lyricPaletteFromCover(player.palette) : null,
+    distanceBlur: props.theme === 'dark',
   });
 }
 
@@ -685,6 +689,15 @@ watch(
     if (isActive) snapToActiveNow();
   },
   { immediate: true },
+);
+
+// Cover palette arrives async after a track switch: repaint with the new
+// album's lyric ink even while paused (no rAF running then).
+watch(
+  () => player.palette,
+  () => {
+    if (props.active) drawNow();
+  },
 );
 
 onMounted(() => {

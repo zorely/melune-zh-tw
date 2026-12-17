@@ -423,6 +423,13 @@ export function computeDesiredScrollY(
   return Math.max(0, Math.min(maxScroll, line.y - anchorY));
 }
 
+export interface CanvasLyricColors {
+  activeRgb: string;
+  highlightRgb: string;
+  inactiveRgb: string;
+  subRgb: string;
+}
+
 export interface CanvasRenderParams {
   ctx: CanvasRenderingContext2D;
   doc: CanvasLyricDocumentLayout;
@@ -437,6 +444,10 @@ export interface CanvasRenderParams {
   alphas: Float32Array;
   renderMode: LyricRenderMode;
   edgeMaskGradient?: CanvasGradient | null;
+  /** Cover-adaptive ink (v2.5); absent = classic white/dark ink. */
+  colors?: CanvasLyricColors | null;
+  /** Blur lines away from the active one (Apple Duo look, v2.5). */
+  distanceBlur?: boolean;
 }
 
 function formatLyricTimestamp(ms: number): string {
@@ -491,8 +502,13 @@ export function renderLyricCanvas(params: CanvasRenderParams): void {
   if (!doc.lines.length) return;
 
   const isLight = theme === 'light';
-  const inkRgb = isLight ? '15, 23, 42' : '255, 255, 255';
-  const transRgb = isLight ? '51, 65, 85' : '255, 255, 255';
+  // Cover-adaptive ink only on the dark immersive backdrop; the light
+  // desktop theme keeps its dark ink for contrast.
+  const coverColors = !isLight ? params.colors : null;
+  const inkRgb = isLight ? '15, 23, 42' : coverColors?.inactiveRgb || '255, 255, 255';
+  const activeRgb = isLight ? inkRgb : coverColors?.activeRgb || inkRgb;
+  const highlightRgb = isLight ? inkRgb : coverColors?.highlightRgb || activeRgb;
+  const transRgb = isLight ? '51, 65, 85' : coverColors?.subRgb || '255, 255, 255';
 
   const { metrics } = doc;
   ctx.textBaseline = 'top';
@@ -512,6 +528,28 @@ export function renderLyricCanvas(params: CanvasRenderParams): void {
     const rawAlpha = i < alphas.length ? alphas[i] : getTargetLineAlpha(i, activeIndex, false);
     const baseAlpha = isHovered ? Math.max(rawAlpha, 0.88) : isLight ? Math.max(0.28, rawAlpha) : rawAlpha;
     const useKaraoke = renderMode === 'karaoke' && isActive && line.hasWords;
+
+    // Apple Duo distance blur: lines two or more away from the active
+    // line soften progressively (alpha fade alone reads flat). Canvas
+    // filter is Chromium-supported; guard for engines without it.
+    const lineDistance = Math.abs(i - activeIndex);
+    const blurPx =
+      params.distanceBlur && !params.userScrolling && activeIndex >= 0
+        ? lineDistance >= 4
+          ? 3.2
+          : lineDistance === 3
+            ? 2.1
+            : lineDistance === 2
+              ? 1.1
+              : 0
+        : 0;
+    if (blurPx > 0 && 'filter' in ctx) {
+      try {
+        ctx.filter = `blur(${blurPx.toFixed(1)}px)`;
+      } catch {
+        // filter unsupported: alpha fade still applies
+      }
+    }
 
     // Subtle Apple macOS hover highlight pill + seek timestamp hint
     if (isHovered) {
@@ -541,6 +579,14 @@ export function renderLyricCanvas(params: CanvasRenderParams): void {
 
     ctx.font = metrics.mainFont;
 
+    // Stereo lyric glow (v2.5): the active line gets a soft cover-colored
+    // halo + drop shadow for depth (dark stage / landscape included).
+    if (isActive && !isLight) {
+      ctx.shadowColor = `rgba(${highlightRgb}, 0.55)`;
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 2;
+    }
+
     if (useKaraoke) {
       // Pass 1: Soft translucent base text for unsung syllables
       const unsungAlpha = Math.max(0.28, baseAlpha * 0.36);
@@ -551,7 +597,7 @@ export function renderLyricCanvas(params: CanvasRenderParams): void {
       }
 
       // Pass 2: Pure crisp left-to-right clipped sweep per wrapped row
-      ctx.fillStyle = `rgba(${inkRgb}, ${Math.min(1, baseAlpha).toFixed(3)})`;
+      ctx.fillStyle = `rgba(${highlightRgb}, ${Math.min(1, baseAlpha).toFixed(3)})`;
       for (let r = 0; r < line.mainRows.length; r += 1) {
         const row = line.mainRows[r];
         const sweepW = computeRowKaraokeSweepWidth(row, nowMs);
@@ -568,12 +614,16 @@ export function renderLyricCanvas(params: CanvasRenderParams): void {
         }
       }
     } else {
-      ctx.fillStyle = `rgba(${inkRgb}, ${baseAlpha.toFixed(3)})`;
+      ctx.fillStyle = `rgba(${isActive ? activeRgb : inkRgb}, ${baseAlpha.toFixed(3)})`;
       for (let r = 0; r < line.mainRows.length; r += 1) {
         const row = line.mainRows[r];
         ctx.fillText(row.text, row.x, screenY + row.y);
       }
     }
+
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
 
     const mainHeightPx = Math.max(metrics.mainLineHeight, line.mainRows.length * metrics.mainLineHeight);
     let secondaryOffsetY = mainHeightPx;
@@ -598,6 +648,13 @@ export function renderLyricCanvas(params: CanvasRenderParams): void {
       for (let r = 0; r < line.transRows.length; r += 1) {
         const row = line.transRows[r];
         ctx.fillText(row.text, row.x, screenY + secondaryOffsetY + row.y);
+      }
+    }
+    if (blurPx > 0 && 'filter' in ctx) {
+      try {
+        ctx.filter = 'none';
+      } catch {
+        // ignore
       }
     }
   }

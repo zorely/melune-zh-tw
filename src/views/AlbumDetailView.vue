@@ -18,6 +18,7 @@ import { echoSystem } from '@/native/echoSystem';
 import { isDesktopUiMode } from '@/platform/runtime';
 import SongRow from '@/components/SongRow.vue';
 import AlbumMetaLine from '@/components/AlbumMetaLine.vue';
+import FluidCoverBackground from '@/components/FluidCoverBackground.vue';
 import { useCoverTheme } from '@/composables/useCoverTheme';
 import { convertToTraditional, convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 const DesktopPlaylistHero = defineAsyncComponent(() => import('@/desktop/DesktopPlaylistHero.vue'));
@@ -56,7 +57,7 @@ const displayIntro = computed(() => {
   void zhConvertVersion.value;
   return album.value?.intro ? convertToTraditional(album.value.intro) : '';
 });
-const { themeStyle } = useCoverTheme(displayCover);
+const { themeStyle, palette: coverPalette } = useCoverTheme(displayCover);
 const displayArtistId = computed(() => album.value?.artistId || fallbackArtistId.value || '');
 const songs = computed(() => album.value?.songs || []);
 
@@ -129,7 +130,15 @@ watch(albumId, () => void loadAlbum());
 
 <template>
   <div class="h-full flex flex-col relative bg-[var(--bg-canvas)] detail-themed" :style="themeStyle" data-album-detail>
-    <header v-if="!isDesktop" class="sticky-bar" :class="{ 'sticky-glass': headerGlassActive }">
+    <!-- v2.5 flowing cover-colour background (breathing orbs over the
+         dominant-colour gradient; static under reduced-motion/low battery) -->
+    <FluidCoverBackground
+      v-if="coverPalette && !isDesktop"
+      :active="true"
+      :colors="coverPalette.fluidColors"
+      data-album-fluid-bg
+    />
+    <header v-if="!isDesktop" class="sticky-bar relative z-[1]" :class="{ 'sticky-glass': headerGlassActive }">
       <div class="h-11 px-3 flex items-center justify-between gap-2">
         <button
           type="button"
@@ -159,7 +168,7 @@ watch(albumId, () => void loadAlbum());
       </div>
     </header>
 
-    <div class="flex-1 am-scroll pb-48 relative" @scroll.passive="onScroll">
+    <div class="flex-1 am-scroll pb-48 relative z-[1]" @scroll.passive="onScroll">
       <!-- Apple Music Desktop Left-Cover Hero -->
       <DesktopPlaylistHero
         v-if="isDesktop"

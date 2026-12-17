@@ -38,6 +38,18 @@ const staticBgStyle = computed(() => {
 
 const docVisible = ref(typeof document === 'undefined' ? true : !document.hidden);
 
+// v2.5 degradation: reduced-motion or a low, discharging battery turns
+// the flowing orbs into the static mesh (same colours, no animation).
+const prefersReducedMotion = ref(false);
+const batterySaver = ref(false);
+const effectiveStatic = computed(
+  () => props.staticMode || prefersReducedMotion.value || batterySaver.value,
+);
+let reducedMotionQuery: MediaQueryList | null = null;
+function onReducedMotionChange() {
+  prefersReducedMotion.value = Boolean(reducedMotionQuery?.matches);
+}
+
 // Dual-buffer crossfading palette layers (A / B) so track changes NEVER hard-snap
 // CSS variables inside radial-gradient() — works smoothly even on Android 8-11 Chrome 80+!
 const layerAColors = ref<FluidQuad>([...targetColors.value] as FluidQuad);
@@ -79,16 +91,38 @@ function onVisibility() {
   docVisible.value = !document.hidden;
 }
 
-onMounted(() => document.addEventListener('visibilitychange', onVisibility));
+onMounted(() => {
+  document.addEventListener('visibilitychange', onVisibility);
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    onReducedMotionChange();
+    reducedMotionQuery.addEventListener?.('change', onReducedMotionChange);
+  }
+  const nav = typeof navigator !== 'undefined' ? (navigator as any) : null;
+  if (nav?.getBattery) {
+    void nav
+      .getBattery()
+      .then((battery: any) => {
+        const update = () => {
+          batterySaver.value = !battery.charging && battery.level <= 0.2;
+        };
+        update();
+        battery.addEventListener?.('levelchange', update);
+        battery.addEventListener?.('chargingchange', update);
+      })
+      .catch(() => {});
+  }
+});
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', onVisibility);
+  reducedMotionQuery?.removeEventListener?.('change', onReducedMotionChange);
   if (swapRaf) cancelAnimationFrame(swapRaf);
 });
 </script>
 
 <template>
   <!-- Ultra-lightweight single-layer static mesh for landscape 3D/Studio (saves ~340MB GPU tiles!) -->
-  <div v-if="staticMode" class="fluid-static-bg" :style="staticBgStyle" aria-hidden="true" data-fluid-static>
+  <div v-if="effectiveStatic" class="fluid-static-bg" :style="staticBgStyle" aria-hidden="true" data-fluid-static>
     <div class="fluid-scrim" />
   </div>
 
@@ -247,6 +281,12 @@ onUnmounted(() => {
     rgba(0, 0, 0, 0.14) 45%,
     rgba(0, 0, 0, 0.38) 100%
   );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb {
+    animation: none;
+  }
 }
 
 /* Keep GPU layers intact while paused so opening sheets over NowPlaying never triggers a texture-teardown flash */

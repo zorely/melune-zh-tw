@@ -70,6 +70,8 @@ import { isLocalSong, isRemoteStreamUri } from '@/services/playback/localOffline
 import AudioBadges from './AudioBadges.vue';
 import HrBadge from './HrBadge.vue';
 import { isHiResSpec } from '@/services/playback/hiResBadge';
+import { lyricPaletteFromCover } from '@/utils/lyricPalette';
+import { motionCoverNative } from '@/native/echoSystem';
 import MotionCover from './MotionCover.vue';
 import AlbumMetaLine from './AlbumMetaLine.vue';
 import { useUiStore } from '@/stores/ui';
@@ -151,6 +153,149 @@ const immersiveCover = ref(
     }
   })(),
 );
+
+// Immersive chrome (v2.5): no drag pill, no top return bar, no volume
+// row. Corner buttons auto-hide after a few seconds and reappear on a
+// cover tap; drag-down on the cover still dismisses the sheet, so the
+// user is never trapped without a way back.
+const chromeVisible = ref(true);
+let chromeHideTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearChromeHideTimer() {
+  if (chromeHideTimer) {
+    clearTimeout(chromeHideTimer);
+    chromeHideTimer = null;
+  }
+}
+
+function scheduleChromeAutoHide() {
+  clearChromeHideTimer();
+  if (!immersiveCover.value || ui.nowPlayingMode !== 'cover' || !player.isPlaying) return;
+  chromeHideTimer = setTimeout(() => {
+    chromeHideTimer = null;
+    if (immersiveCover.value && ui.nowPlayingMode === 'cover' && player.isPlaying) {
+      chromeVisible.value = false;
+    }
+  }, 3500);
+}
+
+function revealChrome() {
+  chromeVisible.value = true;
+  scheduleChromeAutoHide();
+}
+
+const immersiveChromeHidden = computed(
+  () => immersiveCover.value && ui.nowPlayingMode === 'cover' && !chromeVisible.value,
+);
+
+// Salt-Player-style long-press-play immersive mode (v2.5): long-pressing
+// the play button hides meta + controls entirely (pure cover/video);
+// any cover tap brings them back. Short press still toggles playback.
+const immersiveHudHidden = ref(false);
+let playLongPressTimer: ReturnType<typeof setTimeout> | null = null;
+let playLongPressFired = false;
+
+function onPlayPointerDown() {
+  playLongPressFired = false;
+  if (playLongPressTimer) clearTimeout(playLongPressTimer);
+  playLongPressTimer = setTimeout(() => {
+    playLongPressTimer = null;
+    playLongPressFired = true;
+    immersiveHudHidden.value = !immersiveHudHidden.value;
+    chromeVisible.value = !immersiveHudHidden.value;
+    echoSystem.haptic('medium');
+  }, 550);
+}
+
+function onPlayPointerUp() {
+  if (playLongPressTimer) {
+    clearTimeout(playLongPressTimer);
+    playLongPressTimer = null;
+  }
+}
+
+function onPlayClick() {
+  if (playLongPressFired) {
+    playLongPressFired = false;
+    return;
+  }
+  player.togglePlay();
+}
+
+// Fullscreen motion backdrop (v2.5): native video behind the WebView.
+// Ready only after the native first frame, so the static cover + fluid
+// background stay up as the poster until video is really showing.
+const motionBackdropReady = ref(false);
+const motionBackdropWanted = computed(
+  () =>
+    immersiveCover.value &&
+    ui.nowPlayingMode === 'cover' &&
+    Boolean(motionCoverSrc.value) &&
+    !isLandscape.value &&
+    !isTabletLandscapeSplit.value,
+);
+
+watch([motionCoverSrc, motionBackdropWanted, () => ui.nowPlayingOpen], () => {
+  motionBackdropReady.value = false;
+});
+
+watch(motionBackdropReady, (ready) => {
+  if (typeof document !== 'undefined') {
+    document.documentElement.classList.toggle('np-motion-backdrop', ready);
+  }
+});
+
+onMounted(() => {
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', handleViewportResize);
+    window.addEventListener('orientationchange', handleViewportResize);
+  }
+});
+
+// Track active landscape sub-mode / opacity so opaque plugin stages pause hidden FluidCoverBackground (saves GPU!)
+const activeLandscapeMode = ref<'studio' | 'mosaic' | 'coverflow'>('studio');
+const activeLandscapeOpaque = ref(false);
+
+// Shared Chorus Climax marker unified from player store (KuGou climax -> native acoustic -> lyric/golden fallback)
+const climaxRange = computed(() => player.climaxRange);
+
+// Adjacent queue songs for 3-slot ring cover carousel
+const prevQueueSong = computed(() => {
+  const len = player.queue.length;
+  if (len <= 1 || player.currentIndex < 0) return null;
+  return player.queue[(player.currentIndex - 1 + len) % len] || null;
+});
+
+const nextQueueSong = computed(() => {
+  if (player.upcomingNextSong) return player.upcomingNextSong;
+  const len = player.queue.length;
+  if (len <= 1 || player.currentIndex < 0) return null;
+  return player.queue[(player.currentIndex + 1) % len] || null;
+});
+
+// Preload adjacent tracks' motion covers (v2.5 loading optimisation):
+// the native side prepares the next cover in a paused second player.
+watch(
+  () => [
+    ui.nowPlayingOpen,
+    settings.motionCoverEnabled,
+    prevQueueSong.value?.motionCover,
+    nextQueueSong.value?.motionCover,
+  ],
+  ([open, enabled, prevSrc, nextSrc]) => {
+    if (!open || !enabled) return;
+    if (typeof nextSrc === 'string' && nextSrc) motionCoverNative.preload(nextSrc);
+    else if (typeof prevSrc === 'string' && prevSrc) motionCoverNative.preload(prevSrc);
+  },
+);
+
+// Cover-adaptive lyric ink for DOM lyric surfaces (canvas uses the same).
+const lyricPalette = computed(() => lyricPaletteFromCover(player.palette));
+const lyricPaletteStyle = computed(() => ({
+  '--np-lyric-active': lyricPalette.value.activeCss,
+  '--np-lyric-upcoming': lyricPalette.value.upcomingCss,
+  '--np-lyric-sub': lyricPalette.value.subCss,
+}));
 
 function toggleImmersiveCover() {
   immersiveCover.value = !immersiveCover.value;
@@ -410,34 +555,6 @@ watch([renderedLandscape, isTabletLandscapeSplit], ([nextLand, nextSplit]) => {
   } else {
     detachSlotObserver();
   }
-});
-
-onMounted(() => {
-  if (typeof window !== 'undefined') {
-    window.addEventListener('resize', handleViewportResize);
-    window.addEventListener('orientationchange', handleViewportResize);
-  }
-});
-
-// Track active landscape sub-mode / opacity so opaque plugin stages pause hidden FluidCoverBackground (saves GPU!)
-const activeLandscapeMode = ref<'studio' | 'mosaic' | 'coverflow'>('studio');
-const activeLandscapeOpaque = ref(false);
-
-// Shared Chorus Climax marker unified from player store (KuGou climax -> native acoustic -> lyric/golden fallback)
-const climaxRange = computed(() => player.climaxRange);
-
-// Adjacent queue songs for 3-slot ring cover carousel
-const prevQueueSong = computed(() => {
-  const len = player.queue.length;
-  if (len <= 1 || player.currentIndex < 0) return null;
-  return player.queue[(player.currentIndex - 1 + len) % len] || null;
-});
-
-const nextQueueSong = computed(() => {
-  if (player.upcomingNextSong) return player.upcomingNextSong;
-  const len = player.queue.length;
-  if (len <= 1 || player.currentIndex < 0) return null;
-  return player.queue[(player.currentIndex + 1) % len] || null;
 });
 
 // Background pre-decode adjacent covers into shared decodedUrlCache so frame 1 of swipe & post-commit handoff are 100% crisp
@@ -1466,6 +1583,12 @@ const liveLyricLine = computed(() => {
     words: wordsMatch
       ? words.map((w) => ({ text: w.text, sung: tMs >= w.startMs }))
       : null,
+    // v2.5: pronunciation / translation sub-lines ride along when the
+    // TTML track carries them (same toggles as the lyrics page).
+    romanization:
+      settings.showRomanization && line.romanization?.trim() ? line.romanization.trim() : '',
+    translation:
+      settings.showTranslation && line.translation?.trim() ? line.translation.trim() : '',
   };
 });
 
@@ -1520,6 +1643,7 @@ watch(
 watch(
   () => ui.nowPlayingMode,
   (mode) => {
+    revealChrome();
     if (mode === 'lyrics') {
       revealLyricsHud(true);
     } else {
@@ -1532,6 +1656,12 @@ watch(
 watch(
   () => player.isPlaying,
   (playing) => {
+    if (!playing) {
+      chromeVisible.value = true;
+      clearChromeHideTimer();
+    } else {
+      scheduleChromeAutoHide();
+    }
     if (ui.nowPlayingMode !== 'lyrics') return;
     if (!playing) {
       revealLyricsHud(false);
@@ -1574,6 +1704,10 @@ onUnmounted(() => {
   cancelRingUnfreezeRafs();
   clearPendingCommitCenterLock();
   clearLyricsHideTimer();
+  clearChromeHideTimer();
+  if (typeof document !== 'undefined') {
+    document.documentElement.classList.remove('np-motion-backdrop');
+  }
   cancelQueueDrag();
   if (heartBurstTimer) clearTimeout(heartBurstTimer);
 });
@@ -1776,6 +1910,8 @@ function onCoverTouchEnd(e: TouchEvent) {
     }
     dragOffsetY.value = 0;
   } else if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+    immersiveHudHidden.value = false;
+    revealChrome();
     const now = Date.now();
     if (now - lastCoverTapAt < 290 && player.currentSong) {
       lastCoverTapAt = 0;
@@ -1904,9 +2040,10 @@ function handleClearQueue() {
 const fluidBgActive = computed(
   () =>
     ui.nowPlayingOpen &&
-    !isLandscape.value &&
+    // v2.5 flowing cover background also runs in landscape studio and
+    // on the lyrics page (opaque mosaic/coverflow stages pause it via
+    // activeLandscapeOpaque at the template).
     !ui.portraitCoverWallOpen &&
-    ui.nowPlayingMode !== 'lyrics' &&
     !ui.audioEffectSheetOpen &&
     !ui.commentsSheetSong &&
     !ui.actionSheetSong &&
@@ -1978,12 +2115,22 @@ onUnmounted(() => {
       v-if="ui.nowPlayingOpen && player.currentSong"
       class="np-overlay"
       :class="{ 'is-dragging': isDraggingSheet, 'is-landscape': isLandscape }"
-      :style="overlayDragStyle"
+      :style="[overlayDragStyle, lyricPaletteStyle]"
     >
+      <!-- Blurred cover extension (v2.5 Duo landscape): the artwork's
+           own colours bleed across the whole screen behind both columns. -->
+      <div
+        v-if="displayedCoverUrl && renderedLandscape && activeLandscapeMode === 'studio'"
+        class="np-cover-blur-bg"
+        :style="{ backgroundImage: `url(${displayedCoverUrl})` }"
+        data-np-cover-blur-bg
+        aria-hidden="true"
+      />
       <FluidCoverBackground
+        v-if="!motionBackdropReady"
         :active="fluidBgActive && !(renderedLandscape && activeLandscapeOpaque)"
         :colors="player.palette.fluidColors"
-        :static-mode="renderedLandscape"
+        :static-mode="renderedLandscape && activeLandscapeMode !== 'studio'"
       />
 
       <!-- Choreographed Rotation Stage (smooth dissolve -> Crossfade rotate -> single-shot mount & spring reveal) -->
@@ -2004,9 +2151,19 @@ onUnmounted(() => {
         />
 
         <!-- ==================== PORTRAIT STAGE (Direct-DOM 3-Slot Ring + Hero Morph) ==================== -->
-        <div v-else-if="!isTabletLandscapeSplit" class="np-content" :class="{ 'is-immersive': immersiveCover }">
+        <div
+          v-else-if="!isTabletLandscapeSplit"
+          class="np-content"
+          :class="{
+            'is-immersive': immersiveCover,
+            'is-motion-backdrop': motionBackdropReady,
+            'is-hud-hidden': immersiveHudHidden,
+          }"
+        >
         <div
           class="np-handle-area"
+          :class="{ 'is-chrome-hidden': immersiveChromeHidden, 'is-immersive-cover': immersiveCover && ui.nowPlayingMode === 'cover' }"
+          data-np-handle-area
           @click="ui.nowPlayingOpen = false"
           @touchstart.passive="onHandleTouchStart"
           @touchmove.passive="onHandleTouchMove"
@@ -2032,7 +2189,10 @@ onUnmounted(() => {
             <Icon :icon="iconMoon" class="w-3.5 h-3.5" />
             <span class="tabular-nums">{{ player.sleepTimerBadge }}</span>
           </button>
-          <div v-else class="np-handle" />
+          <!-- v2.5: no drag pill in immersive fullscreen; drag-down on
+               the cover itself (or a tap to reveal chrome, then the top
+               area) still dismisses. Square/lyrics modes keep the pill. -->
+          <div v-else-if="!immersiveCover || ui.nowPlayingMode !== 'cover'" class="np-handle" data-np-drag-pill />
           <button
             v-if="ui.nowPlayingMode === 'cover' && plugins.hasLandscapeCapability && plugins.isPlayerShortcutVisible('melune-folia')"
             type="button"
@@ -2085,6 +2245,8 @@ onUnmounted(() => {
                 v-if="slotId === centerSlotId && motionCoverSrc"
                 :src="motionCoverSrc"
                 :active="motionCoverActive"
+                :backdrop="motionBackdropWanted"
+                @ready="motionBackdropReady = motionBackdropWanted"
               />
 
               <div
@@ -2121,6 +2283,7 @@ onUnmounted(() => {
             v-if="ui.nowPlayingMode === 'cover'"
             type="button"
             class="np-cover-style-toggle np-glass-chip am-tap"
+            :class="{ 'is-chrome-hidden': immersiveChromeHidden }"
             :aria-label="t('np.landscapeArtCover')"
             :aria-pressed="immersiveCover"
             data-np-cover-style-toggle
@@ -2481,9 +2644,10 @@ onUnmounted(() => {
         <div
           class="np-controls"
           :class="{
-            'is-immersive-hidden': isLyricsImmersive,
+            'is-immersive-hidden': isLyricsImmersive || immersiveHudHidden,
             'is-lyrics-backdrop': ui.nowPlayingMode === 'lyrics',
           }"
+          data-np-controls
         >
           <div class="px-1">
             <div
@@ -2574,7 +2738,12 @@ onUnmounted(() => {
               type="button"
               class="np-play-btn np-transport-btn"
               :aria-label="player.isPlaying ? t('player.pause') : t('common.play')"
-              @click="player.togglePlay()"
+              data-np-play-btn
+              @pointerdown="onPlayPointerDown"
+              @pointerup="onPlayPointerUp"
+              @pointercancel="onPlayPointerUp"
+              @pointerleave="onPlayPointerUp"
+              @click="onPlayClick"
             >
               <Transition name="np-play-swap" mode="out-in">
                 <Icon
@@ -2627,10 +2796,25 @@ onUnmounted(() => {
               >{{ word.text }}</span>
             </span>
             <span v-else-if="liveLyricLine" class="np-live-lyric-text is-sung">{{ liveLyricLine.text }}</span>
+            <span
+              v-if="liveLyricLine?.romanization"
+              class="np-live-lyric-sub"
+              data-np-live-lyric-romanization
+            >{{ liveLyricLine.romanization }}</span>
+            <span
+              v-if="liveLyricLine?.translation"
+              class="np-live-lyric-sub"
+              data-np-live-lyric-translation
+            >{{ liveLyricLine.translation }}</span>
           </button>
 
-          <!-- Apple-Music-style volume row: speaker icons + thin slider -->
-          <div class="np-volume-row" data-np-volume-row>
+          <!-- Apple-Music-style volume row (v2.5: removed from the
+               immersive fullscreen page; square/lyrics/queue keep it) -->
+          <div
+            v-if="!immersiveCover || ui.nowPlayingMode !== 'cover'"
+            class="np-volume-row"
+            data-np-volume-row
+          >
             <Icon
               :icon="npVolume <= 0.001 ? iconVolume3 : iconVolume2"
               class="w-[18px] h-[18px] shrink-0 text-white/55"
@@ -2856,6 +3040,10 @@ onUnmounted(() => {
                 </div>
               </div>
 
+              <div class="text-white/85" data-np-tablet-badges>
+                <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" show-spec hide-hi-res />
+              </div>
+
               <!-- Scrubber -->
               <div class="w-full">
                 <div
@@ -2922,6 +3110,34 @@ onUnmounted(() => {
                 <button type="button" class="np-skip-btn np-transport-btn np-skip-next" :aria-label="t('player.next')" @click="player.next()">
                   <Icon :icon="iconPlayerTrackNextFilled" class="w-8 h-8" />
                 </button>
+              </div>
+
+              <div class="np-volume-row" data-np-tablet-volume-row>
+                <Icon
+                  :icon="npVolume <= 0.001 ? iconVolume3 : iconVolume2"
+                  class="w-[18px] h-[18px] shrink-0 text-white/55"
+                  aria-hidden="true"
+                />
+                <div
+                  class="np-volume-hit"
+                  role="slider"
+                  tabindex="0"
+                  :aria-label="t('desktop.dock.volume')"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  :aria-valuenow="Math.round(npVolume * 100)"
+                  data-np-tablet-volume-slider
+                  @pointerdown="onNpVolumePointerDown"
+                  @pointermove="onNpVolumePointerMove"
+                  @pointerup="onNpVolumePointerEnd"
+                  @pointercancel="onNpVolumePointerEnd"
+                  @keydown="onNpVolumeKeydown"
+                >
+                  <div class="np-volume-track" :class="{ 'is-dragging': npVolumeDragging }">
+                    <div class="np-volume-fill" :style="{ width: `${npVolume * 100}%` }" />
+                  </div>
+                </div>
+                <Icon :icon="iconVolume" class="w-[22px] h-[22px] shrink-0 text-white/55" aria-hidden="true" />
               </div>
 
               <!-- Tablet Footer Tools (Right column owns Lyrics/Queue switcher — zero duplicate buttons!) -->
@@ -4029,5 +4245,102 @@ onUnmounted(() => {
   border-radius: 26px;
   background: rgba(255, 255, 255, 0.06);
   border: 0.5px solid rgba(255, 255, 255, 0.12);
+}
+
+/* ==================== v2.5 IMMERSIVE CHROME / BACKDROP / DUO ==================== */
+/* Blurred cover colours bleed across the landscape screen (Duo). */
+.np-cover-blur-bg {
+  position: absolute;
+  inset: -12%;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(64px) saturate(170%) brightness(0.72);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+/* Corner chrome auto-hide: fade + slide, taps pass through while hidden
+   (the cover tap that reveals them lands on the artwork). */
+.np-handle-area,
+.np-cover-style-toggle {
+  transition:
+    opacity 320ms ease,
+    transform 320ms var(--spring-ease);
+}
+.np-handle-area.is-chrome-hidden,
+.np-cover-style-toggle.is-chrome-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, -10px, 0);
+}
+.np-cover-style-toggle.is-chrome-hidden {
+  transform: translate3d(10px, -10px, 0);
+}
+/* Immersive cover: the top area is a transparent tap/drag zone only —
+   no return bar, no pill (drag-down on cover dismisses). */
+.np-handle-area.is-immersive-cover {
+  height: 30px;
+}
+
+/* Motion backdrop ready: static artwork + fluid layers step aside so
+   the behind-WebView video is the fullscreen picture; the scrim
+   becomes a pure gradient (no backdrop blur over sharp video). */
+.np-content.is-motion-backdrop .np-shared-artwork {
+  background: transparent;
+  box-shadow: none;
+}
+.np-content.is-motion-backdrop .np-shared-artwork .art-layer {
+  opacity: 0;
+}
+.np-content.is-motion-backdrop .np-immersive-scrim {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 8, 12, 0) 0%,
+    rgba(8, 8, 12, 0.12) 34%,
+    rgba(8, 8, 12, 0.55) 68%,
+    rgba(8, 8, 12, 0.88) 100%
+  );
+}
+/* Paused: the slot shrink transform moves the anchor rect, so the
+   native video card shrinks with it over the dark window backdrop. */
+
+/* Live lyric: cover-adaptive ink + pronunciation/translation sub-lines. */
+.np-live-lyric {
+  flex-direction: column;
+  height: auto;
+  min-height: 26px;
+  gap: 1px;
+}
+.np-live-lyric-text .is-sung,
+.np-live-lyric-text.is-sung {
+  color: var(--np-lyric-active, rgba(255, 255, 255, 0.96));
+}
+.np-live-lyric-text .is-upcoming {
+  color: var(--np-lyric-upcoming, rgba(255, 255, 255, 0.42));
+}
+.np-live-lyric-sub {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--np-lyric-sub, rgba(255, 255, 255, 0.62));
+}
+/* Volume row gone in immersive: meta sits closer to the transport. */
+.np-content.is-immersive .np-cover-stage {
+  padding-bottom: calc(var(--safe-bottom) + 202px);
+}
+
+.np-content.is-hud-hidden .np-pane-cover .np-meta-row {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 320ms ease;
 }
 </style>

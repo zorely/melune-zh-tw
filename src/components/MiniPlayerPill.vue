@@ -60,6 +60,17 @@ const subtitleText = computed(() => {
   if (player.isBuffering) {
     return t('player.buffering');
   }
+  // Salt-Player-style mini-bar lyric (v2.5): while playing, the subtitle
+  // becomes the current lyric line; artist returns when paused/no lyrics.
+  if (player.isPlaying && player.lyrics.lines.length) {
+    const tMs = player.currentTimeMs + 120;
+    let line = '';
+    for (const l of player.lyrics.lines) {
+      if (l.startMs <= tMs) line = l.text;
+      else break;
+    }
+    if (line.trim()) return line.trim();
+  }
   return player.currentDisplayArtist || '';
 });
 
@@ -203,7 +214,7 @@ function onTouchCancel() {
               :icon="iconRefresh"
               class="w-3 h-3 animate-spin shrink-0"
             />
-            <span class="truncate">{{ subtitleText }}</span>
+            <span class="truncate" data-mini-subtitle>{{ subtitleText }}</span>
           </div>
         </div>
       </div>

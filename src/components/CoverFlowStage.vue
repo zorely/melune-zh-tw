@@ -18,6 +18,9 @@ import {
   type CoverFlowProjectionOptions,
 } from '@/utils/heroMorph';
 import { usePlayerStore } from '@/stores/player';
+import { useSettingsStore } from '@/stores/settings';
+import { isLocalSong } from '@/services/playback/localOfflineGuard';
+import MotionCover from './MotionCover.vue';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 
@@ -27,6 +30,7 @@ const props = defineProps<{
 }>();
 
 const player = usePlayerStore();
+const settings = useSettingsStore();
 const { t } = useI18n();
 
 const stageRef = ref<HTMLElement | null>(null);
@@ -59,13 +63,19 @@ function wakeControls(autoHide = true) {
 }
 
 const focusedQualityBadge = computed(() => {
-  if (!isFocusedCurrent.value || !player.sourceTag) return '';
-  const tag = String(player.sourceTag).trim();
-  if (/flac|無損|sq|hires|hi-res|ape|wav/i.test(tag) && !tag.includes('無損')) {
-    return `${tag.toUpperCase()} 無損`;
-  }
-  return tag;
+  if (!isFocusedCurrent.value) return '';
+  // v2.5: actual spec label (ALAC 24位元/48kHz · 輸出 float32), never
+  // the raw generic tag (本地無損 ALAC).
+  return player.displaySourceTag || '';
 });
+
+// v2.5: the centred card plays its album motion cover (one native
+// overlay, centre only, so the 3D wall stays cheap). Active only while
+// the card is settled at centre; the overlay rect tracks the card.
+function centerMotionSrc(song: (typeof player.queue)[number]): string {
+  if (!settings.motionCoverEnabled || !song?.motionCover || !isLocalSong(song)) return '';
+  return song.motionCover;
+}
 
 const CARD_FALLBACK_COLORS: readonly string[] = [
   '#232b42',
@@ -610,6 +620,12 @@ onUnmounted(() => {
             <Icon :icon="iconMusic" class="w-14 h-14 text-white/35" />
           </div>
 
+          <MotionCover
+            v-if="slot.index === centerIndex && centerMotionSrc(slot.song)"
+            :src="centerMotionSrc(slot.song)"
+            :active="active"
+            data-coverflow-motion-cover
+          />
           <div data-cf-shade-l class="cf-shade-l" />
           <div data-cf-shade-r class="cf-shade-r" />
           <div data-cf-rim class="cf-card-rim" />
@@ -633,7 +649,7 @@ onUnmounted(() => {
       <div class="cf-meta-block">
         <div class="flex items-center justify-center min-w-0">
           <span class="text-[16.5px] font-bold text-white truncate max-w-[54vw] leading-tight">
-            {{ focusedSong.title }}
+            {{ player.displayTextOf(focusedSong.title) }}
           </span>
           <span
             v-if="focusedQualityBadge"
@@ -643,8 +659,8 @@ onUnmounted(() => {
           </span>
         </div>
         <div class="text-[12px] text-white/68 truncate mt-1 leading-tight">
-          {{ focusedSong.artist }}
-          <span v-if="focusedSong.album" class="opacity-70"> · {{ focusedSong.album }}</span>
+          {{ player.displayTextOf(focusedSong.artist) }}
+          <span v-if="focusedSong.album" class="opacity-70"> · {{ player.displayTextOf(focusedSong.album) }}</span>
           <span class="opacity-55 ml-2 tabular-nums">{{ centerIndex + 1 }} / {{ player.queue.length }}</span>
         </div>
       </div>

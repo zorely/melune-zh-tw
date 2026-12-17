@@ -36,7 +36,7 @@ const props = withDefaults(
 const isHiRes = computed(() => isHiResSpec(props.spec));
 const showHiRes = computed(() => isHiRes.value && !props.hideHiRes);
 const purchaseLabel = computed(() => purchaseBadgeLabel(props.song));
-const atmosLabel = computed(() => (props.hideAtmos ? null : atmosBadgeLabel(props.song)));
+const atmosLabel = computed(() => (props.hideAtmos ? null : atmosBadgeLabel(props.song, props.spec)));
 const surroundLabel = computed(() =>
   props.showSpec || atmosLabel.value ? surroundSpecLabel(props.song, props.spec) : '',
 );

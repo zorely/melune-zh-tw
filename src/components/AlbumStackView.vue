@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 import HrBadge from './HrBadge.vue';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
+import MotionCover from './MotionCover.vue';
 
 export interface AlbumStackItem {
   id: string;
@@ -12,6 +13,8 @@ export interface AlbumStackItem {
   /** Album-level badges (utils/albumBadges policy), set by the caller. */
   isHr?: boolean;
   isDolbyAtmos?: boolean;
+  /** Local album-folder motion-cover video URI (centre slab plays it). */
+  motionCover?: string;
 }
 
 const props = withDefaults(
@@ -175,6 +178,12 @@ onMounted(() => {
               @load="sampleSpineColor(item)"
             />
             <span v-else class="album-slab-placeholder">{{ spineText(item) }}</span>
+            <MotionCover
+              v-if="item.motionCover && Math.abs(index - centerIndex) <= 0.5"
+              :src="item.motionCover"
+              :active="Math.abs(index - centerIndex) <= 0.08"
+              data-stack-motion-cover
+            />
             <span v-if="item.isHr || item.isDolbyAtmos" class="album-slab-badges">
               <DolbyAtmosBadge v-if="item.isDolbyAtmos" data-stack-atmos-badge />
               <HrBadge v-if="item.isHr" data-stack-hr-badge />

@@ -849,7 +849,8 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                 .put("outputSampleRate", snap.outputSampleRate)
                 .put("trackSeq", snap.trackSeq)
                 .put("outputBitDepth", snap.outputBitDepth)
-                .put("outputIsFloat", snap.outputIsFloat),
+                .put("outputIsFloat", snap.outputIsFloat)
+                .put("isDolbyAtmos", snap.isDolbyAtmos),
         )
     }
 
@@ -1278,6 +1279,7 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
         trackSeq: Int,
         outputBitDepth: Int,
         outputIsFloat: Boolean,
+        isDolbyAtmos: Boolean,
     ) {
         notifyListeners(
             "audioSpec",
@@ -1290,7 +1292,8 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                 .put("outputSampleRate", outputSampleRate)
                 .put("trackSeq", trackSeq)
                 .put("outputBitDepth", outputBitDepth)
-                .put("outputIsFloat", outputIsFloat),
+                .put("outputIsFloat", outputIsFloat)
+                .put("isDolbyAtmos", isDolbyAtmos),
         )
     }
 }

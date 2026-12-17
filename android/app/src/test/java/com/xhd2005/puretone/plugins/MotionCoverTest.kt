@@ -74,6 +74,22 @@ class MotionCoverTest {
     }
 
     @Test
+    fun smallestAdequateRenditionLoadsFirst() {
+        // v2.5 loading: among mid-size renditions the smallest wins;
+        // a tiny thumbnail-sized file does not beat a 1080p-class one.
+        val mb = 1024L * 1024L
+        val chosen = MotionCover.choose(
+            listOf(
+                candidate("1440.mp4", 23L * mb),
+                candidate("1080.mp4", 13L * mb),
+                candidate("486.mp4", 2L * mb),
+                candidate("thumb.mp4", 300L * 1024L),
+            ),
+        )
+        assertEquals("1080.mp4", chosen?.displayName)
+    }
+
+    @Test
     fun explicitCoverNameBeatsSizeTier() {
         val chosen = MotionCover.choose(
             listOf(

@@ -158,6 +158,8 @@ function mediaGridShelfItems(blk: MediaGridBlock): AlbumShelfItem[] {
     name: item.title,
     subtitle: item.subtitle || '',
     coverUrl: item.coverUrl || '',
+    // v2.5: centre album plays its motion cover in shelf/stack modes.
+    motionCover: settings.motionCoverEnabled ? item.motionCover || undefined : undefined,
   }));
 }
 function openMediaGridShelfItem(blk: MediaGridBlock, shelfItem: AlbumShelfItem) {
@@ -631,7 +633,7 @@ onUnmounted(() => {
               </div>
               <AlbumStackView
                 v-else-if="!blk.circle && settings.albumDisplayMode === 'stack'"
-                :items="mediaGridShelfItems(blk).map((p) => ({ id: p.id, name: p.name, artist: p.subtitle || '', coverUrl: p.coverUrl }))"
+                :items="mediaGridShelfItems(blk).map((p) => ({ id: p.id, name: p.name, artist: p.subtitle || '', coverUrl: p.coverUrl, motionCover: p.motionCover }))"
                 data-local-library-stack
                 @select="(item) => openMediaGridShelfItem(blk, item)"
               />

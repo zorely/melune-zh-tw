@@ -131,7 +131,8 @@ class SwitchingAudioSink(
         usbSink.setAudioAttributes(audioAttributes)
     }
 
-    override fun getAudioAttributes(): AudioAttributes = activeSink.getAudioAttributes()
+    override fun getAudioAttributes(): AudioAttributes =
+        activeSink.getAudioAttributes() ?: AudioAttributes.DEFAULT
 
     override fun setAudioSessionId(audioSessionId: Int) {
         systemSink.setAudioSessionId(audioSessionId)

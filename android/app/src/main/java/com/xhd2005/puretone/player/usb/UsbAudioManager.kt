@@ -282,10 +282,11 @@ class UsbAudioManager(private val appContext: Context) {
         // >1023-byte packets or 24-bit/192k alt settings). Default HS,
         // which matches virtually every USB-C DAC dongle.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // UsbDevice.getSpeed() / USB_SPEED_* are not in the compile SDK
+            // stubs for this AGP; read via reflection (3=high,5=super,6=super+).
             return runCatching {
-                device.speed == UsbConstants.USB_SPEED_HIGH ||
-                    device.speed == UsbConstants.USB_SPEED_SUPER ||
-                    device.speed == UsbConstants.USB_SPEED_SUPER_PLUS
+                val speed = device.javaClass.getMethod("getSpeed").invoke(device) as? Int ?: 3
+                speed >= 3
             }.getOrDefault(true)
         }
         return true

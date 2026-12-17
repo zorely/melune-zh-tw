@@ -37,12 +37,8 @@ import KrcLyricsView from './KrcLyricsView.vue';
 import MotionCover from './MotionCover.vue';
 import AudioBadges from './AudioBadges.vue';
 import HrBadge from './HrBadge.vue';
-import { isHiResSpec } from '@/services/playback/hiResBadge';
+import { isGenericQualityTag, isHiResSpec } from '@/services/playback/hiResBadge';
 import { isLocalSong } from '@/services/playback/localOfflineGuard';
-import { echoPlayer } from '@/native/echoPlayer';
-import iconVolume from '@iconify/icons-tabler/volume';
-import iconVolume2 from '@iconify/icons-tabler/volume-2';
-import iconVolume3 from '@iconify/icons-tabler/volume-3';
 const CoverFlowStage = defineAsyncComponent(() => import('./CoverFlowStage.vue'));
 const FoliaCanvasMosaicStage = defineAsyncComponent(() => import('./FoliaCanvasMosaicStage.vue'));
 
@@ -548,43 +544,22 @@ const playModeLabel = computed(() => {
   return t('np.mode.sequence');
 });
 
-// v2.5 Duo landscape: motion cover on the left card, actual-spec label
-// (not the raw generic tag), HR/Atmos badges, and a volume row.
+// Duo landscape: motion cover on the left card; spec shown once as the
+// line under the artist (v2.6.1 — no spec pill beside the title, HR
+// badge right after the title, no volume row like immersive portrait).
 const motionCoverSrc = computed(() => {
   const song = player.currentSong;
   if (!settings.motionCoverEnabled || !song?.motionCover || !isLocalSong(song)) return '';
   return song.motionCover;
 });
 const currentIsHr = computed(() => isHiResSpec(player.displayAudioSpec));
-
-const lsVolume = ref(1);
-const lsVolumeDragging = ref(false);
-let lsVolumeLastSent = -1;
-function applyLsVolume(next: number) {
-  const clean = Math.max(0, Math.min(1, Math.round(next * 100) / 100));
-  lsVolume.value = clean;
-  if (clean !== lsVolumeLastSent) {
-    lsVolumeLastSent = clean;
-    void echoPlayer.setVolume(clean);
-  }
-}
-function lsVolumeFromPointer(e: PointerEvent): number {
-  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  return rect.width <= 0 ? lsVolume.value : (e.clientX - rect.left) / rect.width;
-}
-function onLsVolumePointerDown(e: PointerEvent) {
-  e.stopPropagation();
-  lsVolumeDragging.value = true;
-  (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-  applyLsVolume(lsVolumeFromPointer(e));
-  revealHud(true);
-}
-function onLsVolumePointerMove(e: PointerEvent) {
-  if (lsVolumeDragging.value) applyLsVolume(lsVolumeFromPointer(e));
-}
-function onLsVolumePointerEnd() {
-  lsVolumeDragging.value = false;
-}
+// Special source tags (song effects, trial clips…) still show beside the
+// title; generic quality/spec tags do not — the spec line below carries
+// that information once.
+const specialSourceTag = computed(() => {
+  const tag = player.displaySourceTag;
+  return tag && !isGenericQualityTag(tag) ? tag : '';
+});
 
 const visibleQueueItems = computed(() => {
   const win = computeQueueWindow(player.queue.length, player.currentIndex, 12, 40);
@@ -796,16 +771,16 @@ onUnmounted(() => {
             <div class="flex items-center justify-between gap-2 min-w-0">
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="text-[14.5px] font-bold text-white truncate leading-tight">
+                  <span class="text-[14.5px] font-bold text-white truncate leading-tight min-w-0">
                     {{ player.currentDisplayTitle }}
                   </span>
+                  <HrBadge v-if="currentIsHr" class="shrink-0" data-landscape-hr-badge />
                   <span
-                    v-if="player.displaySourceTag"
+                    v-if="specialSourceTag"
                     class="px-1.5 py-0.5 rounded-[5px] bg-white/15 text-white/90 text-[9px] font-semibold shrink-0 inline-flex items-center gap-1"
-                    data-landscape-spec-label
+                    data-landscape-source-tag
                   >
-                    {{ player.displaySourceTag }}
-                    <HrBadge v-if="currentIsHr" data-landscape-hr-badge />
+                    {{ specialSourceTag }}
                   </span>
                 </div>
                 <button
@@ -817,7 +792,7 @@ onUnmounted(() => {
                   <Icon :icon="iconChevronRight" class="w-3 h-3 opacity-60 shrink-0" />
                 </button>
                 <div class="text-white/85" data-landscape-badges>
-                  <AudioBadges :spec="player.displayAudioSpec" :song="player.currentSong" show-spec hide-hi-res />
+                  <AudioBadges :spec="player.displayAudioSpec" :song="player.currentSong" spec-line hide-hi-res />
                 </div>
               </div>
               <div class="flex items-center gap-1 shrink-0">
@@ -897,32 +872,6 @@ onUnmounted(() => {
               </button>
             </div>
 
-            <div class="ls-volume-row" data-landscape-volume-row>
-              <Icon
-                :icon="lsVolume <= 0.001 ? iconVolume3 : iconVolume2"
-                class="w-4 h-4 shrink-0 text-white/55"
-                aria-hidden="true"
-              />
-              <div
-                class="ls-volume-hit"
-                role="slider"
-                tabindex="0"
-                :aria-label="t('desktop.dock.volume')"
-                aria-valuemin="0"
-                aria-valuemax="100"
-                :aria-valuenow="Math.round(lsVolume * 100)"
-                data-landscape-volume-slider
-                @pointerdown="onLsVolumePointerDown"
-                @pointermove="onLsVolumePointerMove"
-                @pointerup="onLsVolumePointerEnd"
-                @pointercancel="onLsVolumePointerEnd"
-              >
-                <div class="ls-volume-track" :class="{ 'is-dragging': lsVolumeDragging }">
-                  <div class="ls-volume-fill" :style="{ width: `${lsVolume * 100}%` }" />
-                </div>
-              </div>
-              <Icon :icon="iconVolume" class="w-[18px] h-[18px] shrink-0 text-white/55" aria-hidden="true" />
-            </div>
           </div>
         </div>
 
@@ -1428,34 +1377,4 @@ onUnmounted(() => {
   transform: scale3d(0.92, 0.92, 1);
 }
 
-.ls-volume-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 2px;
-}
-.ls-volume-hit {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 0;
-  cursor: pointer;
-  touch-action: none;
-  user-select: none;
-  outline: none;
-}
-.ls-volume-track {
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.25);
-  overflow: hidden;
-  transition: height 180ms var(--spring-ease);
-}
-.ls-volume-track.is-dragging {
-  height: 8px;
-}
-.ls-volume-fill {
-  height: 100%;
-  background: rgba(255, 255, 255, 0.94);
-  border-radius: 999px;
-}
 </style>

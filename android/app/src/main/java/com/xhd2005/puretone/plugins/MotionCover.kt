@@ -95,4 +95,64 @@ object MotionCover {
         "mov" -> 1
         else -> 2 // webm
     }
+
+    /**
+     * Effective display aspect (w/h) of a video frame: pixel aspect ratio
+     * applied, 90/270 rotation metadata swaps the axes. 0 when unknown.
+     */
+    fun effectiveAspect(
+        width: Int,
+        height: Int,
+        pixelWidthHeightRatio: Float,
+        rotationDeg: Int,
+    ): Float {
+        if (width <= 0 || height <= 0) return 0f
+        val par = if (pixelWidthHeightRatio > 0f) pixelWidthHeightRatio else 1f
+        var aspect = width * par / height
+        if (rotationDeg == 90 || rotationDeg == 270) aspect = 1f / aspect
+        return aspect
+    }
+
+    data class AspectFillLayout(
+        /** TextureView layout size (pre-rotation axes). */
+        val layoutWidthPx: Int,
+        val layoutHeightPx: Int,
+        /** On-screen size after rotation: always covers the container. */
+        val visualWidthPx: Int,
+        val visualHeightPx: Int,
+    )
+
+    /**
+     * Aspect-fill (object-fit: cover) layout: the smallest rect with the
+     * video's aspect that fully covers the container, centered by the
+     * parent's gravity; overflow is cropped by the container clip. Never
+     * letterboxes, never stretches. Ceil (not round) so a fractional
+     * pixel can never leave a 1px uncovered edge. Null when the video
+     * aspect or container size is not known yet.
+     */
+    fun aspectFillLayout(
+        containerWidthPx: Int,
+        containerHeightPx: Int,
+        videoAspect: Float,
+        rotationDeg: Int,
+    ): AspectFillLayout? {
+        if (containerWidthPx <= 0 || containerHeightPx <= 0 || videoAspect <= 0f) return null
+        val containerAspect = containerWidthPx.toFloat() / containerHeightPx.toFloat()
+        val visualWidth: Int
+        val visualHeight: Int
+        if (videoAspect > containerAspect) {
+            visualHeight = containerHeightPx
+            visualWidth = kotlin.math.ceil(containerHeightPx * videoAspect).toInt()
+        } else {
+            visualWidth = containerWidthPx
+            visualHeight = kotlin.math.ceil(containerWidthPx / videoAspect).toInt()
+        }
+        val rotated = rotationDeg == 90 || rotationDeg == 270
+        return AspectFillLayout(
+            layoutWidthPx = if (rotated) visualHeight else visualWidth,
+            layoutHeightPx = if (rotated) visualWidth else visualHeight,
+            visualWidthPx = visualWidth,
+            visualHeightPx = visualHeight,
+        )
+    }
 }

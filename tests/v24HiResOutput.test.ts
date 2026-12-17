@@ -27,7 +27,12 @@ describe('v2.4 true 24-bit output: file spec vs output container', () => {
       outputIsFloat: true,
     });
     expect(isHiResSpec(spec)).toBe(true);
-    expect(formatQualityPillLabel(spec)).toBe('ALAC 24位元/48kHz · 輸出 float32');
+    // v2.6.1: playback pill shows the file spec only; output container
+    // is diagnostic-only (opt-in / formatOutputSpecLabel).
+    expect(formatQualityPillLabel(spec)).toBe('ALAC 24位元/48kHz');
+    expect(formatQualityPillLabel(spec, 'zh-TW', { includeOutput: true })).toBe(
+      'ALAC 24位元/48kHz · 輸出 float32',
+    );
     expect(formatOutputSpecLabel(spec)).toBe('輸出 float32');
   });
 
@@ -43,7 +48,10 @@ describe('v2.4 true 24-bit output: file spec vs output container', () => {
       },
       { isLocal: true },
     );
-    expect(formatQualityPillLabel(spec)).toBe('FLAC 24位元/96kHz · 輸出 16位元');
+    expect(formatQualityPillLabel(spec)).toBe('FLAC 24位元/96kHz');
+    expect(formatQualityPillLabel(spec, 'zh-TW', { includeOutput: true })).toBe(
+      'FLAC 24位元/96kHz · 輸出 16位元',
+    );
     expect(formatOutputSpecLabel(spec)).toBe('輸出 16位元');
   });
 
@@ -60,7 +68,7 @@ describe('v2.4 true 24-bit output: file spec vs output container', () => {
       { isLocal: true },
     );
     expect(isHiResSpec(spec)).toBe(false);
-    expect(formatQualityPillLabel(spec)).toBe('ALAC 16位元/44.1kHz · 輸出 float32');
+    expect(formatQualityPillLabel(spec)).toBe('ALAC 16位元/44.1kHz');
   });
 
   it('16-bit in / 16-bit out stays uncluttered on the pill', () => {
@@ -101,7 +109,7 @@ describe('v2.4 true 24-bit output: file spec vs output container', () => {
       { isLocal: true },
     );
     expect(isHiResSpec(spec)).toBe(false);
-    expect(formatQualityPillLabel(spec)).toBe('AAC 48kHz · 256kbps · 輸出 float32');
+    expect(formatQualityPillLabel(spec)).toBe('AAC 48kHz · 256kbps');
   });
 
   it('pill with output suffix is still a replaceable generic tag', () => {

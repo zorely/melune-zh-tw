@@ -69,7 +69,11 @@ import { useSettingsStore } from '@/stores/settings';
 import { isLocalSong, isRemoteStreamUri } from '@/services/playback/localOfflineGuard';
 import AudioBadges from './AudioBadges.vue';
 import HrBadge from './HrBadge.vue';
-import { isHiResSpec } from '@/services/playback/hiResBadge';
+import {
+  atmosBadgeLabel,
+  isHiResSpec,
+  purchaseBadgeLabel,
+} from '@/services/playback/hiResBadge';
 import { lyricPaletteFromCover } from '@/utils/lyricPalette';
 import { motionCoverNative } from '@/native/echoSystem';
 import MotionCover from './MotionCover.vue';
@@ -121,11 +125,20 @@ function visibleCoverUrl(song: typeof player.currentSong): string {
 // metadata on the song); the decoded-stream spec only fills gaps, since
 // its bit depth is decoder output depth (often 16-bit for a 24-bit file).
 const currentBadgeSpec = computed(() => player.displayAudioSpec);
-// HR badge (v2.4): one per now-playing screen, after the quality pill
-// ("ALAC 24位元/48kHz [HR]"). Cover-corner and meta-row AudioBadges get
-// hide-hi-res so the same screen never stacks two high-res badges; the
-// Dolby Atmos badge likewise shows once, in the meta row (cover hides it).
+// HR badge (v2.6.1): one per now-playing screen, right after the song
+// title (user screenshot: not inside the bottom spec pill). Cover-corner
+// and meta-row AudioBadges get hide-hi-res so the same screen never
+// stacks two high-res badges; the Dolby Atmos badge likewise shows
+// once, in the meta row (cover hides it), with no "E-AC-3 JOC" text
+// beside it. Spec text appears once per screen: the progress-row pill.
 const currentIsHr = computed(() => isHiResSpec(currentBadgeSpec.value));
+// Meta-row badges (Dolby Atmos / purchase) render only when present, so
+// removing the duplicate spec line leaves no empty row behind.
+const metaBadgesVisible = computed(
+  () =>
+    Boolean(atmosBadgeLabel(player.currentSong, currentBadgeSpec.value)) ||
+    Boolean(purchaseBadgeLabel(player.currentSong)),
+);
 
 // Local motion cover: only for the current local track, only when the
 // setting is on. Remote URLs are rejected inside resolveMotionCoverSrc
@@ -2461,9 +2474,14 @@ onUnmounted(() => {
                  transport flanks below). -->
             <div class="np-meta-row">
               <div class="min-w-0 flex-1 pr-3">
-                <h1 class="text-[20px] font-bold text-white truncate tracking-tight leading-snug">
-                  {{ player.currentDisplayTitle }}
-                </h1>
+                <div class="flex items-center gap-2 min-w-0">
+                  <h1
+                    class="text-[20px] font-bold text-white truncate tracking-tight leading-snug min-w-0"
+                  >
+                    {{ player.currentDisplayTitle }}
+                  </h1>
+                  <HrBadge v-if="currentIsHr" class="shrink-0" data-np-title-hr-badge />
+                </div>
                 <button
                   type="button"
                   class="mt-0.5 max-w-full inline-flex items-center gap-0.5 bg-transparent border-0 p-0 text-[17px] text-white/60 active:text-white transition-colors text-left"
@@ -2472,8 +2490,8 @@ onUnmounted(() => {
                   <span class="truncate">{{ player.currentDisplayArtist }}</span>
                   <Icon :icon="iconChevronRight" class="w-4 h-4 opacity-60 shrink-0" />
                 </button>
-                <div class="mt-1.5 text-white/85" data-np-meta-badges>
-                  <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" show-spec hide-hi-res />
+                <div v-if="metaBadgesVisible" class="mt-1.5 text-white/85" data-np-meta-badges>
+                  <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" hide-hi-res />
                 </div>
                 <div class="mt-1 text-[12px] text-white/60" data-np-meta-line>
                   <AlbumMetaLine :spec="currentBadgeSpec" :song="player.currentSong" />
@@ -2676,7 +2694,6 @@ onUnmounted(() => {
                 >
                   <Icon :icon="iconAdjustments" class="w-3 h-3 shrink-0 opacity-85" />
                   <span class="truncate">{{ player.displaySourceTag || t('audio.sheetTitle') }}</span>
-                  <HrBadge v-if="currentIsHr" data-np-hr-badge />
                 </button>
                 <span
                   v-if="
@@ -2992,9 +3009,14 @@ onUnmounted(() => {
               <!-- Title / Artist / Quick Buttons -->
               <div class="flex items-center justify-between gap-2">
                 <div class="min-w-0 flex-1">
-                  <h1 class="text-[20px] font-bold text-white truncate tracking-tight leading-snug m-0">
-                    {{ player.currentDisplayTitle }}
-                  </h1>
+                  <div class="flex items-center gap-2 min-w-0">
+                    <h1
+                      class="text-[20px] font-bold text-white truncate tracking-tight leading-snug m-0 min-w-0"
+                    >
+                      {{ player.currentDisplayTitle }}
+                    </h1>
+                    <HrBadge v-if="currentIsHr" class="shrink-0" data-np-title-hr-badge />
+                  </div>
                   <button
                     type="button"
                     class="mt-0.5 max-w-full inline-flex items-center gap-0.5 bg-transparent border-0 p-0 text-[15px] text-white/70 active:text-white transition-colors text-left"
@@ -3040,8 +3062,8 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <div class="text-white/85" data-np-tablet-badges>
-                <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" show-spec hide-hi-res />
+              <div v-if="metaBadgesVisible" class="text-white/85" data-np-tablet-badges>
+                <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" hide-hi-res />
               </div>
 
               <!-- Scrubber -->
@@ -3071,9 +3093,7 @@ onUnmounted(() => {
                       @click.stop="openAudioEffectSheet"
                     >
                       <span class="truncate">{{ player.displaySourceTag }}</span>
-                      <HrBadge v-if="currentIsHr" data-np-hr-badge />
                     </button>
-                    <HrBadge v-else-if="currentIsHr" data-np-hr-badge />
                     <button
                       v-if="showChorusJump"
                       type="button"

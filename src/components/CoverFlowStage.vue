@@ -64,8 +64,8 @@ function wakeControls(autoHide = true) {
 
 const focusedQualityBadge = computed(() => {
   if (!isFocusedCurrent.value) return '';
-  // v2.5: actual spec label (ALAC 24位元/48kHz · 輸出 float32), never
-  // the raw generic tag (本地無損 ALAC).
+  // Actual spec label (ALAC 24位元/48kHz, file spec only — v2.6.1
+  // dropped the output-container suffix), never the raw generic tag.
   return player.displaySourceTag || '';
 });
 

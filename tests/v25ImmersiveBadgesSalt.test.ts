@@ -111,10 +111,10 @@ describe('v2.5 wiring', () => {
     expect(read('src/utils/lyricCanvasEngine.ts')).toContain('shadowBlur = 18');
     expect(read('src/components/SettingsTabPanel.vue')).toContain('data-hr-badge-style-setting');
   });
-  it('version 88 / 2.5', () => {
+  it('version 90 / 2.6.1', () => {
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 89');
-    expect(gradle).toContain('2.8.3-miyin.2.6');
-    expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v2.6');
+    expect(gradle).toContain('versionCode 90');
+    expect(gradle).toContain('2.8.3-miyin.2.6.1');
+    expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v2.6.1');
   });
 });

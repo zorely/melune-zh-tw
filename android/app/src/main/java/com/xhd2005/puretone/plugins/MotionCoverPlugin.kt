@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.net.Uri
 import android.view.Gravity
 import android.view.MotionEvent
+import android.graphics.SurfaceTexture
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
@@ -100,8 +101,16 @@ class MotionCoverPlugin : Plugin() {
 
     private var containerWidthPx: Int = 0
     private var containerHeightPx: Int = 0
-    private var videoAspect: Float = 0f // effective (rotation applied) w/h
+    // Effective (rotation applied) w/h per player slot. v2.6.1: the
+    // preload slot must remember its own aspect — its onVideoSizeChanged
+    // fires while it is still the preload player, and after the swap no
+    // new callback arrives, so the old code kept the previous track's
+    // aspect (or none) and the video sat letterboxed / off-size instead
+    // of aspect-filling its rect like Apple Music.
+    private var videoAspect: Float = 0f
     private var videoRotationDeg: Int = 0
+    private var preloadVideoAspect: Float = 0f
+    private var preloadVideoRotationDeg: Int = 0
 
     @PluginMethod
     fun show(call: PluginCall) {
@@ -269,12 +278,19 @@ class MotionCoverPlugin : Plugin() {
                 val outgoingSrc = currentSrc
                 val outgoingFirstFrame = firstFrameRendered
                 val incomingFirstFrame = preloadFirstFrame
+                val outgoingAspect = videoAspect
+                val outgoingRotation = videoRotationDeg
                 player = preloadPlayer
                 preloadPlayer = outgoing
                 preloadSrc = outgoingSrc
                 preloadFirstFrame = outgoingFirstFrame
+                videoAspect = preloadVideoAspect
+                videoRotationDeg = preloadVideoRotationDeg
+                preloadVideoAspect = outgoingAspect
+                preloadVideoRotationDeg = outgoingRotation
                 currentSrc = src
                 firstFrameRendered = incomingFirstFrame
+                applyTextureLayout()
                 preloadPlayer?.playWhenReady = false
                 textureView?.let { tex ->
                     preloadPlayer?.clearVideoTextureView(tex)
@@ -284,6 +300,11 @@ class MotionCoverPlugin : Plugin() {
             } else {
                 currentSrc = src
                 firstFrameRendered = false
+                // Unknown until onVideoSizeChanged (arrives before the
+                // first frame); never lay the new video out with the
+                // previous track's aspect.
+                videoAspect = 0f
+                videoRotationDeg = 0
                 if (src != failedSrc) {
                     val exo = ensurePlayer(act)
                     prepareStartedAtMs = SystemClock.elapsedRealtime()
@@ -335,6 +356,9 @@ class MotionCoverPlugin : Plugin() {
             savedWebViewBg = null
         }
         textureView?.let { tex -> player?.setVideoTextureView(tex) }
+        overlayView.requestLayout()
+        applyTextureLayout()
+        applyPlaybackState()
     }
 
     private fun applyPreload(act: android.app.Activity, src: String) {
@@ -343,6 +367,8 @@ class MotionCoverPlugin : Plugin() {
         val exo = preloadPlayer ?: createPlayer(act, isPreload = true).also { preloadPlayer = it }
         preloadSrc = src
         preloadFirstFrame = false
+        preloadVideoAspect = 0f
+        preloadVideoRotationDeg = 0
         exo.playWhenReady = false
         exo.setMediaItem(MediaItem.fromUri(uri))
         exo.prepare()
@@ -366,6 +392,34 @@ class MotionCoverPlugin : Plugin() {
             isOpaque = false
             isClickable = false
             isFocusable = false
+            // Re-adding the overlay (backdrop switch on rotation, decor
+            // reparenting) destroys and recreates the surface; without
+            // re-attaching, ExoPlayer keeps rendering into the dead
+            // surface and the cover freezes on the static artwork —
+            // the landscape "video never moves" report (v2.6.1).
+            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(
+                    surface: SurfaceTexture,
+                    width: Int,
+                    height: Int,
+                ) {
+                    player?.setVideoTextureView(this@apply)
+                    applyTextureLayout()
+                    applyPlaybackState()
+                }
+
+                override fun onSurfaceTextureSizeChanged(
+                    surface: SurfaceTexture,
+                    width: Int,
+                    height: Int,
+                ) {
+                    applyTextureLayout()
+                }
+
+                override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = true
+
+                override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+            }
         }
         container.addView(
             texture,
@@ -434,6 +488,7 @@ class MotionCoverPlugin : Plugin() {
                         }
                     prepareStartedAtMs = 0L
                     emitFirstFrame(currentOwner, currentSrc, elapsed)
+                    applyTextureLayout()
                     applyPlaybackState()
                 } else if (exo === preloadPlayer) {
                     preloadFirstFrame = true
@@ -441,15 +496,23 @@ class MotionCoverPlugin : Plugin() {
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
-                if (exo !== player) return
                 if (videoSize.width <= 0 || videoSize.height <= 0) return
-                videoRotationDeg = videoSize.unappliedRotationDegrees
-                var aspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
-                if (videoRotationDeg == 90 || videoRotationDeg == 270) {
-                    aspect = 1f / aspect
+                val rotation = videoSize.unappliedRotationDegrees
+                val aspect = MotionCover.effectiveAspect(
+                    videoSize.width,
+                    videoSize.height,
+                    videoSize.pixelWidthHeightRatio,
+                    rotation,
+                )
+                if (exo === player) {
+                    videoAspect = aspect
+                    videoRotationDeg = rotation
+                    applyTextureLayout()
+                } else if (exo === preloadPlayer) {
+                    // Remembered for the swap; no callback re-fires then.
+                    preloadVideoAspect = aspect
+                    preloadVideoRotationDeg = rotation
                 }
-                videoAspect = aspect
-                applyTextureLayout()
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -469,41 +532,39 @@ class MotionCoverPlugin : Plugin() {
     }
 
     /**
-     * object-fit: cover — size the TextureView to the smallest rect with
-     * the video's aspect that covers the container, centered; the
-     * container clip crops the overflow. Rotation metadata (rare on
-     * Apple covers, which store portrait pixels) is applied as a view
-     * rotation with swapped layout dims.
+     * Aspect-fill (object-fit: cover) for every surface — fullscreen
+     * backdrop, landscape card, square cover, 3D/shelf/stack centre:
+     * size the TextureView to the smallest rect with the video's aspect
+     * that covers the container, centered; the container clip crops the
+     * overflow. Recomputed on every rect change (rotation / foldable
+     * resize arrives as a new JS rect) and on every video-size change.
+     * LayoutParams are only replaced when the size actually changes, so
+     * per-frame rect updates never resize the surface needlessly.
      */
     private fun applyTextureLayout() {
         val texture = textureView ?: return
         if (containerWidthPx <= 0 || containerHeightPx <= 0) return
-        if (videoAspect <= 0f) {
+        val fill = MotionCover.aspectFillLayout(
+            containerWidthPx,
+            containerHeightPx,
+            videoAspect,
+            videoRotationDeg,
+        )
+        val targetWidth = fill?.layoutWidthPx ?: ViewGroup.LayoutParams.MATCH_PARENT
+        val targetHeight = fill?.layoutHeightPx ?: ViewGroup.LayoutParams.MATCH_PARENT
+        val current = texture.layoutParams as? FrameLayout.LayoutParams
+        if (current == null ||
+            current.width != targetWidth ||
+            current.height != targetHeight ||
+            current.gravity != Gravity.CENTER
+        ) {
             texture.layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
+                targetWidth,
+                targetHeight,
                 Gravity.CENTER,
             )
-            texture.rotation = 0f
-            return
         }
-        val containerAspect = containerWidthPx.toFloat() / containerHeightPx.toFloat()
-        val visualWidth: Int
-        val visualHeight: Int
-        if (videoAspect > containerAspect) {
-            visualHeight = containerHeightPx
-            visualWidth = (containerHeightPx * videoAspect).roundToInt()
-        } else {
-            visualWidth = containerWidthPx
-            visualHeight = (containerWidthPx / videoAspect).roundToInt()
-        }
-        val rotated = videoRotationDeg == 90 || videoRotationDeg == 270
-        texture.layoutParams = FrameLayout.LayoutParams(
-            if (rotated) visualHeight else visualWidth,
-            if (rotated) visualWidth else visualHeight,
-            Gravity.CENTER,
-        )
-        texture.rotation = videoRotationDeg.toFloat()
+        texture.rotation = if (fill != null) videoRotationDeg.toFloat() else 0f
     }
 
     private fun releaseAll() {
@@ -528,6 +589,8 @@ class MotionCoverPlugin : Plugin() {
         firstFrameRendered = false
         videoAspect = 0f
         videoRotationDeg = 0
+        preloadVideoAspect = 0f
+        preloadVideoRotationDeg = 0
     }
 
     private fun emitFirstFrame(owner: String, src: String, firstFrameMs: Long) {

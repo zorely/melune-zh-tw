@@ -429,8 +429,10 @@ export const usePlayerStore = defineStore('player', () => {
 
   // Playback-page quality pill: generic tags ("本地無損 ALAC", "無損 FLAC",
   // "Hi-Res"…) become the actual encoding/spec ("ALAC 24位元/48kHz",
-  // "AAC 48kHz · 256kbps") once a real spec is known. Special tags (song
-  // effects, trial clips, unblock sources) pass through unchanged.
+  // "AAC 48kHz · 256kbps") once a real spec is known — file spec only,
+  // never the output container (v2.6.1; diagnostics live in the audio
+  // sheet / signal-path panel). Special tags (song effects, trial
+  // clips, unblock sources) pass through unchanged.
   const displaySourceTag = computed(() => {
     const tag = sourceTag.value;
     if (!isGenericQualityTag(tag)) return tag;

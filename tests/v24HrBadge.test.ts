@@ -59,15 +59,16 @@ describe('v2.4 HR badge wiring', () => {
     expect(badges).toContain('props.showSpec && isHiRes.value');
   });
 
-  it('now playing: HR after the quality pill only, cover/meta suppressed', () => {
+  it('now playing: HR after the title only, cover/meta suppressed (v2.6.1)', () => {
     const np = read('src/components/NowPlayingSheet.vue');
     expect(np).toContain('const currentIsHr = computed(() => isHiResSpec(currentBadgeSpec.value))');
-    // Portrait pill + tablet pill (+ standalone fallback) carry the HR badge.
-    expect(np.split('data-np-hr-badge').length - 1).toBe(3);
-    expect(np).toContain('<HrBadge v-if="currentIsHr" data-np-hr-badge />');
+    // Portrait title + tablet title carry the HR badge; the bottom spec
+    // pill no longer does.
+    expect(np.split('data-np-title-hr-badge').length - 1).toBe(2);
+    expect(np).not.toContain('data-np-hr-badge');
     // Cover corner and meta row suppress theirs: exactly one HR per screen.
     expect(np).toContain('size="md" hide-hi-res hide-atmos />');
-    expect(np).toContain('show-spec hide-hi-res />');
+    expect(np).not.toContain('show-spec hide-hi-res />');
   });
 
   it('SongRow shows HR after the title for qualifying rows only', () => {

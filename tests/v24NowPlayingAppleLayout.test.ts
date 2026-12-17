@@ -98,11 +98,12 @@ describe('v2.4 now-playing transport + volume', () => {
     expect(src).toContain('.np-content.is-immersive .np-cover-lyrics');
   });
 
-  it('quality pill keeps actual codec label + HR badge, no Lossless wording added', () => {
+  it('quality pill keeps actual codec label, HR sits after the title (v2.6.1)', () => {
     const src = np();
     expect(src).toContain('data-np-audio-pill');
     expect(src).toContain('player.displaySourceTag');
-    expect(src).toContain('<HrBadge v-if="currentIsHr" data-np-hr-badge />');
+    expect(src).toContain('data-np-title-hr-badge');
+    expect(src).not.toContain('data-np-hr-badge');
     expect(src).not.toContain('Lossless');
     expect(src).not.toContain('保真壓縮');
   });

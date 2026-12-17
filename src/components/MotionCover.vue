@@ -90,6 +90,7 @@ const nativeVisible = computed(
 let rafId = 0;
 let loopRunning = false;
 let lastPayload: MotionCoverShowOptions | null = null;
+let lastSentAt = 0;
 let lastModalCheckAt = 0;
 let modalObscured = false;
 let intersectionObserver: IntersectionObserver | null = null;
@@ -219,13 +220,17 @@ function measureAndSync(): boolean {
     props.backdrop ||
     (!heartObscured && !checkModalObscured(parent, rect, modalMaxFraction));
 
+  // Backdrop mode fills the whole screen (Apple Music immersive): send
+  // the viewport rect explicitly instead of the anchor's, whose slot may
+  // be a transformed square mid-hero-morph — the native aspect-fill then
+  // crops the video to the screen, never letterboxes it.
   const payload: MotionCoverShowOptions = {
     owner,
     src: nativeSrc.value,
-    x: rect.left,
-    y: rect.top,
-    width: rect.width,
-    height: rect.height,
+    x: props.backdrop ? 0 : rect.left,
+    y: props.backdrop ? 0 : rect.top,
+    width: props.backdrop ? window.innerWidth : rect.width,
+    height: props.backdrop ? window.innerHeight : rect.height,
     cornerRadius: props.backdrop ? 0 : cornerRadius,
     alpha,
     active: Boolean(props.active) && visible,
@@ -234,9 +239,18 @@ function measureAndSync(): boolean {
     badge,
     backdrop: Boolean(props.backdrop),
   };
-  if (motionCoverPayloadChanged(lastPayload, payload)) {
+  // Re-assert periodically even when nothing changed (v2.6.1): the
+  // native overlay is a single shared surface — another MotionCover
+  // owner (shelf/coverflow behind the sheet, the other orientation's
+  // stage during rotation) can steal or hide it, and payload dedup
+  // would otherwise never send again, leaving a static cover in
+  // landscape. 500ms is far below any visible cadence and the native
+  // side no-ops identical rects.
+  const now = performance.now();
+  if (motionCoverPayloadChanged(lastPayload, payload) || now - lastSentAt > 500) {
     motionCoverNative.show(payload);
     lastPayload = payload;
+    lastSentAt = now;
   }
   return true;
 }
@@ -260,6 +274,13 @@ function startLoop() {
     rafId = requestAnimationFrame(tick);
   };
   rafId = requestAnimationFrame(tick);
+}
+
+function onViewportResize() {
+  // Rotation / foldable resize: force a fresh rect next frame and make
+  // sure the measuring loop is alive to send it.
+  lastPayload = null;
+  startLoop();
 }
 
 function onVisibilityChange() {
@@ -293,6 +314,8 @@ watch(
 onMounted(() => {
   onVisibilityChange();
   document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('resize', onViewportResize);
+  window.addEventListener('orientationchange', onViewportResize);
   syncWebPlayback();
   if (useNative) {
     void motionCoverNative
@@ -332,6 +355,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   unmounted = true;
   document.removeEventListener('visibilitychange', onVisibilityChange);
+  window.removeEventListener('resize', onViewportResize);
+  window.removeEventListener('orientationchange', onViewportResize);
   videoRef.value?.pause();
   if (useNative) {
     cancelAnimationFrame(rafId);

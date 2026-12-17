@@ -132,13 +132,48 @@ export function surroundSpecLabel(
   song?: AtmosEvidenceLike | null,
   spec?: AudioSpecLike | null,
 ): string {
-  const detected = String(song?.dolbyAtmosSpec || '').trim();
+  // v2.6.1: never surface the JOC suffix as display text — the Dolby
+  // Atmos badge already says it; spec text keeps only the codec/params.
+  const detected = String(song?.dolbyAtmosSpec || '')
+    .trim()
+    .replace(/\bJOC\b\s*/i, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
   if (detected) return detected;
   const codec = String(spec?.codec || '').trim().toUpperCase();
-  if (codec === 'EAC3-JOC' || codec === 'E-AC-3-JOC' || codec === 'EC-3-JOC') return 'E-AC-3 JOC';
+  if (codec === 'EAC3-JOC' || codec === 'E-AC-3-JOC' || codec === 'EC-3-JOC') return 'E-AC-3';
   if (codec === 'E-AC-3' || codec === 'EC-3' || codec === 'EAC3') return 'E-AC-3';
   if (codec === 'AC-3' || codec === 'AC3') return 'AC-3';
   return '';
+}
+
+/**
+ * Single spec line for surfaces that show the spec exactly once
+ * (landscape deck): "24-bit / 48 kHz · ALAC" for bit-depth formats,
+ * "E-AC-3 · 48 kHz · 768 kbps" / "AAC · 48 kHz · 256 kbps" for lossy.
+ * No output-container text, no JOC suffix, nothing invented.
+ */
+export function formatSpecLineLabel(spec?: AudioSpecLike | null): string {
+  if (!spec) return '';
+  const rawCodec = String(spec.codec || '').trim().toUpperCase();
+  if (rawCodec.startsWith('DSD')) return rawCodec;
+  const codec =
+    rawCodec === 'EAC3-JOC' || rawCodec === 'E-AC-3-JOC' || rawCodec === 'EC-3-JOC'
+      ? 'E-AC-3'
+      : rawCodec;
+  if (Number(spec.bitDepth || 0) > 0) {
+    return formatAudioSpecLabel({ ...spec, codec });
+  }
+  const parts: string[] = [];
+  if (codec) parts.push(codec);
+  const rate = Number(spec.sampleRate || 0);
+  if (rate > 0) {
+    const khz = rate / 1000;
+    parts.push(`${Number.isInteger(khz) ? khz : khz.toFixed(1)} kHz`);
+  }
+  const kbps = Math.round(Number(spec.bitrateKbps || 0));
+  if (kbps > 0) parts.push(`${kbps} kbps`);
+  return parts.join(' · ');
 }
 
 export interface AlbumFormatSongLike {
@@ -249,14 +284,14 @@ export function formatQualityPillLabel(
   // Bitrate is the meaningful figure for lossy codecs; for lossless the
   // bit depth / sample rate already say it, so don't clutter the pill.
   if (kbps > 0 && !isLosslessCodec(codec)) specParts.push(`${kbps}kbps`);
-  // Output container: shown when it carries information the file spec does
-  // not — float output (24-bit values preserved exactly) or truncation
-  // (output depth below file depth). Plain 16-bit in / 16-bit out is
-  // already implied and stays off the pill.
+  // Output container (v2.6.1): playback surfaces never show it — the
+  // user marked "輸出 float32" as clutter next to the file spec. It is
+  // opt-in only (includeOutput: true) for diagnostic contexts; the
+  // signal-path panel / audio sheet use formatOutputSpecLabel directly.
   const outputLabel = formatOutputSpecLabel(spec, effectiveLocale);
   const outputBits = Number(spec.outputBitDepth || 0);
   if (
-    options?.includeOutput !== false &&
+    options?.includeOutput === true &&
     outputLabel &&
     (spec.outputIsFloat || (bits > 0 && outputBits > 0 && outputBits < bits))
   ) {

@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import {
   atmosBadgeLabel,
   formatAudioSpecLabel,
+  formatSpecLineLabel,
   isHiResSpec,
   purchaseBadgeLabel,
   surroundSpecLabel,
@@ -27,8 +28,22 @@ const props = withDefaults(
     hideHiRes?: boolean;
     /** Suppress the Dolby Atmos badge (same screen shows it elsewhere). */
     hideAtmos?: boolean;
+    /**
+     * Show the single full spec line ("E-AC-3 · 48 kHz · 768 kbps" /
+     * "24-bit / 48 kHz · ALAC") — for surfaces where this is the one
+     * place the spec appears (landscape deck). Supersedes showSpec.
+     */
+    specLine?: boolean;
   }>(),
-  { spec: null, song: null, showSpec: false, size: 'sm', hideHiRes: false, hideAtmos: false },
+  {
+    spec: null,
+    song: null,
+    showSpec: false,
+    size: 'sm',
+    hideHiRes: false,
+    hideAtmos: false,
+    specLine: false,
+  },
 );
 
 // HR badge (v2.4): lossless + actual file bitDepth >= 24 only; 16-bit and
@@ -37,10 +52,20 @@ const isHiRes = computed(() => isHiResSpec(props.spec));
 const showHiRes = computed(() => isHiRes.value && !props.hideHiRes);
 const purchaseLabel = computed(() => purchaseBadgeLabel(props.song));
 const atmosLabel = computed(() => (props.hideAtmos ? null : atmosBadgeLabel(props.song, props.spec)));
+// v2.6.1: no "E-AC-3 JOC" text beside the Atmos badge (the badge says
+// it). Surround codec text only when there is no Atmos badge to carry it.
 const surroundLabel = computed(() =>
-  props.showSpec || atmosLabel.value ? surroundSpecLabel(props.song, props.spec) : '',
+  props.showSpec && !props.specLine && !atmosLabel.value
+    ? surroundSpecLabel(props.song, props.spec)
+    : '',
 );
-const specLabel = computed(() => (props.showSpec && isHiRes.value ? formatAudioSpecLabel(props.spec) : ''));
+const specLabel = computed(() =>
+  props.specLine
+    ? formatSpecLineLabel(props.spec)
+    : props.showSpec && isHiRes.value
+      ? formatAudioSpecLabel(props.spec)
+      : '',
+);
 const hasAny = computed(
   () =>
     showHiRes.value ||

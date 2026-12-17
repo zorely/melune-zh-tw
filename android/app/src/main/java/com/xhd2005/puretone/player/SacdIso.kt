@@ -107,7 +107,7 @@ object SacdIso {
         if (sector[0].toInt() != 1) return ""
         val magic = String(sector, 1, 5, Charsets.US_ASCII)
         if (magic != "CD001") return ""
-        return String(sector, 40, 32, Charsets.US_ASCII).trim()
+        return String(sector, 40, 32, Charsets.US_ASCII).trim { it <= ' ' }
     }
 
     private fun readMasterToc(raf: RandomAccessFile): MasterToc? {

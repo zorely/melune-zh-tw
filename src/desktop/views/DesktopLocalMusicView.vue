@@ -26,6 +26,9 @@ import DesktopSongTable from '../DesktopSongTable.vue';
 import AlbumStackView from '@/components/AlbumStackView.vue';
 import AlbumShelfView from '@/components/AlbumShelfView.vue';
 import AlbumDisplayToggle from '@/components/AlbumDisplayToggle.vue';
+import HrBadge from '@/components/HrBadge.vue';
+import DolbyAtmosBadge from '@/components/DolbyAtmosBadge.vue';
+import { albumIsDolbyAtmos, albumIsHr } from '@/utils/albumBadges';
 import { useSettingsStore } from '@/stores/settings';
 import DesktopSegmentedGlider from '../components/DesktopSegmentedGlider.vue';
 import {
@@ -581,12 +584,12 @@ onUnmounted(() => {
         <div class="flex justify-end pb-3"><AlbumDisplayToggle /></div>
         <AlbumStackView
           v-if="settings.albumDisplayMode === 'stack'"
-          :items="albumGroups.map((a) => ({ id: a.name, name: a.name, artist: a.subtitle, coverUrl: a.coverUrl }))"
+          :items="albumGroups.map((a) => ({ id: a.name, name: a.name, artist: a.subtitle, coverUrl: a.coverUrl, isHr: albumIsHr(a.tracks), isDolbyAtmos: albumIsDolbyAtmos(a.tracks) }))"
           @select="(item) => openGroup('album', item.id)"
         />
         <AlbumShelfView
           v-else-if="settings.albumDisplayMode === 'shelf'"
-          :items="albumGroups.map((a) => ({ id: a.name, name: a.name, subtitle: a.subtitle, coverUrl: a.coverUrl }))"
+          :items="albumGroups.map((a) => ({ id: a.name, name: a.name, subtitle: a.subtitle, coverUrl: a.coverUrl, isHr: albumIsHr(a.tracks), isDolbyAtmos: albumIsDolbyAtmos(a.tracks) }))"
           @select="(item) => openGroup('album', item.id)"
         />
         <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
@@ -609,7 +612,11 @@ onUnmounted(() => {
               <Icon :icon="iconPlayerPlayFilled" class="w-4 h-4 translate-x-[0.5px]" />
             </button>
           </div>
-          <div class="text-[13px] font-semibold text-[var(--text-primary)] truncate">{{ alb.name }}</div>
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-[13px] font-semibold text-[var(--text-primary)] truncate min-w-0">{{ alb.name }}</span>
+            <DolbyAtmosBadge v-if="albumIsDolbyAtmos(alb.tracks)" data-album-grid-atmos-badge />
+            <HrBadge v-if="albumIsHr(alb.tracks)" data-album-grid-hr-badge />
+          </div>
           <div class="text-[11.5px] text-[var(--text-secondary)] truncate mt-0.5">
             {{ alb.subtitle }} · {{ t('common.totalSongs', { count: alb.count }) }}
           </div>

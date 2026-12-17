@@ -31,7 +31,7 @@ import { usePlayerStore } from '@/stores/player';
 import { useUiStore } from '@/stores/ui';
 import { useNetworkStore } from '@/stores/network';
 import { resolveEffectiveLocale, useI18n } from '@/i18n';
-import { formatQualityPillLabel } from '@/services/playback/hiResBadge';
+import { formatOutputSpecLabel, formatQualityPillLabel } from '@/services/playback/hiResBadge';
 import { useDraggableSheet } from '@/composables/useDraggableSheet';
 import { echoSystem } from '@/native/echoSystem';
 import {
@@ -89,7 +89,16 @@ const displayedQuality = computed<AudioQuality>(() => {
 // Actual file spec first (scanner/probe metadata); decoded-stream spec
 // only fills gaps — its bit depth is decoder output depth, not the file's.
 const activeDecodedSpecText = computed(() =>
-  formatQualityPillLabel(player.displayAudioSpec, resolveEffectiveLocale(settings.locale)),
+  formatQualityPillLabel(player.displayAudioSpec, resolveEffectiveLocale(settings.locale), {
+    includeOutput: false,
+  }),
+);
+
+// Actual output container (float32 vs 16-bit), shown separately from the
+// file spec so a 24-bit file truncated by the device path — or a 16-bit
+// file in a float container — is never misread as the file's depth.
+const activeOutputSpecText = computed(() =>
+  formatOutputSpecLabel(player.activeAudioSpec, resolveEffectiveLocale(settings.locale)),
 );
 
 function isQualityAvailableForCurrentSong(q: AudioQuality): boolean {
@@ -603,13 +612,16 @@ watch(
                 </div>
               </div>
               <div
-                v-if="player.qualityCapReason || activeDecodedSpecText"
+                v-if="player.qualityCapReason || activeDecodedSpecText || activeOutputSpecText"
                 class="flex items-center justify-between gap-2 px-0.5 text-[10.5px] text-[var(--text-tertiary)] leading-snug"
                 data-audio-quality-cap-hint
               >
                 <span class="truncate">{{ player.qualityCapReason || '實播解碼規格' }}</span>
-                <span v-if="activeDecodedSpecText" class="shrink-0 font-semibold tabular-nums text-[var(--text-secondary)]">
-                  {{ activeDecodedSpecText }}
+                <span
+                  v-if="activeDecodedSpecText || activeOutputSpecText"
+                  class="shrink-0 font-semibold tabular-nums text-[var(--text-secondary)]"
+                >
+                  {{ [activeDecodedSpecText, activeOutputSpecText].filter(Boolean).join(' · ') }}
                 </span>
               </div>
             </div>

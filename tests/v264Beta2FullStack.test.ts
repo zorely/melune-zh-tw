@@ -241,11 +241,13 @@ describe('v2.6.4-beta.2 Canvas 1:1 Fix, Portrait 3-Tab Navigation, Kinetic Folia
 
     const nowPlaying = readRepo('src/components/NowPlayingSheet.vue');
     const metaIdx = nowPlaying.indexOf('class="np-meta-row"');
-    const playModeIdx = nowPlaying.indexOf('data-portrait-playmode-btn');
+    // v2.4 Apple-style layout: play mode moved from the meta row to the
+    // shuffle/repeat transport flanks; meta keeps favorite + more.
+    const shuffleIdx = nowPlaying.indexOf('data-np-shuffle-btn');
     const favIdx = nowPlaying.indexOf(":aria-label=\"t('player.favoriteAdd')\"");
     expect(metaIdx).toBeGreaterThan(-1);
-    expect(playModeIdx).toBeGreaterThan(metaIdx);
-    expect(favIdx).toBeGreaterThan(playModeIdx);
+    expect(favIdx).toBeGreaterThan(metaIdx);
+    expect(shuffleIdx).toBeGreaterThan(favIdx);
 
     const i18nKeys = [
       'settings.transitionMode.rhythm',

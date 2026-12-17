@@ -213,11 +213,20 @@ export interface OutputDeviceChangedEvent {
 export interface AudioStreamSpecEvent {
   codec: string;
   sampleRate: number;
+  /** File bit depth (0 = unknown). Never the output container depth. */
   bitDepth: number;
   bitrateKbps: number;
   channels: number;
   outputSampleRate: number;
   trackSeq: number;
+  /**
+   * Actual AudioTrack output container depth: 32 for float output, 16 for
+   * 16-bit output, 0/absent when unknown. A 16-bit file in a float
+   * container is not high-resolution; a 24-bit file with 16-bit output was
+   * truncated by the device path and must be shown as such.
+   */
+  outputBitDepth?: number;
+  outputIsFloat?: boolean;
 }
 
 export interface AudioCacheStats {

@@ -22,6 +22,12 @@ import java.util.concurrent.ConcurrentHashMap
  * - Formats with no reliable platform decoder (ALAC, AC-3, E-AC-3/JOC,
  *   TrueHD, DTS) always go to the bundled FFmpeg software decoder when it
  *   is available, by reporting no MediaCodec for those mimes.
+ * - FLAC also goes to FFmpeg (v2.4 true 24-bit output): platform FLAC
+ *   decoders commonly emit 16-bit PCM even for 24-bit files, truncating
+ *   before the sink, while FFmpeg emits float when the sink supports it
+ *   directly, preserving every 24-bit value. FLAC software decode is
+ *   cheap; if the bundled FFmpeg lacks a FLAC decoder the platform
+ *   decoder stays in charge (see [ffmpegSupports]).
  * - Everything else keeps hardware decoding first.
  * - If a hardware decoder still fails at init/decode time for some other
  *   mime, [markHardDecodeFailed] adds that mime to the software set so the
@@ -33,6 +39,7 @@ object DecoderAdaptation {
     /** Mimes that must not be trusted to a platform MediaCodec. */
     private val ALWAYS_SOFTWARE_MIMES = setOf(
         "audio/alac",
+        "audio/flac",
         "audio/ac3",
         "audio/eac3",
         "audio/eac3-joc",
@@ -60,16 +67,29 @@ object DecoderAdaptation {
 
     fun ffmpegAvailable(): Boolean = runCatching { FfmpegLibrary.isAvailable() }.getOrDefault(false)
 
+    /**
+     * Whether the bundled FFmpeg actually has a decoder for [mimeType].
+     * Hiding the platform decoder for a mime FFmpeg cannot decode would
+     * make the format unplayable, so the selector checks this per mime.
+     */
+    fun ffmpegSupports(mimeType: String?): Boolean {
+        val mime = mimeType?.lowercase()?.trim().orEmpty()
+        if (mime.isEmpty()) return false
+        return runCatching {
+            FfmpegLibrary.isAvailable() && FfmpegLibrary.supportsFormat(mime)
+        }.getOrDefault(false)
+    }
+
     fun ffmpegVersion(): String =
         runCatching { FfmpegLibrary.getVersion() }.getOrNull() ?: "unavailable"
 
     /**
      * MediaCodecSelector that hides platform decoders for software-forced
-     * mimes (only while FFmpeg is actually loadable; otherwise hardware is
-     * still better than nothing).
+     * mimes (only while FFmpeg is loadable and actually decodes the mime;
+     * otherwise hardware is still better than nothing).
      */
     val mediaCodecSelector: MediaCodecSelector = MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
-        if (shouldForceSoftwareDecode(mimeType) && ffmpegAvailable()) {
+        if (shouldForceSoftwareDecode(mimeType) && ffmpegSupports(mimeType)) {
             emptyList<MediaCodecInfo>()
         } else {
             MediaCodecUtil.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)

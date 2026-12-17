@@ -13,9 +13,13 @@
 
 export interface AudioSpecLike {
   codec?: string | null;
+  /** File bit depth. Hi-Res is judged on this only, never on output. */
   bitDepth?: number | null;
   sampleRate?: number | null;
   bitrateKbps?: number | null;
+  /** Actual output container depth (float = 32, 16-bit = 16, 0 = unknown). */
+  outputBitDepth?: number | null;
+  outputIsFloat?: boolean | null;
 }
 
 const LOSSLESS_CODECS = new Set([
@@ -154,12 +158,18 @@ export function resolveDisplayAudioSpec(
   const bitDepth = fileBits > 0 ? fileBits : options?.isLocal ? 0 : decodedBits;
   const sampleRate = Number(fileSpec?.sampleRate || 0) || Number(decodedSpec?.sampleRate || 0);
   const bitrateKbps = Number(fileSpec?.bitrateKbps || 0) || Number(decodedSpec?.bitrateKbps || 0);
-  if (!codec && !bitDepth && !sampleRate && !bitrateKbps) return null;
+  // Output container comes only from the live decoded stream; file
+  // metadata can never claim an output depth.
+  const outputBitDepth = Number(decodedSpec?.outputBitDepth || 0);
+  const outputIsFloat = Boolean(decodedSpec?.outputIsFloat);
+  if (!codec && !bitDepth && !sampleRate && !bitrateKbps && !outputBitDepth) return null;
   return {
     codec: codec || undefined,
     bitDepth: bitDepth || undefined,
     sampleRate: sampleRate || undefined,
     bitrateKbps: bitrateKbps || undefined,
+    outputBitDepth: outputBitDepth || undefined,
+    outputIsFloat: outputIsFloat || undefined,
   };
 }
 
@@ -178,6 +188,7 @@ function formatSampleRateKhz(rate: number): string {
 export function formatQualityPillLabel(
   spec?: AudioSpecLike | null,
   effectiveLocale = 'zh-TW',
+  options?: { includeOutput?: boolean },
 ): string {
   if (!spec) return '';
   const codec = String(spec.codec || '').trim().toUpperCase();
@@ -193,8 +204,39 @@ export function formatQualityPillLabel(
   // Bitrate is the meaningful figure for lossy codecs; for lossless the
   // bit depth / sample rate already say it, so don't clutter the pill.
   if (kbps > 0 && !isLosslessCodec(codec)) specParts.push(`${kbps}kbps`);
+  // Output container: shown when it carries information the file spec does
+  // not — float output (24-bit values preserved exactly) or truncation
+  // (output depth below file depth). Plain 16-bit in / 16-bit out is
+  // already implied and stays off the pill.
+  const outputLabel = formatOutputSpecLabel(spec, effectiveLocale);
+  const outputBits = Number(spec.outputBitDepth || 0);
+  if (
+    options?.includeOutput !== false &&
+    outputLabel &&
+    (spec.outputIsFloat || (bits > 0 && outputBits > 0 && outputBits < bits))
+  ) {
+    specParts.push(outputLabel);
+  }
   const head = [codec, specParts[0]].filter(Boolean).join(' ');
   return [head, ...specParts.slice(1)].filter(Boolean).join(' · ');
+}
+
+/**
+ * Actual output container label, e.g. "輸出 float32" / "輸出 16位元".
+ * Empty when the output depth is unknown — never guessed from the file.
+ */
+export function formatOutputSpecLabel(
+  spec?: AudioSpecLike | null,
+  effectiveLocale = 'zh-TW',
+): string {
+  if (!spec) return '';
+  const outputBits = Number(spec.outputBitDepth || 0);
+  if (outputBits <= 0) return '';
+  const prefix =
+    effectiveLocale === 'en' ? 'out ' : effectiveLocale === 'zh-CN' ? '输出 ' : '輸出 ';
+  if (spec.outputIsFloat) return `${prefix}float32`;
+  const bitUnit = effectiveLocale === 'en' ? '-bit' : effectiveLocale === 'zh-CN' ? '位' : '位元';
+  return `${prefix}${outputBits}${bitUnit}`;
 }
 
 /**
@@ -205,7 +247,7 @@ export function formatQualityPillLabel(
 export function isGenericQualityTag(tag?: string | null): boolean {
   const clean = String(tag || '').trim();
   if (!clean) return true;
-  return /^(?:Hi-Res|本地(?:無損|无损|音訊|音频|音樂|音乐)?\s*[A-Za-z0-9-]*|(?:無損|无损)\s*(?:FLAC|WAV|ALAC|PCM|AIFF|APE|DSD\d*)|高品\s*320k|標準\s*128k|标准\s*128k|(?:OGG|OPUS|AAC|MP3)\s*(?:128|320)k|(?:FLAC|ALAC|WAV|AAC|MP3|OGG|OPUS)(?:\s+\d+(?:位元|位|-bit)(?:\/[\d.]+kHz)?|\s+[\d.]+kHz(?:\s*·\s*\d+kbps)?)?)$/i.test(
+  return /^(?:Hi-Res|本地(?:無損|无损|音訊|音频|音樂|音乐)?\s*[A-Za-z0-9-]*|(?:無損|无损)\s*(?:FLAC|WAV|ALAC|PCM|AIFF|APE|DSD\d*)|高品\s*320k|標準\s*128k|标准\s*128k|(?:OGG|OPUS|AAC|MP3)\s*(?:128|320)k|(?:FLAC|ALAC|WAV|AAC|MP3|OGG|OPUS)(?:\s+\d+(?:位元|位|-bit)(?:\/[\d.]+kHz)?|\s+[\d.]+kHz(?:\s*·\s*\d+kbps)?)?(?:\s*·\s*(?:輸出|输出|out)\s*(?:float32|\d+(?:位元|位|-bit)))?)$/i.test(
     clean,
   );
 }

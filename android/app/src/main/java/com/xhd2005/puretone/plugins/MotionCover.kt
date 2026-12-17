@@ -1,21 +1,19 @@
 package com.xhd2005.puretone.plugins
 
-import java.security.MessageDigest
-
 /**
  * Local album motion cover: an animated-cover video sitting in the album
  * folder (Apple Music style), shared by every track in that folder. The
  * file name need not match any track; when several videos share a folder,
  * a `cover.*` file wins, otherwise the first one (deterministic order).
  *
- * Pure selection/key logic lives here so it is JVM-unit-testable; the
- * scanner in EchoSystemPlugin owns the actual SAF/MediaStore queries and
- * the copy into the app cache. The copy is required because the WebView
- * cannot play `content://` URIs (no grant reaches the renderer), while a
- * cache file path goes through Capacitor's convertFileSrc bridge exactly
- * like coverFilePath already does. Everything stays on-device: the video
- * is never read at scan time beyond the one cache copy, and nothing here
- * touches the network.
+ * Pure selection logic lives here so it is JVM-unit-testable; the scanner
+ * in EchoSystemPlugin owns the actual SAF/MediaStore queries. Since v2.4
+ * the scanner records the candidate's `content://` URI directly and
+ * MotionCoverPlugin streams it with Media3 ExoPlayer (hardware HEVC /
+ * H.264), so nothing is copied into the app cache any more — a 90MB
+ * 2160x2160 HEVC cover costs no scan time or cache space, and the file
+ * content is never read at scan time. Everything stays on-device;
+ * nothing here touches the network.
  */
 object MotionCover {
 
@@ -23,14 +21,22 @@ object MotionCover {
     val VIDEO_EXTENSIONS = setOf("mp4", "mov", "webm")
 
     /**
-     * Per-file copy cap. Animated covers are normally a few MB; anything
-     * past this is almost certainly a real video that happens to share the
-     * folder, and copying it would bloat the cache for no benefit.
+     * Per-file size cap. Animated covers run from a few MB (486x486
+     * H.264) to ~90MB (2160x2160 HEVC, 15-30s); anything past this is
+     * almost certainly a real video that happens to share the folder.
+     * Streaming playback makes the cap a sanity bound only, not a copy
+     * budget, so it can cover the largest Apple rendition.
      */
-    const val MAX_MOTION_COVER_BYTES = 96L * 1024L * 1024L
+    const val MAX_MOTION_COVER_BYTES = 192L * 1024L * 1024L
 
-    /** Total bytes one scan may copy into the motion-cover cache. */
-    const val MAX_SCAN_COPY_BYTES = 384L * 1024L * 1024L
+    /**
+     * Renditions at or below this size are preferred over larger ones:
+     * when a folder holds several Apple renditions (e.g. 1080x1440 HEVC
+     * ~13-23MB next to 2160x2160 HEVC ~90MB), the smaller one already
+     * exceeds the on-screen cover size and decodes with far less power.
+     * A lone oversized rendition is still chosen.
+     */
+    const val PREFERRED_MAX_BYTES = 64L * 1024L * 1024L
 
     data class Candidate(
         val displayName: String,
@@ -49,10 +55,11 @@ object MotionCover {
     }
 
     /**
-     * Picks the folder's motion cover: `cover.*` first, then the rest;
-     * within a group mp4 beats webm beats mov (WebView codec support:
-     * H.264 mp4 always plays, HEVC mov often does not), then name order
-     * so the choice is stable across scans.
+     * Picks the folder's motion cover: `cover.*` first (an explicit name
+     * always wins, even for a large file), then renditions within the
+     * preferred size tier, then mp4 beats mov beats webm (container
+     * support in Media3 extractors), then name order so the choice is
+     * stable across scans.
      */
     fun choose(candidates: List<Candidate>): Candidate? =
         candidates
@@ -60,6 +67,7 @@ object MotionCover {
             .minWithOrNull(
                 compareBy<Candidate>(
                     { if (isCoverNamed(it.displayName)) 0 else 1 },
+                    { if (it.sizeBytes <= PREFERRED_MAX_BYTES) 0 else 1 },
                     { extensionRank(it.displayName) },
                     { it.displayName.lowercase() },
                 ),
@@ -70,22 +78,7 @@ object MotionCover {
 
     private fun extensionRank(displayName: String): Int = when (extensionOf(displayName)) {
         "mp4" -> 0
-        "webm" -> 1
-        else -> 2 // mov
-    }
-
-    /**
-     * Cache file name for a copied motion cover. Keyed by source URI +
-     * size + mtime so a replaced video re-copies, while rescans of an
-     * unchanged library are pure cache hits (no file content read).
-     */
-    fun cacheFileName(candidate: Candidate): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(
-                "motion1|${candidate.uri}_${candidate.sizeBytes}_${candidate.lastModifiedMs}"
-                    .toByteArray(Charsets.UTF_8),
-            )
-        val hash = digest.joinToString("") { "%02x".format(it) }.take(24)
-        return "$hash.${extensionOf(candidate.displayName)}"
+        "mov" -> 1
+        else -> 2 // webm
     }
 }

@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from '@/i18n';
 import { convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
+import HrBadge from './HrBadge.vue';
+import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
 
 export interface AlbumShelfItem {
   id: string;
@@ -10,6 +12,9 @@ export interface AlbumShelfItem {
   subtitle?: string;
   artist?: string;
   coverUrl: string;
+  /** Album-level badges (utils/albumBadges policy), set by the caller. */
+  isHr?: boolean;
+  isDolbyAtmos?: boolean;
 }
 
 const props = withDefaults(
@@ -315,6 +320,10 @@ onBeforeUnmount(() => {
             <span class="album-shelf-spine" :style="{ background: spineColor(item) }">
               <span class="album-shelf-spine-text">{{ spineText(item) }}</span>
             </span>
+            <span v-if="item.isHr || item.isDolbyAtmos" class="album-shelf-badges">
+              <DolbyAtmosBadge v-if="item.isDolbyAtmos" data-shelf-atmos-badge />
+              <HrBadge v-if="item.isHr" data-shelf-hr-badge />
+            </span>
           </span>
           <span
             class="album-shelf-edge album-shelf-edge-right"
@@ -459,6 +468,15 @@ onBeforeUnmount(() => {
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.55);
   box-shadow: inset -6px 0 10px rgb(0 0 0 / 0.28), inset 1px 0 0 rgb(255 255 255 / 0.22);
   overflow: hidden;
+}
+.album-shelf-badges {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  z-index: 2;
 }
 .album-shelf-spine-text {
   writing-mode: vertical-rl;

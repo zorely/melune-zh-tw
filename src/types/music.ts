@@ -112,6 +112,10 @@ export interface LyricLine {
   translation?: string;
   romanization?: string;
   words?: LyricWord[];
+  /** TTML ttm:agent id (duet attribution), when the source provides it. */
+  agent?: string;
+  /** 'right' for the non-primary singer in a duet (Apple Music style). */
+  duetSide?: 'left' | 'right';
 }
 
 export interface ParsedLyrics {
@@ -119,7 +123,15 @@ export interface ParsedLyrics {
   hasWordTiming: boolean;
   hasTranslation: boolean;
   hasRomanization?: boolean;
-  source: 'kugou-krc' | 'kugou-lrc' | 'netease' | 'lrclib' | 'local-lrc' | 'embedded' | 'none';
+  source:
+    | 'kugou-krc'
+    | 'kugou-lrc'
+    | 'netease'
+    | 'lrclib'
+    | 'local-ttml'
+    | 'local-lrc'
+    | 'embedded'
+    | 'none';
 }
 
 export interface VipTierStatus {

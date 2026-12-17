@@ -191,6 +191,8 @@ interface PlayerBridgeListener {
         channels: Int,
         outputSampleRate: Int,
         trackSeq: Int,
+        outputBitDepth: Int = 0,
+        outputIsFloat: Boolean = false,
     ) {}
 }
 
@@ -455,6 +457,7 @@ class EchoPlaybackService : MediaLibraryService() {
         val deckIndex: Int,
         val slotName: String,
         val dsp: PureToneDspAudioProcessor,
+        val sink: HiResDspAudioSink,
         val player: ExoPlayer,
         val sessionForwardingPlayer: ForwardingPlayer,
     ) {
@@ -541,6 +544,13 @@ class EchoPlaybackService : MediaLibraryService() {
         val channels: Int,
         val outputSampleRate: Int,
         val trackSeq: Int,
+        // Actual AudioTrack output container: float = 32, 16-bit = 16,
+        // 0 = not configured yet / unknown. Distinct from bitDepth, which
+        // is the file's depth: a 16-bit file in a float container is not
+        // high-resolution, and a 24-bit file crushed to 16-bit output on a
+        // device without float AudioTrack must say so.
+        val outputBitDepth: Int = 0,
+        val outputIsFloat: Boolean = false,
     )
 
     @Volatile
@@ -702,10 +712,11 @@ class EchoPlaybackService : MediaLibraryService() {
             if (codec == "ALAC") {
                 // The panel spec must be the file's true spec: extractor
                 // pcmEncoding is unset for ALAC and the FFmpeg renderer
-                // outputs PCM16/float only (no 24-bit mode exists in the
-                // Jellyfin build; float output would bypass the DSP chain
-                // in DefaultAudioSink), so neither says "24-bit". The
-                // 'alac' cookie does. Probe local files only.
+                // outputs float/16-bit only (no 24-bit mode exists in the
+                // Jellyfin build), so neither says "24-bit". The 'alac'
+                // cookie does. Probe local files only. The float output
+                // itself carries the 24-bit values exactly (see
+                // HiResDspAudioSink); outputBitDepth reports it separately.
                 val url = decks.getOrNull(activeDeckIndex)?.currentEntry?.url.orEmpty()
                 if (url.isNotEmpty() && isLocalTrackUrl(url)) {
                     val probe = alacProbeForUrl(url, player)
@@ -715,6 +726,12 @@ class EchoPlaybackService : MediaLibraryService() {
                     }
                 }
             }
+            val sinkOutputEncoding = decks.getOrNull(activeDeckIndex)?.sink
+                ?.takeIf { sink ->
+                    sink.outputEncoding != C.ENCODING_INVALID &&
+                        (sampleRate == 0 || sink.outputSampleRate == sampleRate)
+                }
+                ?.outputEncoding ?: C.ENCODING_INVALID
             val snap = AudioSpecSnapshot(
                 codec = codec,
                 sampleRate = sampleRate,
@@ -723,6 +740,9 @@ class EchoPlaybackService : MediaLibraryService() {
                 channels = channels,
                 outputSampleRate = sampleRate,
                 trackSeq = currentTrackSeq,
+                outputBitDepth = HiResDspAudioSink
+                    .outputBitDepthForEncoding(sinkOutputEncoding),
+                outputIsFloat = sinkOutputEncoding == C.ENCODING_PCM_FLOAT,
             )
             if (snap == latestAudioSpec) return
             latestAudioSpec = snap
@@ -734,6 +754,8 @@ class EchoPlaybackService : MediaLibraryService() {
                 channels = snap.channels,
                 outputSampleRate = snap.outputSampleRate,
                 trackSeq = snap.trackSeq,
+                outputBitDepth = snap.outputBitDepth,
+                outputIsFloat = snap.outputIsFloat,
             )
         } catch (_: Exception) {
             // non-fatal telemetry
@@ -1876,19 +1898,36 @@ class EchoPlaybackService : MediaLibraryService() {
         // ALAC and AC-3/E-AC-3, which have no MediaCodec on many devices and
         // previously failed playback outright. buildPlaybackDeck is shared by
         // both decks, so deck A and deck B both get the fallback.
+        var deckSink: HiResDspAudioSink? = null
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
                 context: Context,
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink {
-                // Keep float-output disabled on the Sink so Media3 1.5.1 never bypasses
-                // audioProcessorChain (PureToneDspAudioProcessor still runs 64-bit Double internally).
-                return DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(false)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(dsp))
+                // True 24-bit output (v2.4): DefaultAudioSink alone cannot
+                // run the DSP on a float path — float disabled truncates to
+                // 16-bit in ToInt16PcmAudioProcessor before the user chain,
+                // float enabled bypasses the chain entirely. So the DSP
+                // lives in HiResDspAudioSink in front of the delegate, the
+                // delegate gets an identity chain (no Sonic/SilenceSkipping)
+                // and speed runs through AudioTrack playback params, which
+                // works identically for float and 16-bit output.
+                val delegate = DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(true)
+                    .setEnableAudioTrackPlaybackParams(true)
+                    .setAudioProcessorChain(IdentityAudioProcessorChain())
                     .build()
+                return HiResDspAudioSink(delegate, dsp).also { sink ->
+                    sink.onOutputFormatChanged = {
+                        mainHandler.post {
+                            if (isPlayerReady() && deckIdx == activeDeckIndex) {
+                                emitActiveAudioSpecFromPlayer(decks[deckIdx].player)
+                            }
+                        }
+                    }
+                    deckSink = sink
+                }
             }
         }.apply {
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -2547,6 +2586,7 @@ class EchoPlaybackService : MediaLibraryService() {
             deckIndex = deckIdx,
             slotName = slotName,
             dsp = dsp,
+            sink = checkNotNull(deckSink) { "audio sink not built for deck $deckIdx" },
             player = player,
             sessionForwardingPlayer = forwardingPlayer,
         )

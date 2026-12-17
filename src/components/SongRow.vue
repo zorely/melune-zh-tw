@@ -19,6 +19,8 @@ import { visibleCoverUrlFor } from '@/services/playback/localOfflineGuard';
 import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
+import HrBadge from './HrBadge.vue';
+import { isHiResSpec } from '@/services/playback/hiResBadge';
 
 const ACTION_WIDTH = 136;
 
@@ -57,6 +59,10 @@ const isCurrent = computed(
 );
 
 const isFavorited = computed(() => player.isSongFavorite(props.song));
+// HR badge (v2.4): after the title, only for actual 24-bit+ lossless files
+// (scanner codec/bitDepth on the song). Cheap pure check per row; the badge
+// component only mounts for qualifying rows, so long lists stay light.
+const showHrBadge = computed(() => isHiResSpec(props.song));
 
 const durationText = computed(() => {
   const total = Math.max(0, Math.round(props.song.duration || 0));
@@ -294,14 +300,17 @@ onUnmounted(() => {
 
       <div class="song-row-body flex-1 min-w-0 py-2.5 am-hairline-b flex items-center gap-2">
         <div class="flex-1 min-w-0">
-          <div
-            class="text-[15.5px] font-medium truncate leading-snug tracking-[-0.01em]"
-            :class="[
-              isCurrent ? 'am-accent-text font-semibold' : 'text-[var(--text-primary)]',
-              song.isGray ? 'opacity-55' : '',
-            ]"
-          >
-            {{ player.displayTextOf(song.title) }}
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span
+              class="text-[15.5px] font-medium truncate leading-snug tracking-[-0.01em] min-w-0"
+              :class="[
+                isCurrent ? 'am-accent-text font-semibold' : 'text-[var(--text-primary)]',
+                song.isGray ? 'opacity-55' : '',
+              ]"
+            >
+              {{ player.displayTextOf(song.title) }}
+            </span>
+            <HrBadge v-if="showHrBadge" data-songrow-hr-badge />
           </div>
           <div class="flex items-center gap-1.5 mt-0.5 min-w-0">
             <span v-if="song.isGray" class="am-badge am-badge-gray">{{ t('song.unblockTag') }}</span>

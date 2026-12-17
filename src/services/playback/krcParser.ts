@@ -6,6 +6,7 @@ import { nativeHttpRequest } from '@/native/echoHttp';
 import { echoSystem, type LocalLyricsResult } from '@/native/echoSystem';
 import { pluginRuntime } from '@/services/plugins/pluginRuntime';
 import { isLocalSong, logLocalOfflineBlock } from './localOfflineGuard';
+import { isTtmlText, parseTtmlLyrics } from './ttmlParser';
 
 // Standard KuGou KRC XOR decryption key (16 bytes)
 const KRC_XOR_KEY = [64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105];
@@ -245,15 +246,34 @@ export function parsePlainLyricsText(
 }
 
 /**
+ * Local lyrics payload. `sidecarTtml` is the same-name .ttml sidecar
+ * (Apple Music word-by-word); native layers that do not return it yet
+ * simply omit the field. TTML found inside the .lrc/embedded strings
+ * (some tools embed it in tags) is detected and parsed as TTML too.
+ */
+export interface LocalLyricsInput extends Omit<LocalLyricsResult, 'sidecarTtml'> {
+  sidecarTtml?: string | null;
+}
+
+/**
  * Pick lyrics from a local file result, in priority order:
- * sidecar .lrc (timed or plain) > embedded tag lyrics (timed or plain).
- * Returns null when neither yields any line.
+ * sidecar .ttml > sidecar .lrc (timed or plain) > embedded tag lyrics
+ * (TTML, timed or plain). A malformed/empty TTML falls through to the
+ * next candidate instead of masking usable .lrc/embedded lyrics.
+ * Returns null when nothing yields any line.
  */
 export function pickLocalLyrics(
-  result: LocalLyricsResult | null | undefined,
+  result: LocalLyricsInput | null | undefined,
   durationSec: number,
 ): ParsedLyrics | null {
   if (!result) return null;
+
+  const ttml = String(result.sidecarTtml || '').trim();
+  if (ttml) {
+    const parsed = parseTtmlLyrics(ttml, { durationSec, source: 'local-ttml' });
+    if (parsed.lines.length > 0) return parsed;
+  }
+
   const candidates: Array<{ text: string | null; source: 'local-lrc' | 'embedded' }> = [
     { text: result.sidecarLyrics, source: 'local-lrc' },
     { text: result.embeddedLyrics, source: 'embedded' },
@@ -261,6 +281,14 @@ export function pickLocalLyrics(
   for (const { text, source } of candidates) {
     const clean = String(text || '').trim();
     if (!clean) continue;
+    if (isTtmlText(clean)) {
+      const parsed = parseTtmlLyrics(clean, {
+        durationSec,
+        source: source === 'local-lrc' ? 'local-ttml' : 'embedded',
+      });
+      if (parsed.lines.length > 0) return parsed;
+      continue;
+    }
     const parsed = hasLrcTimestamps(clean)
       ? parseLrcText(clean.replace(ENHANCED_LRC_WORD_TAG_RE, ''), undefined, source)
       : parsePlainLyricsText(clean, durationSec, source);
@@ -340,8 +368,8 @@ export async function fetchLyricsForSong(
   options?: {
     /**
      * Online lyric lookup for a LOCAL song. Defaults to false (hard rule:
-     * local playback is zero-network; lyrics come from sidecar .lrc /
-     * embedded tags only). Callers may pass true only when the user has
+     * local playback is zero-network; lyrics come from sidecar .ttml/
+     * .lrc / embedded tags only). Callers may pass true only when the user has
      * explicitly turned off local offline mode or explicitly invoked an
      * online match — and the result only fills lyrics metadata.
      */
@@ -360,7 +388,7 @@ export async function fetchLyricsForSong(
     return pluginRuntime.applyLyricFilters(cached, song);
   }
 
-  // 0. Local file: sidecar .lrc > embedded lyrics, before any online lookup
+  // 0. Local file: sidecar .ttml > sidecar .lrc > embedded, before online
   if (localPath) {
     const localResult = await echoSystem.readLocalLyrics(localPath).catch(() => null);
     const localLyrics = pickLocalLyrics(localResult, song.duration);

@@ -125,6 +125,7 @@ function wrapTokensToRows(
   centered: boolean,
   viewportWidth: number,
   measure: TextWidthMeasurer,
+  alignRight = false,
 ): CanvasWrappedRow[] {
   const safeMaxW = Math.max(80, maxWidth);
   const rows: Array<{ tokens: Array<{ text: string; width: number; startMs: number; durationMs: number }>; width: number }> = [];
@@ -189,7 +190,11 @@ function wrapTokensToRows(
   flushRow();
 
   return rows.map((r, rIdx) => {
-    const startX = centered ? Math.max(padX, (viewportWidth - r.width) / 2) : padX;
+    const startX = centered
+      ? Math.max(padX, (viewportWidth - r.width) / 2)
+      : alignRight
+        ? Math.max(padX, viewportWidth - padX - r.width)
+        : padX;
     let cursorX = startX;
     const positioned: CanvasLyricToken[] = r.tokens.map((t) => {
       const item: CanvasLyricToken = {
@@ -240,6 +245,9 @@ export function layoutLyricLines(
       ? line.words!.map((w) => ({ text: w.text, startMs: w.startMs, durationMs: w.durationMs }))
       : tokenizePlainText(line.text).map((text) => ({ text, startMs: line.startMs, durationMs: 0 }));
 
+    // Duet: the non-primary singer's lines (TTML agent) sit right-aligned,
+    // Apple Music style; centered layouts keep everything centered.
+    const alignRight = !centered && line.duetSide === 'right';
     const mainRows = wrapTokensToRows(
       mainRawTokens,
       maxWidth,
@@ -249,6 +257,7 @@ export function layoutLyricLines(
       centered,
       options.viewportWidth,
       measure,
+      alignRight,
     );
 
     const mainHeight = Math.max(metrics.mainLineHeight, mainRows.length * metrics.mainLineHeight);
@@ -270,6 +279,7 @@ export function layoutLyricLines(
         centered,
         options.viewportWidth,
         measure,
+        alignRight,
       );
       romaHeight = romaRows.length > 0 ? metrics.romaGap + romaRows.length * metrics.romaLineHeight : 0;
     }
@@ -292,6 +302,7 @@ export function layoutLyricLines(
         centered,
         options.viewportWidth,
         measure,
+        alignRight,
       );
       transHeight = transRows.length > 0 ? metrics.transGap + transRows.length * metrics.transLineHeight : 0;
     }

@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
+import HrBadge from './HrBadge.vue';
+import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
 
 export interface AlbumStackItem {
   id: string;
   name: string;
   artist: string;
   coverUrl: string;
+  /** Album-level badges (utils/albumBadges policy), set by the caller. */
+  isHr?: boolean;
+  isDolbyAtmos?: boolean;
 }
 
 const props = withDefaults(
@@ -170,6 +175,10 @@ onMounted(() => {
               @load="sampleSpineColor(item)"
             />
             <span v-else class="album-slab-placeholder">{{ spineText(item) }}</span>
+            <span v-if="item.isHr || item.isDolbyAtmos" class="album-slab-badges">
+              <DolbyAtmosBadge v-if="item.isDolbyAtmos" data-stack-atmos-badge />
+              <HrBadge v-if="item.isHr" data-stack-hr-badge />
+            </span>
           </span>
           <span class="album-slab-edge" :style="{ background: spineColor(item) }" />
         </button>
@@ -227,6 +236,15 @@ onMounted(() => {
   object-fit: cover;
   display: block;
   pointer-events: none;
+}
+.album-slab-badges {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  z-index: 2;
 }
 .album-slab-placeholder {
   display: flex;

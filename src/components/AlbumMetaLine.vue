@@ -1,55 +1,47 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import {
-  albumFormatFlags,
-  type AlbumFormatSongLike,
-  type AudioSpecLike,
-} from '@/services/playback/hiResBadge';
+import type { AudioSpecLike } from '@/services/playback/hiResBadge';
+import { albumIsDolbyAtmos, albumIsHr, type AlbumBadgeTrackLike } from '@/utils/albumBadges';
+import HrBadge from './HrBadge.vue';
+import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
 
 /**
- * Apple-Music-style info line: "Genre · Year · [icon] Dolby Atmos".
- * (Lossless label removed in v2.2 per user request; Hi-Res badge covers it.)
- * Only parts backed by real data render. Icons are self-drawn SVG
- * approximations (double-D / waveform), not Apple/Dolby trademark artwork.
- * This line complements the cover-corner Hi-Res / purchase badges: format
- * icons live here, certification-style badges stay on the artwork.
+ * Apple-Music-style info line: "Genre · Year · [Dolby Atmos] [HR]".
+ * (Lossless label removed in v2.2 per user request; the HR badge covers it.)
+ * Only parts backed by real data render. Badges are self-drawn
+ * approximations, not Apple/Dolby/Sony trademark artwork.
+ *
+ * Album mode (songs given): HR / Dolby Atmos badges follow the album
+ * policy in utils/albumBadges (majority of tracks by actual spec /
+ * JOC evidence). Single-track mode (now playing) shows no format badges
+ * here — that screen already carries HR after its quality pill and the
+ * Atmos badge in its meta row, so this line must not stack duplicates.
  */
 const props = withDefaults(
   defineProps<{
     genre?: string;
     year?: string;
-    songs?: AlbumFormatSongLike[];
+    songs?: AlbumBadgeTrackLike[];
     /** Single-track mode (now playing): actual decoded spec. */
     spec?: AudioSpecLike | null;
-    song?: AlbumFormatSongLike | null;
+    song?: AlbumBadgeTrackLike | null;
   }>(),
   { genre: '', year: '', songs: () => [], spec: null, song: null },
 );
 
-const flags = computed(() => {
-  const list = props.songs.length ? props.songs : props.song ? [props.song] : [];
-  const base = albumFormatFlags(list);
-  return {
-    atmos: base.atmos,
-    lossless: base.lossless || (props.spec ? albumFormatFlags([{ codec: props.spec.codec }]).lossless : false),
-  };
-});
-const hasAny = computed(() => Boolean(props.genre || props.year || flags.value.atmos));
+const isAlbumMode = computed(() => props.songs.length > 0);
+const showAtmos = computed(() => isAlbumMode.value && albumIsDolbyAtmos(props.songs));
+const showHr = computed(() => isAlbumMode.value && albumIsHr(props.songs));
+const hasAny = computed(() => Boolean(props.genre || props.year || showAtmos.value || showHr.value));
 </script>
 
 <template>
   <span v-if="hasAny" class="album-meta-line" data-album-meta-line>
     <span v-if="genre">{{ genre }}</span>
-    <span v-if="genre && (year || flags.atmos)" class="album-meta-dot">·</span>
+    <span v-if="genre && year" class="album-meta-dot">·</span>
     <span v-if="year" class="tabular-nums">{{ year }}</span>
-    <span v-if="(genre || year) && flags.atmos" class="album-meta-dot">·</span>
-    <span v-if="flags.atmos" class="album-meta-format" data-meta-atmos>
-      <svg class="album-meta-icon" viewBox="0 0 24 14" fill="currentColor" aria-hidden="true">
-        <path d="M1 1h5.2c3 0 5.3 2.7 5.3 6s-2.3 6-5.3 6H1V1zm2.4 2.2v7.6h2.7c1.7 0 3-1.7 3-3.8s-1.3-3.8-3-3.8H3.4z" />
-        <path d="M23 1h-5.2c-3 0-5.3 2.7-5.3 6s2.3 6 5.3 6H23V1zm-2.4 2.2v7.6h-2.7c-1.7 0-3-1.7-3-3.8s1.3-3.8 3-3.8h2.7z" />
-      </svg>
-      Dolby Atmos
-    </span>
+    <DolbyAtmosBadge v-if="showAtmos" data-meta-atmos />
+    <HrBadge v-if="showHr" data-meta-hr />
   </span>
 </template>
 
@@ -57,22 +49,10 @@ const hasAny = computed(() => Boolean(props.genre || props.year || flags.value.a
 .album-meta-line {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 .album-meta-dot {
   opacity: 0.55;
-}
-.album-meta-format {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.album-meta-icon {
-  height: 0.85em;
-  width: auto;
-  flex-shrink: 0;
 }
 </style>

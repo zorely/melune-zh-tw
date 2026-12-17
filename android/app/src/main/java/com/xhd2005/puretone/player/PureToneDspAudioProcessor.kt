@@ -7,6 +7,7 @@ import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
@@ -23,8 +24,16 @@ import kotlin.math.tan
 import kotlin.math.tanh
 
 /**
- * Pure software 32-bit Float / 16-bit PCM DSP processor mounted directly in ExoPlayer's
+ * Pure software DSP processor driven by [HiResDspAudioSink] in front of ExoPlayer's
  * [androidx.media3.exoplayer.audio.DefaultAudioSink].
+ *
+ * True 24-bit path (v2.4): high-resolution input (PCM float / 24-bit / 32-bit,
+ * little- or big-endian) is output as PCM float so the low bits of a 24-bit
+ * file survive to the AudioTrack — a 24-bit integer is exactly representable
+ * in float32, so flat conversion is bit-exact. 16-bit (and 8-bit) input stays
+ * 16-bit: the output container never pretends to add resolution the file
+ * does not have. [outputEncodingOverride] lets the sink force 16-bit output
+ * on devices without a float AudioTrack for the stream's rate/channels.
  *
  * Replaces OEM Android [android.media.audiofx.Equalizer] / [android.media.audiofx.BassBoost] /
  * [android.media.audiofx.LoudnessEnhancer] to achieve:
@@ -153,6 +162,17 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
     private var appliedTrackResetVersion = -1
 
     fun getProcessedFrames(): Long = processedFrames.get()
+
+    /**
+     * Forces the output encoding chosen in [onConfigure] (PCM float or
+     * 16-bit). Set by [HiResDspAudioSink] before [configure] when the device
+     * cannot open a float AudioTrack for this stream; null = automatic
+     * (high-resolution input -> float, otherwise 16-bit).
+     */
+    @Volatile
+    internal var outputEncodingOverride: Int? = null
+
+    private var appliedOutputEncodingOverride: Int? = null
 
     private var currentPreset: String = "flat"
     private var currentTargetLufs: Double = DEFAULT_TARGET_LUFS
@@ -318,13 +338,14 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
         val encoding = inputAudioFormat.encoding
-        if (encoding != C.ENCODING_PCM_FLOAT &&
-            encoding != C.ENCODING_PCM_16BIT &&
-            encoding != C.ENCODING_PCM_24BIT &&
-            encoding != C.ENCODING_PCM_32BIT
-        ) {
+        if (!isSupportedInputEncoding(encoding)) {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         }
+        val outputEncoding = outputEncodingOverride ?: defaultOutputEncoding(encoding)
+        if (outputEncoding != C.ENCODING_PCM_FLOAT && outputEncoding != C.ENCODING_PCM_16BIT) {
+            throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+        }
+        appliedOutputEncodingOverride = outputEncodingOverride
         val channels = inputAudioFormat.channelCount.coerceAtLeast(1)
         val sampleRate = inputAudioFormat.sampleRate.coerceAtLeast(8000)
 
@@ -374,7 +395,14 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         appliedCustomBandsVersion = customBandsVersion.get()
         appliedTrackResetVersion = trackResetVersion.get()
 
-        return inputAudioFormat
+        // Output encoding differs from input for high-resolution streams:
+        // float out preserves every 24-bit value exactly, 16-bit in stays
+        // 16-bit out. Sample rate / channel count pass through untouched.
+        return AudioFormat(
+            inputAudioFormat.sampleRate,
+            inputAudioFormat.channelCount,
+            outputEncoding,
+        )
     }
 
     private fun resetLoudnessState(resetTrackAccumulators: Boolean) {
@@ -465,22 +493,25 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         if (remaining == 0) return
 
         val format = inputAudioFormat
+        val inputEncoding = format.encoding
+        val outputEncoding = outputAudioFormat.encoding
         val channels = format.channelCount.coerceAtLeast(1)
         val sampleRate = format.sampleRate.coerceAtLeast(8000).toDouble()
-        val bytesPerSample = when (format.encoding) {
-            C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_32BIT -> 4
-            C.ENCODING_PCM_24BIT -> 3
-            else -> 2
-        }
-        val bytesPerFrame = channels * bytesPerSample
-        if (bytesPerFrame > 0) {
-            processedFrames.addAndGet((remaining / bytesPerFrame).toLong())
-        }
+        val inputFrameBytes = channels * bytesPerSample(inputEncoding)
+        val outputFrameBytes = channels * bytesPerSample(outputEncoding)
+        val frameCount = remaining / inputFrameBytes
+        processedFrames.addAndGet(frameCount.toLong())
         syncPendingConfig(sampleRate)
 
-        val out = replaceOutputBuffer(remaining)
+        // Media3 PCM buffers are little-endian; big-endian encodings are
+        // read byte-by-byte below, so forcing the order is safe for both.
+        inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
 
-        // True Bit-Perfect Passthrough when flat EQ + spatial OFF + leveling OFF + 0dB output gain + no active transitions
+        // True Bit-Perfect passthrough when flat EQ + spatial OFF + leveling
+        // OFF + 0dB output gain + no active transitions. The soft limiter in
+        // processFrameInPlace must not touch a flat stream either: a flat
+        // 24-bit -> float conversion is exact integer-to-float scaling with
+        // no limiter, EQ or gain in between.
         val isBitPerfect = currentPreset == "flat" &&
             !convolver.isActive() &&
             crossfadeRemainingFrames == 0 &&
@@ -492,102 +523,139 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
             abs(currentOutputGainLinear - 1.0) < 1e-6 &&
             abs(currentMakeupLinear - 1.0) < 1e-6
 
-        if (isBitPerfect) {
-            out.put(inputBuffer)
-            out.flip()
-            return
-        }
+        val trailingBytes = remaining - frameCount * inputFrameBytes
+        val outputSize = frameCount * outputFrameBytes +
+            if (inputEncoding == outputEncoding) trailingBytes else 0
+        val out = replaceOutputBuffer(outputSize)
+        out.order(ByteOrder.LITTLE_ENDIAN)
 
-        when (format.encoding) {
-            C.ENCODING_PCM_FLOAT -> processPcmFloat(inputBuffer, out, channels)
-            C.ENCODING_PCM_24BIT -> processPcm24(inputBuffer, out, channels)
-            C.ENCODING_PCM_32BIT -> processPcm32(inputBuffer, out, channels)
-            else -> processPcm16(inputBuffer, out, channels)
+        when {
+            isBitPerfect && inputEncoding == outputEncoding -> {
+                out.put(inputBuffer)
+            }
+            isBitPerfect -> {
+                repeat(frameCount * channels) {
+                    convertSampleExact(inputBuffer, inputEncoding, out, outputEncoding)
+                }
+                // Trailing partial-frame bytes cannot be converted; renderer
+                // buffers are frame-aligned, so this only drops corruption.
+                inputBuffer.position(inputBuffer.limit())
+            }
+            else -> {
+                val frameBuf = DoubleArray(channels)
+                repeat(frameCount) {
+                    for (c in 0 until channels) {
+                        frameBuf[c] = decodeSample(inputBuffer, inputEncoding)
+                    }
+                    processFrameInPlace(frameBuf, channels)
+                    for (c in 0 until channels) {
+                        encodeSample(out, outputEncoding, frameBuf[c])
+                    }
+                }
+                inputBuffer.position(inputBuffer.limit())
+            }
         }
         out.flip()
     }
 
-    private fun processPcm24(input: ByteBuffer, output: ByteBuffer, channels: Int) {
-        val frameBytes = channels * 3
-        val frameCount = input.remaining() / frameBytes
-        val frameBuf = DoubleArray(channels)
-        for (f in 0 until frameCount) {
-            for (c in 0 until channels) {
-                val b0 = input.get().toInt() and 0xFF
-                val b1 = input.get().toInt() and 0xFF
-                val b2 = input.get().toInt() // Keep sign bit on high byte
-                val sample24 = b0 or (b1 shl 8) or (b2 shl 16)
-                frameBuf[c] = sample24.toDouble() / 8388608.0
-            }
-            processFrameInPlace(frameBuf, channels)
-            for (c in 0 until channels) {
-                val scaled = (frameBuf[c] * 8388607.0).roundToInt().coerceIn(-8388608, 8388607)
-                output.put((scaled and 0xFF).toByte())
-                output.put(((scaled ushr 8) and 0xFF).toByte())
-                output.put(((scaled ushr 16) and 0xFF).toByte())
-            }
-        }
-        while (input.hasRemaining()) {
-            output.put(input.get())
+    /** Reads one sample as a Double in [-1.0, 1.0). */
+    private fun decodeSample(input: ByteBuffer, encoding: Int): Double {
+        return when (encoding) {
+            C.ENCODING_PCM_FLOAT -> input.getFloat().toDouble()
+            C.ENCODING_PCM_32BIT -> input.getInt().toDouble() / 2147483648.0
+            C.ENCODING_PCM_32BIT_BIG_ENDIAN -> readInt32BigEndian(input).toDouble() / 2147483648.0
+            C.ENCODING_PCM_24BIT -> readInt24LittleEndian(input).toDouble() / 8388608.0
+            C.ENCODING_PCM_24BIT_BIG_ENDIAN -> readInt24BigEndian(input).toDouble() / 8388608.0
+            C.ENCODING_PCM_16BIT_BIG_ENDIAN -> readInt16BigEndian(input).toDouble() / 32768.0
+            C.ENCODING_PCM_8BIT -> ((input.get().toInt() and 0xFF) - 128).toDouble() / 128.0
+            else -> input.getShort().toDouble() / 32768.0
         }
     }
 
-    private fun processPcm32(input: ByteBuffer, output: ByteBuffer, channels: Int) {
-        val frameBytes = channels * 4
-        val frameCount = input.remaining() / frameBytes
-        val frameBuf = DoubleArray(channels)
-        for (f in 0 until frameCount) {
-            for (c in 0 until channels) {
-                frameBuf[c] = input.getInt().toDouble() / 2147483648.0
-            }
-            processFrameInPlace(frameBuf, channels)
-            for (c in 0 until channels) {
-                val scaled = (frameBuf[c] * 2147483647.0).coerceIn(-2147483648.0, 2147483647.0).roundToInt()
-                output.putInt(scaled)
-            }
-        }
-        while (input.hasRemaining()) {
-            output.put(input.get())
+    /** Writes one processed sample; output is only ever float or 16-bit. */
+    private fun encodeSample(output: ByteBuffer, encoding: Int, value: Double) {
+        if (encoding == C.ENCODING_PCM_FLOAT) {
+            output.putFloat(value.toFloat())
+        } else {
+            val scaled = (value * 32767.0).roundToInt().coerceIn(-32768, 32767)
+            output.putShort(scaled.toShort())
         }
     }
 
-    private fun processPcmFloat(input: ByteBuffer, output: ByteBuffer, channels: Int) {
-        val frameBytes = channels * 4
-        val frameCount = input.remaining() / frameBytes
-        val frameBuf = DoubleArray(channels)
-        for (f in 0 until frameCount) {
-            for (c in 0 until channels) {
-                frameBuf[c] = input.getFloat().toDouble()
+    /**
+     * Flat (no DSP) format conversion with no limiter/gain. 24-bit -> float
+     * is exact: every 24-bit integer divided by 2^23 is representable in
+     * float32, low bits included. High-resolution -> 16-bit (float AudioTrack
+     * unavailable) rounds to nearest instead of truncating.
+     */
+    private fun convertSampleExact(
+        input: ByteBuffer,
+        inputEncoding: Int,
+        output: ByteBuffer,
+        outputEncoding: Int,
+    ) {
+        if (outputEncoding == C.ENCODING_PCM_FLOAT) {
+            val value = when (inputEncoding) {
+                C.ENCODING_PCM_24BIT -> readInt24LittleEndian(input).toFloat() / 8388608.0f
+                C.ENCODING_PCM_24BIT_BIG_ENDIAN -> readInt24BigEndian(input).toFloat() / 8388608.0f
+                C.ENCODING_PCM_32BIT -> input.getInt().toFloat() / 2147483648.0f
+                C.ENCODING_PCM_32BIT_BIG_ENDIAN -> readInt32BigEndian(input).toFloat() / 2147483648.0f
+                C.ENCODING_PCM_16BIT_BIG_ENDIAN -> readInt16BigEndian(input).toFloat() / 32768.0f
+                C.ENCODING_PCM_8BIT -> ((input.get().toInt() and 0xFF) - 128).toFloat() / 128.0f
+                else -> input.getShort().toFloat() / 32768.0f
             }
-            processFrameInPlace(frameBuf, channels)
-            for (c in 0 until channels) {
-                output.putFloat(frameBuf[c].toFloat())
+            output.putFloat(value)
+        } else {
+            val value16 = when (inputEncoding) {
+                C.ENCODING_PCM_FLOAT -> {
+                    val clamped = input.getFloat().coerceIn(-1.0f, 1.0f)
+                    (clamped * 32768.0f).roundToInt().coerceIn(-32768, 32767)
+                }
+                C.ENCODING_PCM_24BIT -> ((readInt24LittleEndian(input) + 128) shr 8)
+                    .coerceIn(-32768, 32767)
+                C.ENCODING_PCM_24BIT_BIG_ENDIAN -> ((readInt24BigEndian(input) + 128) shr 8)
+                    .coerceIn(-32768, 32767)
+                C.ENCODING_PCM_32BIT -> (((input.getInt().toLong() + 32768L) shr 16).toInt())
+                    .coerceIn(-32768, 32767)
+                C.ENCODING_PCM_32BIT_BIG_ENDIAN ->
+                    (((readInt32BigEndian(input).toLong() + 32768L) shr 16).toInt())
+                        .coerceIn(-32768, 32767)
+                C.ENCODING_PCM_16BIT_BIG_ENDIAN -> readInt16BigEndian(input)
+                C.ENCODING_PCM_8BIT -> ((input.get().toInt() and 0xFF) - 128) shl 8
+                else -> input.getShort().toInt()
             }
-        }
-        // Copy any trailing partial bytes defensively
-        while (input.hasRemaining()) {
-            output.put(input.get())
+            output.putShort(value16.toShort())
         }
     }
 
-    private fun processPcm16(input: ByteBuffer, output: ByteBuffer, channels: Int) {
-        val frameBytes = channels * 2
-        val frameCount = input.remaining() / frameBytes
-        val frameBuf = DoubleArray(channels)
-        for (f in 0 until frameCount) {
-            for (c in 0 until channels) {
-                frameBuf[c] = input.getShort().toDouble() / 32768.0
-            }
-            processFrameInPlace(frameBuf, channels)
-            for (c in 0 until channels) {
-                val scaled = (frameBuf[c] * 32767.0).roundToInt().coerceIn(-32768, 32767)
-                output.putShort(scaled.toShort())
-            }
-        }
-        while (input.hasRemaining()) {
-            output.put(input.get())
-        }
+    private fun readInt24LittleEndian(input: ByteBuffer): Int {
+        val b0 = input.get().toInt() and 0xFF
+        val b1 = input.get().toInt() and 0xFF
+        val b2 = input.get().toInt() // Keep sign bit on high byte
+        return b0 or (b1 shl 8) or (b2 shl 16)
     }
+
+    private fun readInt24BigEndian(input: ByteBuffer): Int {
+        val b0 = input.get().toInt() // Keep sign bit on high byte
+        val b1 = input.get().toInt() and 0xFF
+        val b2 = input.get().toInt() and 0xFF
+        return (b0 shl 16) or (b1 shl 8) or b2
+    }
+
+    private fun readInt32BigEndian(input: ByteBuffer): Int {
+        val b0 = input.get().toInt()
+        val b1 = input.get().toInt() and 0xFF
+        val b2 = input.get().toInt() and 0xFF
+        val b3 = input.get().toInt() and 0xFF
+        return (b0 shl 24) or (b1 shl 16) or (b2 shl 8) or b3
+    }
+
+    private fun readInt16BigEndian(input: ByteBuffer): Int {
+        val b0 = input.get().toInt()
+        val b1 = input.get().toInt() and 0xFF
+        return ((b0 shl 8) or b1).toShort().toInt()
+    }
+
 
     private fun processFrameInPlace(samples: DoubleArray, channels: Int) {
         val hasBanks = channelBanks.size == 2 && channelBanks[0].size >= channels
@@ -747,8 +815,9 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         sampleRateHz: Int = 48000,
         channels: Int = 2,
     ): FloatArray {
+        outputEncodingOverride = null
         val format = AudioFormat(sampleRateHz, channels, C.ENCODING_PCM_FLOAT)
-        if (inputAudioFormat != format) {
+        if (inputAudioFormat != format || appliedOutputEncodingOverride != null) {
             configure(format)
             flush()
         }
@@ -768,8 +837,9 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         sampleRateHz: Int = 48000,
         channels: Int = 2,
     ): ShortArray {
+        outputEncodingOverride = null
         val format = AudioFormat(sampleRateHz, channels, C.ENCODING_PCM_16BIT)
-        if (inputAudioFormat != format) {
+        if (inputAudioFormat != format || appliedOutputEncodingOverride != null) {
             configure(format)
             flush()
         }
@@ -782,6 +852,62 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         val out = ShortArray(outBuf.remaining() / 2)
         for (i in out.indices) out[i] = outBuf.getShort()
         return out
+    }
+
+    /**
+     * Pure-JVM helper: feeds raw little-endian PCM bytes in [encoding] and
+     * returns the raw output bytes (float for high-resolution input unless
+     * [outputEncodingOverride] forces 16-bit, 16-bit otherwise).
+     */
+    internal fun processRawSamplesForTest(
+        inputBytes: ByteArray,
+        encoding: Int,
+        sampleRateHz: Int = 48000,
+        channels: Int = 2,
+        outputEncodingOverride: Int? = null,
+    ): ByteArray {
+        this.outputEncodingOverride = outputEncodingOverride
+        val format = AudioFormat(sampleRateHz, channels, encoding)
+        if (inputAudioFormat != format ||
+            appliedOutputEncodingOverride != outputEncodingOverride
+        ) {
+            configure(format)
+            flush()
+        }
+        val inBuf = ByteBuffer.allocateDirect(inputBytes.size)
+            .order(ByteOrder.LITTLE_ENDIAN)
+        inBuf.put(inputBytes)
+        inBuf.flip()
+        queueInput(inBuf)
+        val outBuf = output
+        val out = ByteArray(outBuf.remaining())
+        outBuf.get(out)
+        return out
+    }
+
+    /**
+     * Pure-JVM helper: 24-bit integer samples in, float samples out. Flat
+     * conversion must be exact (sample / 2^23) for every value.
+     */
+    internal fun processPcm24SamplesForTest(
+        interleavedSamples24: IntArray,
+        sampleRateHz: Int = 48000,
+        channels: Int = 2,
+    ): FloatArray {
+        val bytes = ByteArray(interleavedSamples24.size * 3)
+        interleavedSamples24.forEachIndexed { i, sample ->
+            bytes[i * 3] = (sample and 0xFF).toByte()
+            bytes[i * 3 + 1] = ((sample ushr 8) and 0xFF).toByte()
+            bytes[i * 3 + 2] = ((sample ushr 16) and 0xFF).toByte()
+        }
+        val outBytes = processRawSamplesForTest(
+            bytes,
+            C.ENCODING_PCM_24BIT,
+            sampleRateHz,
+            channels,
+        )
+        val outBuf = ByteBuffer.wrap(outBytes).order(ByteOrder.LITTLE_ENDIAN)
+        return FloatArray(outBytes.size / 4) { outBuf.getFloat() }
     }
 
     companion object {
@@ -799,6 +925,49 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         const val MIN_GAIN_DB = -18.0
         const val MAX_GAIN_DB = 7.5
         const val NOISE_FLOOR_LUFS = -58.0
+
+        /** Encodings carrying more than 16 bits of resolution. */
+        fun isHighResolutionPcmEncoding(encoding: Int): Boolean {
+            return encoding == C.ENCODING_PCM_FLOAT ||
+                encoding == C.ENCODING_PCM_24BIT ||
+                encoding == C.ENCODING_PCM_24BIT_BIG_ENDIAN ||
+                encoding == C.ENCODING_PCM_32BIT ||
+                encoding == C.ENCODING_PCM_32BIT_BIG_ENDIAN
+        }
+
+        fun isSupportedInputEncoding(encoding: Int): Boolean {
+            return isHighResolutionPcmEncoding(encoding) ||
+                encoding == C.ENCODING_PCM_16BIT ||
+                encoding == C.ENCODING_PCM_16BIT_BIG_ENDIAN ||
+                encoding == C.ENCODING_PCM_8BIT
+        }
+
+        /**
+         * Automatic output encoding: high-resolution input -> PCM float
+         * (24-bit values survive exactly), 16/8-bit input -> 16-bit (no
+         * fake up-conversion of resolution the file does not have).
+         */
+        fun defaultOutputEncoding(inputEncoding: Int): Int {
+            return if (isHighResolutionPcmEncoding(inputEncoding)) {
+                C.ENCODING_PCM_FLOAT
+            } else {
+                C.ENCODING_PCM_16BIT
+            }
+        }
+
+        fun bytesPerSample(encoding: Int): Int {
+            return when (encoding) {
+                C.ENCODING_PCM_FLOAT,
+                C.ENCODING_PCM_32BIT,
+                C.ENCODING_PCM_32BIT_BIG_ENDIAN,
+                -> 4
+                C.ENCODING_PCM_24BIT,
+                C.ENCODING_PCM_24BIT_BIG_ENDIAN,
+                -> 3
+                C.ENCODING_PCM_8BIT -> 1
+                else -> 2
+            }
+        }
 
         fun sanitizeOutputGainDb(raw: Double): Double {
             if (!raw.isFinite()) return 0.0

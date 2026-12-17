@@ -1,0 +1,51 @@
+<script setup lang="ts">
+/**
+ * Self-drawn gold "HR" badge for 24-bit lossless tracks (v2.4 user request,
+ * style referenced from Sony's HR mark: gold rounded square, HR letters).
+ * Pure CSS text — no Sony (or any official) trademark artwork is copied,
+ * downloaded, or bundled. Visibility is decided by the caller via
+ * isHiResSpec (lossless codec + actual file bitDepth >= 24).
+ */
+withDefaults(defineProps<{ size?: 'sm' | 'md' }>(), { size: 'sm' });
+</script>
+
+<template>
+  <span class="hr-badge" :class="`is-${size}`" data-hr-badge role="img" aria-label="Hi-Res Audio HR">
+    <span class="hr-badge-letters" aria-hidden="true">HR</span>
+  </span>
+</template>
+
+<style scoped>
+.hr-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 1;
+  padding: 2.5px 5px 2px;
+  border-radius: 4px;
+  border: 1px solid rgba(96, 64, 0, 0.6);
+  color: #241a02;
+  background: linear-gradient(150deg, #f9e08a 0%, #e9c44c 38%, #c99612 72%, #a97a08 100%);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 0 0 1px rgba(255, 244, 190, 0.45);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+.hr-badge-letters {
+  font-size: 10px;
+  transform: translateY(0.5px);
+}
+.is-md {
+  padding: 4.5px 8px 4px;
+  border-radius: 5px;
+}
+.is-md .hr-badge-letters {
+  font-size: 14px;
+}
+</style>

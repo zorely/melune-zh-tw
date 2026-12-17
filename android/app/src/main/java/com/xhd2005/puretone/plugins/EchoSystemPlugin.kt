@@ -1529,10 +1529,16 @@ class EchoSystemPlugin : Plugin() {
         ioExecutor.execute {
             var embedded: String? = null
             var sidecar: String? = null
+            var ttml: String? = null
             try {
                 val uri = Uri.parse(rawUri)
                 embedded = runCatching { readEmbeddedLyrics(uri, rawUri) }.getOrNull()
                 sidecar = runCatching { readSidecarLyrics(uri, rawUri) }.getOrNull()
+                ttml = runCatching {
+                    readSidecarLyrics(uri, rawUri) {
+                        listOf("$it.ttml", "$it.TTML", "$it.歌詞.ttml", "$it.lyrics.ttml")
+                    }
+                }.getOrNull()
             } catch (_: Exception) {
             }
             val result = JSObject()
@@ -1545,6 +1551,11 @@ class EchoSystemPlugin : Plugin() {
                 result.put("sidecarLyrics", sidecar)
             } else {
                 result.put("sidecarLyrics", JSONObject.NULL)
+            }
+            if (ttml != null) {
+                result.put("sidecarTtml", ttml)
+            } else {
+                result.put("sidecarTtml", JSONObject.NULL)
             }
             call.resolve(result)
         }
@@ -1792,7 +1803,11 @@ class EchoSystemPlugin : Plugin() {
         }.getOrDefault("")
     }
 
-    private fun readSidecarLyrics(uri: Uri, rawUri: String): String? {
+    private fun readSidecarLyrics(
+        uri: Uri,
+        rawUri: String,
+        namesFor: (String) -> List<String> = { listOf("$it.lrc", "$it.LRC") },
+    ): String? {
         val scheme = uri.scheme?.lowercase().orEmpty()
         val mediaInfo = if (scheme == "content") queryMediaStoreAudioInfo(uri) else null
         val displayName = when {
@@ -1803,7 +1818,7 @@ class EchoSystemPlugin : Plugin() {
         }
         val baseName = displayName.substringBeforeLast('.', displayName).trim()
         if (baseName.isEmpty()) return null
-        val sidecarNames = listOf("$baseName.lrc", "$baseName.LRC")
+        val sidecarNames = namesFor(baseName)
 
         // 1) SAF tree document: sibling document inside the granted tree. This is the
         //    only reliable route for SAF tracks (no filesystem path is exposed).
@@ -2028,10 +2043,11 @@ class EchoSystemPlugin : Plugin() {
             val folderStats = LinkedHashMap<String, LocalFolderStat>()
             val seenDedupeKeys = HashSet<String>()
             val coverBackfillPending = ArrayList<CoverBackfillItem>()
-            // Album motion covers: one shared copy budget for the whole
-            // scan (MediaStore + SAF), and the MediaStore tracks grouped
-            // by folder so a folder video can be attached after the walk.
-            val motionCopyBudget = MotionCopyBudget()
+            // Album motion covers: MediaStore tracks grouped by folder
+            // so a folder video can be attached after the walk. Only the
+            // video's content:// URI is recorded; MotionCoverPlugin
+            // streams it natively (HEVC/H.264), nothing is copied.
+            cleanupLegacyMotionCoverCache()
             val mediaStoreTrackFolders = ArrayList<Pair<JSObject, String>>()
             var count = 0
             if (mediaGranted) {
@@ -2250,7 +2266,7 @@ class EchoSystemPlugin : Plugin() {
                 // video in the folder simply leaves tracks without one.
                 if (mediaStoreTrackFolders.isNotEmpty()) {
                     runCatching {
-                        applyMediaStoreMotionCovers(mediaStoreTrackFolders, motionCopyBudget)
+                        applyMediaStoreMotionCovers(mediaStoreTrackFolders)
                     }
                 }
             }
@@ -2282,7 +2298,6 @@ class EchoSystemPlugin : Plugin() {
                     excludeRecordings = excludeRecordings,
                     excludeFolders = excludeFolders,
                     coverBackfillPending = coverBackfillPending,
-                    motionCopyBudget = motionCopyBudget,
                 )
             }
 
@@ -2325,7 +2340,6 @@ class EchoSystemPlugin : Plugin() {
         excludeRecordings: Boolean,
         excludeFolders: List<String>,
         coverBackfillPending: MutableList<CoverBackfillItem>,
-        motionCopyBudget: MotionCopyBudget,
     ): Int {
         var count = currentCount
         var safAdded = 0
@@ -2363,9 +2377,9 @@ class EchoSystemPlugin : Plugin() {
                 val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
                 // Motion cover for this folder: candidates and the tracks
                 // they will attach to, resolved once the folder is listed.
-                // The persisted tree grant already covers the video file;
-                // only its URI is recorded here, content is copied once
-                // into the app cache by resolveMotionCoverPath.
+                // The persisted tree grant already covers the video
+                // file; only its URI is recorded here and streamed
+                // natively at playback time (no cache copy).
                 val dirMotionCandidates = ArrayList<MotionCover.Candidate>()
                 val dirTrackObjs = ArrayList<JSObject>()
                 try {
@@ -2511,10 +2525,7 @@ class EchoSystemPlugin : Plugin() {
                     if (dirTrackObjs.isNotEmpty() && dirMotionCandidates.isNotEmpty()) {
                         val chosen = MotionCover.choose(dirMotionCandidates)
                         if (chosen != null) {
-                            val motionPath = resolveMotionCoverPath(chosen, motionCopyBudget)
-                            if (motionPath.isNotEmpty()) {
-                                for (obj in dirTrackObjs) obj.put("motionCover", motionPath)
-                            }
+                            for (obj in dirTrackObjs) obj.put("motionCover", chosen.uri)
                         }
                     }
                 } catch (_: Exception) {
@@ -2524,93 +2535,29 @@ class EchoSystemPlugin : Plugin() {
         return count
     }
 
-    /** Per-scan motion-cover copy budget (shared MediaStore + SAF). */
-    private class MotionCopyBudget {
-        var copiedBytes: Long = 0L
-        fun tryReserve(bytes: Long): Boolean {
-            if (copiedBytes + bytes > MotionCover.MAX_SCAN_COPY_BYTES) return false
-            copiedBytes += bytes
-            return true
-        }
-    }
-
     /**
-     * Resolves a motion-cover candidate to a playable local file path,
-     * copying it into cacheDir/motion_covers on first sight. The WebView
-     * cannot play content:// (the SAF/MediaStore grant never reaches the
-     * renderer), so the frontend receives a bare file path and plays it
-     * through Capacitor.convertFileSrc, same as coverFilePath. Cache hits
-     * read no file content; copies are size-capped per file and per scan.
-     * Returns "" when unavailable (denied, oversized, budget exhausted).
+     * v2.3 copied motion covers into cacheDir/motion_covers because the
+     * WebView could not play content:// (nor HEVC). v2.4 streams the
+     * content:// URI natively, so reclaim that cache (potentially ~1GB)
+     * on scan; the same scan re-derives motionCover URIs for its tracks.
      */
-    private fun resolveMotionCoverPath(
-        candidate: MotionCover.Candidate,
-        budget: MotionCopyBudget,
-    ): String {
-        if (!MotionCover.isMotionCoverCandidate(candidate.displayName, candidate.sizeBytes)) {
-            return ""
-        }
-        val dir = File(context.applicationContext.cacheDir, "motion_covers").apply { mkdirs() }
-        val target = File(dir, MotionCover.cacheFileName(candidate))
-        if (target.isFile && target.length() == candidate.sizeBytes) {
-            return target.absolutePath
-        }
-        if (!budget.tryReserve(candidate.sizeBytes)) return ""
-        return runCatching {
-            pruneMotionCoverCache(dir)
-            val tmp = File(dir, target.name + ".tmp")
-            val input = context.contentResolver.openInputStream(Uri.parse(candidate.uri))
-                ?: return ""
-            input.use { ins ->
-                FileOutputStream(tmp).use { out ->
-                    val buf = ByteArray(256 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val n = ins.read(buf)
-                        if (n <= 0) break
-                        total += n
-                        if (total > MotionCover.MAX_MOTION_COVER_BYTES) {
-                            tmp.delete()
-                            return ""
-                        }
-                        out.write(buf, 0, n)
-                    }
-                }
-            }
-            if (tmp.length() <= 0L) {
-                tmp.delete()
-                return ""
-            }
-            moveIntoPlace(tmp, target)
-            target.absolutePath
-        }.getOrDefault("")
-    }
-
-    /** Keeps the motion-cover cache from growing without bound. */
-    private fun pruneMotionCoverCache(dir: File) {
+    private fun cleanupLegacyMotionCoverCache() {
         runCatching {
-            val files = dir.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") }
-                ?: return
-            var total = files.sumOf { it.length() }
-            if (total <= 1024L * 1024L * 1024L) return
-            for (file in files.sortedBy { it.lastModified() }) {
-                if (total <= 768L * 1024L * 1024L) break
-                total -= file.length()
-                file.delete()
-            }
+            val dir = File(context.applicationContext.cacheDir, "motion_covers")
+            if (dir.isDirectory) dir.deleteRecursively()
         }
     }
 
     /**
      * Attaches motionCover to MediaStore tracks whose folder contains a
      * video. Queries only the folders that produced tracks (chunked IN
-     * selection on RELATIVE_PATH), never reads video content beyond the
-     * one cache copy per folder. Requires READ_MEDIA_VIDEO on API 33+;
-     * without it this is a no-op and SAF folders still provide covers.
+     * selection on RELATIVE_PATH) and records the video's content://
+     * URI; video content is never read at scan time. Requires
+     * READ_MEDIA_VIDEO on API 33+; without it this is a no-op and SAF
+     * folders still provide covers.
      */
     private fun applyMediaStoreMotionCovers(
         trackFolders: List<Pair<JSObject, String>>,
-        budget: MotionCopyBudget,
     ) {
         if (!isLocalVideoPermissionGranted()) return
         val folders = trackFolders.map { it.second }.distinct()
@@ -2690,15 +2637,14 @@ class EchoSystemPlugin : Plugin() {
             if (!useRelativePath) break // legacy path scanned the whole index once
         }
         if (candidatesByFolder.isEmpty()) return
-        val pathByFolder = HashMap<String, String>()
+        val uriByFolder = HashMap<String, String>()
         for ((folder, candidates) in candidatesByFolder) {
             val chosen = MotionCover.choose(candidates) ?: continue
-            val path = resolveMotionCoverPath(chosen, budget)
-            if (path.isNotEmpty()) pathByFolder[folder] = path
+            uriByFolder[folder] = chosen.uri
         }
-        if (pathByFolder.isEmpty()) return
+        if (uriByFolder.isEmpty()) return
         for ((trackObj, folder) in trackFolders) {
-            pathByFolder[folder]?.let { trackObj.put("motionCover", it) }
+            uriByFolder[folder]?.let { trackObj.put("motionCover", it) }
         }
     }
 

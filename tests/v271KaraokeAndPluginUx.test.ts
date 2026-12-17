@@ -323,7 +323,7 @@ describe('v2.7.1-beta.1 Real-Time Karaoke DSP & Unified Plugin UX', () => {
   it('verifies v2.7.1-beta.2 DSP chain wiring, lazy-overlay immediate sync, anti-flicker stages, shortcut toggles & bulk-download guard', async () => {
     // 1. Native DSP chain cannot be bypassed by DefaultAudioSink float output + EchoPlayerPlugin binds service lazily
     const playbackSvc = read('android/app/src/main/java/com/xhd2005/puretone/player/EchoPlaybackService.kt');
-    expect(playbackSvc).toContain('.setEnableFloatOutput(false)');
+    expect(playbackSvc).toContain('HiResDspAudioSink(delegate, dsp)');
     expect(playbackSvc).toContain('fun setVocalRemovalConfig');
     const playerPlugin = read('android/app/src/main/java/com/xhd2005/puretone/plugins/EchoPlayerPlugin.kt');
     expect(playerPlugin).toMatch(/fun setVocalRemovalConfig[\s\S]*?ensureServiceBound/);

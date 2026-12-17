@@ -66,8 +66,8 @@ describe('v2.7.1-beta.5 Hard-Null 24-bit STFT, Anti-Crash Streaming ONNX & Zero-
     const dspKt = read('android/app/src/main/java/com/xhd2005/puretone/player/PureToneDspAudioProcessor.kt');
     expect(dspKt).toContain('C.ENCODING_PCM_24BIT');
     expect(dspKt).toContain('C.ENCODING_PCM_32BIT');
-    expect(dspKt).toContain('processPcm24');
-    expect(dspKt).toContain('processPcm32');
+    expect(dspKt).toContain('processPcm24SamplesForTest');
+    expect(dspKt).toContain('ENCODING_PCM_32BIT -> input.getInt()');
     expect(dspKt).toContain('ConvolverDsp');
   });
 

@@ -1709,6 +1709,7 @@ const MAX_LYRICS_FILE_BYTES: u64 = 2 * 1024 * 1024;
 pub struct LocalLyricsResult {
     pub embedded_lyrics: Option<String>,
     pub sidecar_lyrics: Option<String>,
+    pub sidecar_ttml: Option<String>,
 }
 
 fn percent_decode_lossy(input: &str) -> String {
@@ -1852,15 +1853,42 @@ fn decode_lyrics_bytes(bytes: &[u8]) -> Option<String> {
     }
 }
 
+/// Same-directory `.ttml` candidates (Apple Music word-by-word lyrics),
+/// most specific first: `song.ttml`, `song.TTML`, `song.歌詞.ttml`,
+/// `song.lyrics.ttml`, `song.flac.ttml`.
+fn sidecar_ttml_candidates(audio_path: &Path) -> Vec<PathBuf> {
+    let mut candidates = vec![
+        audio_path.with_extension("ttml"),
+        audio_path.with_extension("TTML"),
+    ];
+    if let Some(file_name) = audio_path.file_name().and_then(|n| n.to_str()) {
+        if let Some(parent) = audio_path.parent() {
+            let stem = file_name.rsplit_once('.').map(|(s, _)| s).unwrap_or(file_name);
+            candidates.push(parent.join(format!("{stem}.歌詞.ttml")));
+            candidates.push(parent.join(format!("{stem}.lyrics.ttml")));
+            candidates.push(parent.join(format!("{file_name}.ttml")));
+        }
+    }
+    candidates
+}
+
 fn read_sidecar_lyrics(audio_path: &Path) -> Option<String> {
-    for candidate in sidecar_lyrics_candidates(audio_path) {
-        let Ok(meta) = fs::metadata(&candidate) else {
+    read_sidecar_candidates(&sidecar_lyrics_candidates(audio_path))
+}
+
+fn read_sidecar_ttml(audio_path: &Path) -> Option<String> {
+    read_sidecar_candidates(&sidecar_ttml_candidates(audio_path))
+}
+
+fn read_sidecar_candidates(candidates: &[PathBuf]) -> Option<String> {
+    for candidate in candidates {
+        let Ok(meta) = fs::metadata(candidate) else {
             continue;
         };
         if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_LYRICS_FILE_BYTES {
             continue;
         }
-        if let Ok(bytes) = fs::read(&candidate) {
+        if let Ok(bytes) = fs::read(candidate) {
             if let Some(text) = decode_lyrics_bytes(&bytes) {
                 return Some(text);
             }
@@ -1918,9 +1946,10 @@ fn extract_embedded_lyrics(path: &Path) -> Option<String> {
     None
 }
 
-/// Reads embedded tag lyrics and same-name `.lrc` sidecar lyrics for a
-/// local audio file. Either field is `None` when absent; the frontend
-/// decides which source wins.
+/// Reads embedded tag lyrics, same-name `.lrc` sidecar lyrics and
+/// same-name `.ttml` sidecar lyrics for a local audio file. Each field
+/// is `None` when absent; the frontend decides which source wins
+/// (.ttml > .lrc > embedded).
 #[tauri::command]
 pub async fn echo_sys_read_local_lyrics(path: String) -> Result<LocalLyricsResult, String> {
     if path.trim().is_empty() {
@@ -1931,6 +1960,7 @@ pub async fn echo_sys_read_local_lyrics(path: String) -> Result<LocalLyricsResul
         LocalLyricsResult {
             embedded_lyrics: extract_embedded_lyrics(&resolved),
             sidecar_lyrics: read_sidecar_lyrics(&resolved),
+            sidecar_ttml: read_sidecar_ttml(&resolved),
         }
     })
     .await
@@ -2106,6 +2136,31 @@ mod tests {
         assert_eq!(candidates[0], PathBuf::from("/music/song.lrc"));
         assert_eq!(candidates[1], PathBuf::from("/music/song.LRC"));
         assert_eq!(candidates[2], PathBuf::from("/music/song.flac.lrc"));
+    }
+
+    #[test]
+    fn derives_sidecar_ttml_candidates() {
+        let candidates = sidecar_ttml_candidates(Path::new("/music/song.flac"));
+        assert_eq!(candidates[0], PathBuf::from("/music/song.ttml"));
+        assert_eq!(candidates[1], PathBuf::from("/music/song.TTML"));
+        assert_eq!(candidates[2], PathBuf::from("/music/song.歌詞.ttml"));
+        assert_eq!(candidates[3], PathBuf::from("/music/song.lyrics.ttml"));
+        assert_eq!(candidates[4], PathBuf::from("/music/song.flac.ttml"));
+    }
+
+    #[test]
+    fn reads_sidecar_ttml_next_to_audio_file() {
+        let dir = std::env::temp_dir().join(format!("melune_ttml_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let audio = dir.join("song.flac");
+        fs::write(&audio, b"fake").unwrap();
+        fs::write(dir.join("song.ttml"), "<tt><body><div><p>歌詞</p></div></body></tt>").unwrap();
+        assert!(read_sidecar_ttml(&audio)
+            .as_deref()
+            .is_some_and(|t| t.contains("歌詞")));
+        assert_eq!(read_sidecar_ttml(&dir.join("missing.mp3")), None);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

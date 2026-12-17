@@ -1,14 +1,31 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { resolveMotionCoverSrc } from '@/utils/motionCover';
+import {
+  isLocalMotionCoverNativeSrc,
+  motionCoverNative,
+  motionCoverPayloadChanged,
+  type MotionCoverShowOptions,
+} from '@/native/echoSystem';
 
 /**
  * Local motion cover: muted, seamless-looping album-folder video overlaid
- * on the static cover. Renders nothing (static cover shows through) when
- * there is no usable local source or playback fails — e.g. a content://
- * URI the WebView cannot play. Pauses whenever `active` goes false
- * (paused playback, cover not on screen, track switch) and while the
- * page is hidden, to save power.
+ * on the static cover.
+ *
+ * Android (v2.4): Apple animated covers are usually HEVC, which the
+ * WebView cannot decode, so playback is native — MotionCoverPlugin plays
+ * the local file with Media3 ExoPlayer into a TextureView overlaid
+ * exactly on this component's rect. This component renders only an
+ * invisible anchor for measuring, tracks the rect every animation frame
+ * while it moves (carousel swipe, sheet drag, mode transitions), and
+ * forwards rect/alpha/active plus the badge-row rect (clipped out of the
+ * native overlay so badges show through). The overlay never intercepts
+ * touches, so cover tap/swipe gestures are unaffected. It hides while
+ * the heart burst or a modal covers the artwork, and on any native
+ * playback error, leaving the static cover.
+ *
+ * Non-Android (desktop/browser): the original WebView <video> path.
+ * Pauses whenever `active` goes false or the page is hidden.
  */
 const props = withDefaults(
   defineProps<{
@@ -20,18 +37,23 @@ const props = withDefaults(
   { src: '', active: false },
 );
 
-const videoRef = ref<HTMLVideoElement | null>(null);
-const failedSrc = ref('');
+const useNative = motionCoverNative.isSupported();
+const owner = `motion-cover-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 const pageHidden = ref(false);
+const failedSrc = ref('');
 
+// --- WebView <video> path (non-Android) -----------------------------------
+const videoRef = ref<HTMLVideoElement | null>(null);
 const resolvedSrc = computed(() => resolveMotionCoverSrc(props.src));
-const visible = computed(() => Boolean(resolvedSrc.value) && failedSrc.value !== resolvedSrc.value);
-const shouldPlay = computed(() => visible.value && props.active && !pageHidden.value);
+const webVisible = computed(
+  () => !useNative && Boolean(resolvedSrc.value) && failedSrc.value !== resolvedSrc.value,
+);
+const webShouldPlay = computed(() => webVisible.value && props.active && !pageHidden.value);
 
-function syncPlayback() {
+function syncWebPlayback() {
   const video = videoRef.value;
   if (!video) return;
-  if (shouldPlay.value) {
+  if (webShouldPlay.value) {
     // Muted autoplay; a rejection (e.g. not yet allowed) is retried on
     // the next active/visibility change, not treated as a hard failure.
     void video.play().catch(() => {});
@@ -40,34 +62,268 @@ function syncPlayback() {
   }
 }
 
-function onError() {
-  // Unplayable source (common for content:// in a WebView): hide the
-  // video so the static cover underneath shows. A new track/src resets
-  // this because failedSrc no longer matches.
+function onWebError() {
+  // Unplayable source: hide the video so the static cover underneath
+  // shows. A new track/src resets this (failedSrc no longer matches).
   failedSrc.value = resolvedSrc.value;
+}
+
+// --- Native overlay path (Android) ----------------------------------------
+const rootRef = ref<HTMLElement | null>(null);
+const nativeSrc = computed(() => {
+  const clean = String(props.src || '').trim();
+  return useNative && isLocalMotionCoverNativeSrc(clean) ? clean : '';
+});
+const nativeVisible = computed(
+  () => Boolean(nativeSrc.value) && failedSrc.value !== nativeSrc.value,
+);
+
+let rafId = 0;
+let loopRunning = false;
+let lastPayload: MotionCoverShowOptions | null = null;
+let lastModalCheckAt = 0;
+let modalObscured = false;
+let intersectionObserver: IntersectionObserver | null = null;
+let removeErrorListener: (() => void) | null = null;
+let unmounted = false;
+
+function hideNative() {
+  if (lastPayload) {
+    motionCoverNative.hide(owner);
+    lastPayload = null;
+  }
+}
+
+/** True when something outside the artwork (modal, mini header) covers it. */
+function checkModalObscured(parent: HTMLElement, rect: DOMRect, maxFraction = 1): boolean {
+  const now = performance.now();
+  if (now - lastModalCheckAt < 200) return modalObscured;
+  lastModalCheckAt = now;
+  const cx = rect.left + rect.width / 2;
+  modalObscured = [0.25, 0.5, 0.75].filter((f) => f <= maxFraction).some((fraction) => {
+    const y = rect.top + rect.height * fraction;
+    if (cx < 0 || y < 0 || cx > window.innerWidth || y > window.innerHeight) return false;
+    const hit = document.elementFromPoint(cx, y);
+    return Boolean(hit) && hit !== parent && !parent.contains(hit);
+  });
+  return modalObscured;
+}
+
+/**
+ * Measures the anchor and forwards the overlay payload when it changed.
+ * Returns whether the cover is on screen (the rAF loop stops when it is
+ * not; IntersectionObserver / prop changes restart it).
+ */
+function measureAndSync(): boolean {
+  const el = rootRef.value;
+  const parent = el?.parentElement;
+  if (!el || !parent || !nativeVisible.value) {
+    hideNative();
+    return false;
+  }
+  const rect = el.getBoundingClientRect();
+  const onScreen =
+    rect.width >= 8 &&
+    rect.height >= 8 &&
+    rect.bottom > 0 &&
+    rect.right > 0 &&
+    rect.top < window.innerHeight &&
+    rect.left < window.innerWidth;
+  if (!onScreen || pageHidden.value) {
+    hideNative();
+    return onScreen;
+  }
+
+  // Effective opacity: multiply the ancestor chain so sheet fades and
+  // carousel slot opacity apply to the overlay exactly as to the cover.
+  let alpha = 1;
+  let node: HTMLElement | null = el;
+  while (node && node !== document.body) {
+    const style = getComputedStyle(node);
+    if (style.display === 'none' || style.visibility === 'hidden') {
+      hideNative();
+      return false;
+    }
+    const opacity = parseFloat(style.opacity);
+    if (!Number.isNaN(opacity)) alpha *= opacity;
+    node = node.parentElement;
+  }
+
+  const scale = rect.width / (el.offsetWidth || rect.width);
+  const cornerRadius =
+    (parseFloat(getComputedStyle(parent).borderTopLeftRadius) || 22) * scale;
+
+  // Badge row inside the cover: clipped out of the native overlay.
+  let badge: MotionCoverShowOptions['badge'] = null;
+  const badgeEl = parent.querySelector('[data-np-cover-badges]');
+  if (badgeEl) {
+    const badgeRect = badgeEl.getBoundingClientRect();
+    if (badgeRect.width > 0 && badgeRect.height > 0) {
+      const pad = 1;
+      badge = {
+        x: badgeRect.left - rect.left - pad,
+        y: badgeRect.top - rect.top - pad,
+        width: badgeRect.width + pad * 2,
+        height: badgeRect.height + pad * 2,
+        radius: 6 * scale,
+      };
+    }
+  }
+
+  // Immersive fullscreen cover: the native overlay sits above the WebView
+  // and would cover the blurred scrim + controls in the lower half. Clip
+  // the overlay out from where the scrim blur takes over (scrim top + 26%
+  // of its height, under the gradient mask) so the dynamic cover plays in
+  // the sharp upper region and the blurred static cover + controls show
+  // through below — the Apple Music immersive look without covering UI.
+  let modalMaxFraction = 1;
+  const scrimEl = el.closest('.np-content')?.querySelector('[data-np-immersive-scrim]');
+  if (scrimEl) {
+    const scrimRect = scrimEl.getBoundingClientRect();
+    if (scrimRect.width > 0 && scrimRect.height > 0) {
+      const notchTop = scrimRect.top - rect.top + scrimRect.height * 0.26;
+      if (notchTop > 0 && notchTop < rect.height) {
+        badge = {
+          x: 0,
+          y: notchTop,
+          width: rect.width,
+          height: rect.height - notchTop,
+          radius: 0,
+        };
+        modalMaxFraction = Math.max(0.1, notchTop / rect.height - 0.05);
+      }
+    }
+  }
+
+  // Heart burst sits above the cover in the WebView; hide the overlay
+  // for its brief animation instead of covering it.
+  const heartObscured = Boolean(parent.querySelector('.heart-burst-overlay'));
+  const visible = !heartObscured && !checkModalObscured(parent, rect, modalMaxFraction);
+
+  const payload: MotionCoverShowOptions = {
+    owner,
+    src: nativeSrc.value,
+    x: rect.left,
+    y: rect.top,
+    width: rect.width,
+    height: rect.height,
+    cornerRadius,
+    alpha,
+    active: Boolean(props.active) && visible,
+    visible,
+    dpr: window.devicePixelRatio || 1,
+    badge,
+  };
+  if (motionCoverPayloadChanged(lastPayload, payload)) {
+    motionCoverNative.show(payload);
+    lastPayload = payload;
+  }
+  return true;
+}
+
+function startLoop() {
+  if (!useNative || unmounted || loopRunning || !nativeVisible.value) return;
+  loopRunning = true;
+  const tick = () => {
+    if (unmounted || !nativeVisible.value) {
+      loopRunning = false;
+      hideNative();
+      return;
+    }
+    const onScreen = measureAndSync();
+    if (!onScreen && !pageHidden.value) {
+      // Cover off screen (sheet closed): stop measuring until the
+      // IntersectionObserver or a prop change wakes us again.
+      loopRunning = false;
+      return;
+    }
+    rafId = requestAnimationFrame(tick);
+  };
+  rafId = requestAnimationFrame(tick);
 }
 
 function onVisibilityChange() {
   pageHidden.value = typeof document !== 'undefined' && document.hidden;
+  if (pageHidden.value) {
+    hideNative();
+  } else {
+    startLoop();
+    syncWebPlayback();
+  }
 }
 
-watch([shouldPlay, resolvedSrc], () => syncPlayback(), { flush: 'post' });
+watch([webShouldPlay, resolvedSrc], () => syncWebPlayback(), { flush: 'post' });
+watch(nativeVisible, () => {
+  // The anchor element is recreated when nativeVisible toggles; keep the
+  // IntersectionObserver pointed at the live element.
+  if (intersectionObserver && rootRef.value) {
+    intersectionObserver.disconnect();
+    intersectionObserver.observe(rootRef.value);
+  }
+}, { flush: 'post' });
+watch(
+  () => [props.src, props.active],
+  () => {
+    lastPayload = null;
+    startLoop();
+  },
+  { flush: 'post' },
+);
 
 onMounted(() => {
   onVisibilityChange();
   document.addEventListener('visibilitychange', onVisibilityChange);
-  syncPlayback();
+  syncWebPlayback();
+  if (useNative) {
+    void motionCoverNative
+      .onError((ev) => {
+        if (ev.owner !== owner || ev.src !== nativeSrc.value) return;
+        // Unplayable (revoked grant, unsupported codec, deleted file):
+        // drop the overlay; the static cover shows. A new src retries.
+        failedSrc.value = ev.src;
+        hideNative();
+      })
+      .then((remove) => {
+        if (unmounted) remove();
+        else removeErrorListener = remove;
+      });
+    if (typeof IntersectionObserver !== 'undefined' && rootRef.value) {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) startLoop();
+        },
+        { threshold: 0 },
+      );
+      intersectionObserver.observe(rootRef.value);
+    }
+    startLoop();
+  }
 });
 
 onBeforeUnmount(() => {
+  unmounted = true;
   document.removeEventListener('visibilitychange', onVisibilityChange);
   videoRef.value?.pause();
+  if (useNative) {
+    cancelAnimationFrame(rafId);
+    loopRunning = false;
+    intersectionObserver?.disconnect();
+    removeErrorListener?.();
+    motionCoverNative.release(owner);
+  }
 });
 </script>
 
 <template>
+  <div
+    v-if="useNative && nativeVisible"
+    ref="rootRef"
+    class="motion-cover-anchor"
+    data-motion-cover
+    aria-hidden="true"
+  />
   <video
-    v-if="visible"
+    v-else-if="webVisible"
     :key="resolvedSrc"
     ref="videoRef"
     :src="resolvedSrc"
@@ -78,18 +334,22 @@ onBeforeUnmount(() => {
     playsinline
     preload="auto"
     aria-hidden="true"
-    @error="onError"
-    @canplay="syncPlayback"
+    @error="onWebError"
+    @canplay="syncWebPlayback"
   />
 </template>
 
 <style scoped>
+.motion-cover-anchor,
 .motion-cover-video {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
   pointer-events: none;
+}
+
+.motion-cover-video {
+  object-fit: cover;
 }
 </style>

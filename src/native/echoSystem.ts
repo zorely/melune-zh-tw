@@ -113,6 +113,7 @@ export interface LocalAudioTrackInfo {
 export interface LocalLyricsResult {
   embeddedLyrics: string | null;
   sidecarLyrics: string | null;
+  sidecarTtml: string | null;
 }
 
 export interface LocalAudioFolderInfo {
@@ -878,6 +879,7 @@ export const echoSystem = {
       return {
         embeddedLyrics: typeof res.embeddedLyrics === 'string' && res.embeddedLyrics.trim() ? res.embeddedLyrics : null,
         sidecarLyrics: typeof res.sidecarLyrics === 'string' && res.sidecarLyrics.trim() ? res.sidecarLyrics : null,
+        sidecarTtml: typeof res.sidecarTtml === 'string' && res.sidecarTtml.trim() ? res.sidecarTtml : null,
       };
     } catch {
       return null;
@@ -1539,5 +1541,156 @@ export const echoSystem = {
       return { saved: true };
     }
     return { saved: false };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Native motion cover (Android, v2.4)
+//
+// Apple animated covers are usually HEVC, which the Android WebView cannot
+// decode. On Android the cover video is therefore played by a native
+// Media3 ExoPlayer overlay (MotionCoverPlugin.kt) positioned exactly over
+// the WebView cover rect; MotionCover.vue forwards the rect while it moves.
+// Non-Android keeps the WebView <video> path. Local sources only — a motion
+// cover must never trigger network traffic.
+// ---------------------------------------------------------------------------
+
+export interface MotionCoverBadgeRect {
+  /** CSS px relative to the cover rect's top-left. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: number;
+}
+
+export interface MotionCoverShowOptions {
+  /** Component instance id; hide/release from a stale owner are ignored. */
+  owner: string;
+  /** content:// URI, file:// URI, or bare absolute path. Never http(s). */
+  src: string;
+  /** Cover rect in CSS px relative to the WebView viewport. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  cornerRadius: number;
+  alpha: number;
+  /** Play (true) or hold the current frame (false). */
+  active: boolean;
+  /** Show the overlay at all (false while obscured by heart/modal). */
+  visible: boolean;
+  dpr: number;
+  /** Badge row rect to clip out of the overlay so it shows through. */
+  badge?: MotionCoverBadgeRect | null;
+}
+
+export interface MotionCoverErrorEvent {
+  owner: string;
+  src: string;
+  message: string;
+}
+
+interface MotionCoverPluginInterface {
+  show(options: MotionCoverShowOptions): Promise<void>;
+  hide(options: { owner: string }): Promise<void>;
+  release(options: { owner: string }): Promise<void>;
+  addListener(
+    eventName: 'motionCoverError',
+    listener: (ev: MotionCoverErrorEvent) => void,
+  ): Promise<PluginListenerHandle>;
+}
+
+const MotionCoverNative = registerPlugin<MotionCoverPluginInterface>('MotionCover');
+
+/** True only where the native overlay exists (Android app). */
+export function isNativeMotionCoverSupported(): boolean {
+  return !isDesktopRuntime() && Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+/**
+ * Sources the native player may open: content:// (MediaStore / SAF grant,
+ * streamed in place), file://, or a bare absolute path (legacy v2.3 cache
+ * copies persisted in the library). Anything remote is rejected.
+ */
+export function isLocalMotionCoverNativeSrc(raw?: string | null): boolean {
+  const clean = String(raw || '').trim();
+  if (!clean) return false;
+  if (/^content:\/\//i.test(clean)) return true;
+  if (/^file:\/\//i.test(clean)) return true;
+  if (/^\//.test(clean)) return true;
+  return false;
+}
+
+/**
+ * Whether a new overlay payload differs enough from the last sent one to
+ * be worth a bridge call. Sub-pixel rect jitter during idle frames is
+ * dropped; src/active/visible/badge changes always go through.
+ */
+export function motionCoverPayloadChanged(
+  prev: MotionCoverShowOptions | null,
+  next: MotionCoverShowOptions,
+): boolean {
+  if (!prev) return true;
+  if (
+    prev.owner !== next.owner ||
+    prev.src !== next.src ||
+    prev.active !== next.active ||
+    prev.visible !== next.visible ||
+    prev.dpr !== next.dpr
+  ) {
+    return true;
+  }
+  const rectMoved =
+    Math.abs(prev.x - next.x) > 0.5 ||
+    Math.abs(prev.y - next.y) > 0.5 ||
+    Math.abs(prev.width - next.width) > 0.5 ||
+    Math.abs(prev.height - next.height) > 0.5 ||
+    Math.abs(prev.cornerRadius - next.cornerRadius) > 0.5 ||
+    Math.abs(prev.alpha - next.alpha) > 0.01;
+  if (rectMoved) return true;
+  const a = prev.badge ?? null;
+  const b = next.badge ?? null;
+  if (!a || !b) return a !== b;
+  return (
+    Math.abs(a.x - b.x) > 0.5 ||
+    Math.abs(a.y - b.y) > 0.5 ||
+    Math.abs(a.width - b.width) > 0.5 ||
+    Math.abs(a.height - b.height) > 0.5 ||
+    Math.abs(a.radius - b.radius) > 0.5
+  );
+}
+
+export const motionCoverNative = {
+  isSupported: isNativeMotionCoverSupported,
+
+  show(options: MotionCoverShowOptions): void {
+    if (!isNativeMotionCoverSupported()) return;
+    if (!isLocalMotionCoverNativeSrc(options.src)) return;
+    void MotionCoverNative.show(options).catch(() => {});
+  },
+
+  hide(owner: string): void {
+    if (!isNativeMotionCoverSupported()) return;
+    void MotionCoverNative.hide({ owner }).catch(() => {});
+  },
+
+  release(owner: string): void {
+    if (!isNativeMotionCoverSupported()) return;
+    void MotionCoverNative.release({ owner }).catch(() => {});
+  },
+
+  async onError(cb: (ev: MotionCoverErrorEvent) => void): Promise<() => void> {
+    if (!isNativeMotionCoverSupported()) return () => {};
+    const handle = await MotionCoverNative.addListener('motionCoverError', (ev) => {
+      cb({
+        owner: String(ev?.owner || ''),
+        src: String(ev?.src || ''),
+        message: String(ev?.message || ''),
+      });
+    }).catch(() => null);
+    return () => {
+      void handle?.remove().catch(() => {});
+    };
   },
 };

@@ -1,11 +1,10 @@
 package com.xhd2005.puretone.plugins
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Album-folder motion-cover candidate selection (v2.3). */
+/** Album-folder motion-cover candidate selection (v2.3, streaming v2.4). */
 class MotionCoverTest {
 
     private fun candidate(name: String, size: Long = 5_000_000L) =
@@ -52,17 +51,36 @@ class MotionCoverTest {
     }
 
     @Test
-    fun cacheFileNameIsStableAndSourceSensitive() {
-        val a = candidate("cover.mp4")
-        assertEquals(MotionCover.cacheFileName(a), MotionCover.cacheFileName(a))
-        assertEquals(true, MotionCover.cacheFileName(a).endsWith(".mp4"))
-        assertNotEquals(
-            MotionCover.cacheFileName(a),
-            MotionCover.cacheFileName(a.copy(sizeBytes = a.sizeBytes + 1)),
+    fun largeHevcRenditionIsAccepted() {
+        // 2160x2160 HEVC Apple cover, ~90MB: streamed natively, no copy.
+        val chosen = MotionCover.choose(
+            listOf(candidate("2160.mp4", 90L * 1024L * 1024L)),
         )
-        assertNotEquals(
-            MotionCover.cacheFileName(a),
-            MotionCover.cacheFileName(a.copy(uri = "content://tree/other")),
+        assertEquals("2160.mp4", chosen?.displayName)
+    }
+
+    @Test
+    fun smallerRenditionPreferredOverOversizedOne() {
+        // Several Apple renditions in one folder: the 1080x1440 HEVC
+        // (~13MB) already exceeds the on-screen cover; prefer it over
+        // the 2160x2160 HEVC (~90MB) for decode power.
+        val chosen = MotionCover.choose(
+            listOf(
+                candidate("2160.mp4", 90L * 1024L * 1024L),
+                candidate("1080.mp4", 13L * 1024L * 1024L),
+            ),
         )
+        assertEquals("1080.mp4", chosen?.displayName)
+    }
+
+    @Test
+    fun explicitCoverNameBeatsSizeTier() {
+        val chosen = MotionCover.choose(
+            listOf(
+                candidate("aaa.mp4", 13L * 1024L * 1024L),
+                candidate("cover.mp4", 90L * 1024L * 1024L),
+            ),
+        )
+        assertEquals("cover.mp4", chosen?.displayName)
     }
 }

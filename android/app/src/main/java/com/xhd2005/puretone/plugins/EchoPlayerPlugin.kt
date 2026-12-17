@@ -847,7 +847,9 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                 .put("bitrateKbps", snap.bitrateKbps)
                 .put("channels", snap.channels)
                 .put("outputSampleRate", snap.outputSampleRate)
-                .put("trackSeq", snap.trackSeq),
+                .put("trackSeq", snap.trackSeq)
+                .put("outputBitDepth", snap.outputBitDepth)
+                .put("outputIsFloat", snap.outputIsFloat),
         )
     }
 
@@ -1274,6 +1276,8 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
         channels: Int,
         outputSampleRate: Int,
         trackSeq: Int,
+        outputBitDepth: Int,
+        outputIsFloat: Boolean,
     ) {
         notifyListeners(
             "audioSpec",
@@ -1284,7 +1288,9 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                 .put("bitrateKbps", bitrateKbps)
                 .put("channels", channels)
                 .put("outputSampleRate", outputSampleRate)
-                .put("trackSeq", trackSeq),
+                .put("trackSeq", trackSeq)
+                .put("outputBitDepth", outputBitDepth)
+                .put("outputIsFloat", outputIsFloat),
         )
     }
 }

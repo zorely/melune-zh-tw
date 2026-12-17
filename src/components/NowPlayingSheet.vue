@@ -33,7 +33,12 @@ import iconLayoutGrid from '@iconify/icons-tabler/layout-grid';
 import iconGripVertical from '@iconify/icons-tabler/grip-vertical';
 import iconRefresh from '@iconify/icons-tabler/refresh';
 import iconDevices from '@iconify/icons-tabler/devices';
-import type { SongClimaxRange } from '@/types/music';
+import iconVolume from '@iconify/icons-tabler/volume';
+import iconVolume2 from '@iconify/icons-tabler/volume-2';
+import iconVolume3 from '@iconify/icons-tabler/volume-3';
+import iconArrowsMaximize from '@iconify/icons-tabler/arrows-maximize';
+import iconArrowsMinimize from '@iconify/icons-tabler/arrows-minimize';
+import type { PlayMode, SongClimaxRange } from '@/types/music';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 import { openArtistProfileFromSong } from '@/services/playback/artistNavigation';
 import {
@@ -63,6 +68,8 @@ import { usePluginsStore } from '@/stores/plugins';
 import { useSettingsStore } from '@/stores/settings';
 import { isLocalSong, isRemoteStreamUri } from '@/services/playback/localOfflineGuard';
 import AudioBadges from './AudioBadges.vue';
+import HrBadge from './HrBadge.vue';
+import { isHiResSpec } from '@/services/playback/hiResBadge';
 import MotionCover from './MotionCover.vue';
 import AlbumMetaLine from './AlbumMetaLine.vue';
 import { useUiStore } from '@/stores/ui';
@@ -112,6 +119,11 @@ function visibleCoverUrl(song: typeof player.currentSong): string {
 // metadata on the song); the decoded-stream spec only fills gaps, since
 // its bit depth is decoder output depth (often 16-bit for a 24-bit file).
 const currentBadgeSpec = computed(() => player.displayAudioSpec);
+// HR badge (v2.4): one per now-playing screen, after the quality pill
+// ("ALAC 24位元/48kHz [HR]"). Cover-corner and meta-row AudioBadges get
+// hide-hi-res so the same screen never stacks two high-res badges; the
+// Dolby Atmos badge likewise shows once, in the meta row (cover hides it).
+const currentIsHr = computed(() => isHiResSpec(currentBadgeSpec.value));
 
 // Local motion cover: only for the current local track, only when the
 // setting is on. Remote URLs are rejected inside resolveMotionCoverSrc
@@ -124,6 +136,32 @@ const motionCoverSrc = computed(() => {
 const motionCoverActive = computed(
   () => ui.nowPlayingOpen && ui.nowPlayingMode === 'cover' && player.isPlaying,
 );
+
+// Immersive fullscreen cover (Apple-Music-style, v2.4 default): the ring
+// artwork slot fills the whole viewport and meta/controls sit on a
+// blurred dark gradient scrim over its lower half. Square-card layout
+// stays available via the cover-style toggle; choice persists locally.
+const NP_IMMERSIVE_COVER_KEY = 'melune.np.immersiveCover';
+const immersiveCover = ref(
+  (() => {
+    try {
+      return localStorage.getItem(NP_IMMERSIVE_COVER_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  })(),
+);
+
+function toggleImmersiveCover() {
+  immersiveCover.value = !immersiveCover.value;
+  try {
+    localStorage.setItem(NP_IMMERSIVE_COVER_KEY, immersiveCover.value ? '1' : '0');
+  } catch {
+    // Private mode / storage unavailable: keep the in-memory choice.
+  }
+  echoSystem.haptic('selection');
+  void nextTick(() => scheduleMeasureArtworkSlots());
+}
 
 // Double-buffered pre-decoded cover URL: zero empty gray flash on track switch!
 const { displayedCoverUrl } = useDecodedCover(() => visibleCoverUrl(player.currentSong));
@@ -983,11 +1021,24 @@ function applyRingIdleTransforms(disableTransition = false) {
     if (id === assign.center) {
       el.style.display = '';
       el.style.transition = freezeNow ? 'none' : '';
-      el.style.transform = centerTf.transform;
-      el.style.opacity = '1';
+      if (immersiveCover.value && ui.nowPlayingMode !== 'cover') {
+        // Fullscreen slot cannot hero-morph into the square mini slot
+        // without squashing; shrink toward it while fading out (the mini
+        // header shows its own small cover in immersive mode).
+        const dx = mr.left + mr.width / 2 - (cr.left + cr.width / 2);
+        const dy = mr.top + mr.height / 2 - (cr.top + cr.height / 2);
+        const sx = mr.width / Math.max(1, cr.width);
+        const sy = mr.height / Math.max(1, cr.height);
+        el.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`;
+        el.style.opacity = '0';
+        el.style.pointerEvents = 'none';
+      } else {
+        el.style.transform = centerTf.transform;
+        el.style.opacity = '1';
+        el.style.pointerEvents = 'auto';
+      }
       el.style.visibility = 'visible';
       el.style.zIndex = '24';
-      el.style.pointerEvents = 'auto';
     } else {
       const offX = id === assign.prev ? -stride : stride;
       el.style.transition = 'none';
@@ -1120,16 +1171,30 @@ function measureArtworkSlots() {
 
   const hr = host.getBoundingClientRect();
   const mr = mini.getBoundingClientRect();
-  const boundsEl = wrap || cover!;
-  const br = boundsEl.getBoundingClientRect();
-  if (hr.width < 10 || br.width < 10 || br.height < 10 || mr.width < 10) return;
+  if (hr.width < 10 || mr.width < 10) return;
 
-  const vwCap = typeof window !== 'undefined' && window.innerWidth > 0 ? Math.min(336, window.innerWidth * 0.79) : 336;
   const nextStage: BoxRect = { left: hr.left, top: hr.top, width: hr.width, height: hr.height };
-  const nextCover = computeInscribedSquareRect(
-    { left: br.left, top: br.top, width: br.width, height: br.height },
-    vwCap,
-  );
+  let nextCover: BoxRect;
+  if (immersiveCover.value && typeof window !== 'undefined' && window.innerWidth > 0) {
+    // Immersive: artwork slot is the full viewport (under the handle /
+    // safe area too); the stage host lets it overflow upward. The
+    // MotionCover anchor inside the slot therefore tracks the fullscreen
+    // rect. Native overlay note: the scrim + controls over the lower
+    // half trip MotionCover's obscured check, so the native video hides
+    // and the static cover shows until the native clip notch grows to
+    // cover the controls region; the WebView <video> path plays under
+    // the scrim as-is.
+    nextCover = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+  } else {
+    const boundsEl = wrap || cover!;
+    const br = boundsEl.getBoundingClientRect();
+    if (br.width < 10 || br.height < 10) return;
+    const vwCap = typeof window !== 'undefined' && window.innerWidth > 0 ? Math.min(336, window.innerWidth * 0.79) : 336;
+    nextCover = computeInscribedSquareRect(
+      { left: br.left, top: br.top, width: br.width, height: br.height },
+      vwCap,
+    );
+  }
   const nextMini: BoxRect = { left: mr.left, top: mr.top, width: mr.width, height: mr.height };
   if (nextCover.width < 10 || nextCover.height < 10) return;
 
@@ -1206,6 +1271,7 @@ watch(
     settings.coverLyricsFontSize,
     Boolean(player.sleepTimerBadge),
     ui.nowPlayingMode,
+    immersiveCover.value,
   ],
   () => {
     scheduleMeasureArtworkSlots();
@@ -1361,6 +1427,45 @@ const coverLyricsPreview = computed(() => {
     current: lines[idx]?.text || '',
     next: lines[idx + 1]?.text || '',
     isIntro: false,
+  };
+});
+
+// Realtime single-line lyric between the transport and the volume row
+// (immersive cover mode only; the full lyrics page covers lyrics mode,
+// and the square mode keeps its two-line cover preview instead).
+// Text comes from player.lyrics, so TTML / LRC / embedded sources and
+// the Traditional-Chinese conversion all apply unchanged. Word timing
+// (TTML/KRC) highlights sung words when the words reassemble into the
+// line text; otherwise the plain line renders.
+const liveLyricLine = computed(() => {
+  if (!immersiveCover.value || ui.nowPlayingMode !== 'cover') return null;
+  const lines = player.lyrics.lines;
+  if (!lines.length) return null;
+  const tMs = Math.max(0, player.currentTimeMs + currentLyricOffsetMs.value + 120);
+  let lo = 0;
+  let hi = lines.length - 1;
+  let idx = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lines[mid].startMs <= tMs) {
+      idx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  if (idx < 0) return null;
+  const line = lines[idx];
+  if (!line.text) return null;
+  const words = line.words?.length ? line.words : null;
+  const wordsMatch =
+    words !== null &&
+    words.map((w) => w.text).join('').replace(/\s+/g, '') === line.text.replace(/\s+/g, '');
+  return {
+    text: line.text,
+    words: wordsMatch
+      ? words.map((w) => ({ text: w.text, sung: tMs >= w.startMs }))
+      : null,
   };
 });
 
@@ -1648,8 +1753,9 @@ function onCoverTouchEnd(e: TouchEvent) {
   if (coverGestureAxis === 'x') {
     const stride = getPortraitStride();
     const hasSiblings = player.queue.length > 1;
-    const commitNext = hasSiblings && (dx < -stride * 0.22 || (ringVelocity < -420 && dx < -18));
-    const commitPrev = hasSiblings && (dx > stride * 0.22 || (ringVelocity > 420 && dx > 18));
+    const commitDist = Math.min(stride * 0.22, 72);
+    const commitNext = hasSiblings && (dx < -commitDist || (ringVelocity < -420 && dx < -18));
+    const commitPrev = hasSiblings && (dx > commitDist || (ringVelocity > 420 && dx > 18));
 
     if (commitNext || commitPrev) {
       ringCommitDir = commitNext ? 'next' : 'prev';
@@ -1721,6 +1827,72 @@ const playModeLabel = computed(() => {
 function handlePortraitCyclePlayMode() {
   player.cyclePlayMode();
   ui.showToast(t('np.modeSwitched', { mode: playModeLabel.value }));
+}
+
+// Apple-Music-style transport flanks (shuffle left, repeat right) over the
+// single PlayMode enum: each flank toggles its mode on/off, reaching the
+// target through the existing cyclePlayMode() (sequence -> shuffle ->
+// repeat-one) so player-store semantics stay untouched.
+function cyclePlayModeTo(target: PlayMode) {
+  for (let i = 0; i < 3 && player.playMode !== target; i += 1) {
+    player.cyclePlayMode();
+  }
+  ui.showToast(t('np.modeSwitched', { mode: playModeLabel.value }));
+}
+
+function toggleShuffleMode() {
+  cyclePlayModeTo(player.playMode === 'shuffle' ? 'sequence' : 'shuffle');
+}
+
+function toggleRepeatMode() {
+  cyclePlayModeTo(player.playMode === 'repeat-one' ? 'sequence' : 'repeat-one');
+}
+
+// Portrait volume slider (Apple-Music-style row under the transport).
+// App-level player volume via the existing echoPlayer.setVolume bridge
+// (native targetVolume defaults to 1.0); not the system volume.
+const npVolume = ref(1);
+const npVolumeDragging = ref(false);
+let npVolumeLastSent = -1;
+
+function applyNpVolume(next: number) {
+  const clean = Math.max(0, Math.min(1, Math.round(next * 100) / 100));
+  npVolume.value = clean;
+  if (clean !== npVolumeLastSent) {
+    npVolumeLastSent = clean;
+    void echoPlayer.setVolume(clean);
+  }
+}
+
+function npVolumeFromPointer(e: PointerEvent): number {
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  if (rect.width <= 0) return npVolume.value;
+  return (e.clientX - rect.left) / rect.width;
+}
+
+function onNpVolumePointerDown(e: PointerEvent) {
+  npVolumeDragging.value = true;
+  (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  applyNpVolume(npVolumeFromPointer(e));
+}
+
+function onNpVolumePointerMove(e: PointerEvent) {
+  if (!npVolumeDragging.value) return;
+  applyNpVolume(npVolumeFromPointer(e));
+}
+
+function onNpVolumePointerEnd() {
+  npVolumeDragging.value = false;
+}
+
+function onNpVolumeKeydown(e: KeyboardEvent) {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    applyNpVolume(npVolume.value - 0.05);
+  } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    applyNpVolume(npVolume.value + 0.05);
+  }
 }
 
 function handleClearQueue() {
@@ -1832,7 +2004,7 @@ onUnmounted(() => {
         />
 
         <!-- ==================== PORTRAIT STAGE (Direct-DOM 3-Slot Ring + Hero Morph) ==================== -->
-        <div v-else-if="!isTabletLandscapeSplit" class="np-content">
+        <div v-else-if="!isTabletLandscapeSplit" class="np-content" :class="{ 'is-immersive': immersiveCover }">
         <div
           class="np-handle-area"
           @click="ui.nowPlayingOpen = false"
@@ -1920,7 +2092,7 @@ onUnmounted(() => {
                 class="np-cover-badges"
                 data-np-cover-badges
               >
-                <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" size="md" />
+                <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" size="md" hide-hi-res hide-atmos />
               </div>
 
               <Transition name="heart-pop">
@@ -1930,6 +2102,32 @@ onUnmounted(() => {
               </Transition>
             </div>
           </div>
+
+          <!-- Immersive scrim: blurred dark gradient over the lower half of
+               the fullscreen cover; meta/controls sit on top of it. It
+               forwards cover gestures so swipe / double-tap still work
+               from the lower half. -->
+          <div
+            v-if="immersiveCover && ui.nowPlayingMode === 'cover'"
+            class="np-immersive-scrim"
+            data-np-immersive-scrim
+            aria-hidden="true"
+            @touchstart.passive="onCoverTouchStart"
+            @touchmove.passive="onCoverTouchMove"
+            @touchend.passive="onCoverTouchEnd"
+            @touchcancel.passive="onCoverTouchCancel"
+          />
+          <button
+            v-if="ui.nowPlayingMode === 'cover'"
+            type="button"
+            class="np-cover-style-toggle np-glass-chip am-tap"
+            :aria-label="t('np.landscapeArtCover')"
+            :aria-pressed="immersiveCover"
+            data-np-cover-style-toggle
+            @click.stop="toggleImmersiveCover"
+          >
+            <Icon :icon="immersiveCover ? iconArrowsMinimize : iconArrowsMaximize" class="w-4 h-4 text-white/92" />
+          </button>
 
           <!-- Persistent Mini Header (absolute top inside stage host -> ZERO layout reflow!) -->
           <div
@@ -1941,7 +2139,14 @@ onUnmounted(() => {
               class="flex items-center gap-3 flex-1 min-w-0 text-left bg-transparent border-0 p-0"
               @click="returnToCover"
             >
-              <div ref="miniSlotRef" class="np-mini-slot" aria-hidden="true" />
+              <div ref="miniSlotRef" class="np-mini-slot" aria-hidden="true">
+                <img
+                  v-if="immersiveCover && ui.nowPlayingMode !== 'cover' && displayedCoverUrl"
+                  :src="displayedCoverUrl"
+                  alt=""
+                  class="np-mini-cover-img"
+                />
+              </div>
               <div class="np-mini-meta min-w-0 flex-1">
                 <div class="text-[16px] font-semibold text-white truncate">{{ player.currentDisplayTitle }}</div>
                 <div class="text-[13px] text-white/65 truncate flex items-center gap-1.5">
@@ -2088,41 +2293,30 @@ onUnmounted(() => {
               </div>
             </button>
 
+            <!-- Apple-Music-style meta row: title/artist left, favorite + more
+                 circular translucent buttons right (play mode lives on the
+                 transport flanks below). -->
             <div class="np-meta-row">
               <div class="min-w-0 flex-1 pr-3">
-                <h1 class="text-[22px] font-bold text-white truncate tracking-tight leading-snug">
+                <h1 class="text-[20px] font-bold text-white truncate tracking-tight leading-snug">
                   {{ player.currentDisplayTitle }}
                 </h1>
                 <button
                   type="button"
-                  class="mt-0.5 max-w-full inline-flex items-center gap-0.5 bg-transparent border-0 p-0 text-[16px] text-white/70 active:text-white transition-colors text-left"
+                  class="mt-0.5 max-w-full inline-flex items-center gap-0.5 bg-transparent border-0 p-0 text-[17px] text-white/60 active:text-white transition-colors text-left"
                   @click.stop="openCurrentArtist"
                 >
                   <span class="truncate">{{ player.currentDisplayArtist }}</span>
                   <Icon :icon="iconChevronRight" class="w-4 h-4 opacity-60 shrink-0" />
                 </button>
                 <div class="mt-1.5 text-white/85" data-np-meta-badges>
-                  <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" show-spec />
+                  <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" show-spec hide-hi-res />
                 </div>
                 <div class="mt-1 text-[12px] text-white/60" data-np-meta-line>
                   <AlbumMetaLine :spec="currentBadgeSpec" :song="player.currentSong" />
                 </div>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  data-portrait-playmode-btn
-                  class="np-circle-btn np-glass-chip am-tap"
-                  :class="player.playMode !== 'sequence' ? 'am-accent-text' : 'text-white/90'"
-                  :aria-label="playModeLabel"
-                  @click.stop="handlePortraitCyclePlayMode"
-                >
-                  <Icon
-                    :icon="playModeIcon"
-                    class="w-[19px] h-[19px] transition-transform duration-200"
-                    :class="player.playMode !== 'sequence' ? 'scale-105' : ''"
-                  />
-                </button>
+              <div class="flex items-center gap-2 shrink-0 pt-1">
                 <button
                   type="button"
                   class="np-circle-btn np-glass-chip am-tap"
@@ -2318,6 +2512,7 @@ onUnmounted(() => {
                 >
                   <Icon :icon="iconAdjustments" class="w-3 h-3 shrink-0 opacity-85" />
                   <span class="truncate">{{ player.displaySourceTag || t('audio.sheetTitle') }}</span>
+                  <HrBadge v-if="currentIsHr" data-np-hr-badge />
                 </button>
                 <span
                   v-if="
@@ -2354,7 +2549,19 @@ onUnmounted(() => {
             </div>
           </div>
 
+          <!-- Apple-Music-style transport: shuffle / previous / play / next / repeat -->
           <div class="np-transport">
+            <button
+              type="button"
+              class="np-mode-btn np-transport-btn am-tap"
+              :class="{ 'is-on': player.playMode === 'shuffle' }"
+              :aria-label="t('np.mode.shuffle')"
+              :aria-pressed="player.playMode === 'shuffle'"
+              data-np-shuffle-btn
+              @click="toggleShuffleMode"
+            >
+              <Icon :icon="iconArrowsShuffle" class="w-[22px] h-[22px]" />
+            </button>
             <button
               type="button"
               class="np-skip-btn np-transport-btn np-skip-prev"
@@ -2385,6 +2592,70 @@ onUnmounted(() => {
             >
               <Icon :icon="iconPlayerTrackNextFilled" class="w-9 h-9" />
             </button>
+            <button
+              type="button"
+              class="np-mode-btn np-transport-btn am-tap"
+              :class="{ 'is-on': player.playMode === 'repeat-one' }"
+              :aria-label="t('np.mode.repeatOne')"
+              :aria-pressed="player.playMode === 'repeat-one'"
+              data-np-repeat-btn
+              @click="toggleRepeatMode"
+            >
+              <Icon
+                :icon="player.playMode === 'repeat-one' ? iconRepeatOnce : iconRepeat"
+                class="w-[22px] h-[22px]"
+              />
+            </button>
+          </div>
+
+          <!-- Realtime single-line lyric (immersive cover only; fixed
+               height so meta/controls never jump when lyrics load) -->
+          <button
+            v-if="immersiveCover && ui.nowPlayingMode === 'cover'"
+            type="button"
+            class="np-live-lyric am-tap"
+            :disabled="!liveLyricLine"
+            :aria-label="t('np.lyrics')"
+            data-np-live-lyric
+            @click="toggleMode('lyrics')"
+          >
+            <span v-if="liveLyricLine?.words" class="np-live-lyric-text">
+              <span
+                v-for="(word, wi) in liveLyricLine.words"
+                :key="wi"
+                :class="word.sung ? 'is-sung' : 'is-upcoming'"
+              >{{ word.text }}</span>
+            </span>
+            <span v-else-if="liveLyricLine" class="np-live-lyric-text is-sung">{{ liveLyricLine.text }}</span>
+          </button>
+
+          <!-- Apple-Music-style volume row: speaker icons + thin slider -->
+          <div class="np-volume-row" data-np-volume-row>
+            <Icon
+              :icon="npVolume <= 0.001 ? iconVolume3 : iconVolume2"
+              class="w-[18px] h-[18px] shrink-0 text-white/55"
+              aria-hidden="true"
+            />
+            <div
+              class="np-volume-hit"
+              role="slider"
+              tabindex="0"
+              :aria-label="t('desktop.dock.volume')"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              :aria-valuenow="Math.round(npVolume * 100)"
+              data-np-volume-slider
+              @pointerdown="onNpVolumePointerDown"
+              @pointermove="onNpVolumePointerMove"
+              @pointerup="onNpVolumePointerEnd"
+              @pointercancel="onNpVolumePointerEnd"
+              @keydown="onNpVolumeKeydown"
+            >
+              <div class="np-volume-track" :class="{ 'is-dragging': npVolumeDragging }">
+                <div class="np-volume-fill" :style="{ width: `${npVolume * 100}%` }" />
+              </div>
+            </div>
+            <Icon :icon="iconVolume" class="w-[22px] h-[22px] shrink-0 text-white/55" aria-hidden="true" />
           </div>
 
           <!-- Clean Monochrome Footer Tools + Plugin Footer Actions (max 2) -->
@@ -2608,11 +2879,13 @@ onUnmounted(() => {
                     <button
                       v-if="player.displaySourceTag"
                       type="button"
-                      class="px-2 py-0.5 rounded-[6px] bg-white/14 text-white/90 text-[10px] font-semibold tracking-wide border-0 truncate am-tap"
+                      class="px-2 py-0.5 rounded-[6px] bg-white/14 text-white/90 text-[10px] font-semibold tracking-wide border-0 inline-flex items-center gap-1 truncate am-tap"
                       @click.stop="openAudioEffectSheet"
                     >
-                      {{ player.displaySourceTag }}
+                      <span class="truncate">{{ player.displaySourceTag }}</span>
+                      <HrBadge v-if="currentIsHr" data-np-hr-badge />
                     </button>
+                    <HrBadge v-else-if="currentIsHr" data-np-hr-badge />
                     <button
                       v-if="showChorusJump"
                       type="button"
@@ -2930,6 +3203,7 @@ onUnmounted(() => {
 
 .np-handle-area {
   position: relative;
+  z-index: 30;
   height: 36px;
   display: flex;
   align-items: center;
@@ -3021,6 +3295,7 @@ onUnmounted(() => {
   transition:
     transform 390ms var(--spring-ease),
     opacity 220ms ease,
+    border-radius 360ms var(--spring-ease),
     box-shadow 360ms var(--spring-ease);
 }
 
@@ -3140,7 +3415,7 @@ onUnmounted(() => {
 }
 
 .np-pane-queue {
-  padding-bottom: calc(var(--safe-bottom) + 196px);
+  padding-bottom: calc(var(--safe-bottom) + 208px);
 }
 
 .np-pane.is-active {
@@ -3160,7 +3435,7 @@ onUnmounted(() => {
   flex-direction: column;
   justify-content: center;
   gap: 16px;
-  padding: 8px 28px calc(var(--safe-bottom) + 202px);
+  padding: 8px 28px calc(var(--safe-bottom) + 214px);
 }
 
 .np-artwork-wrap {
@@ -3262,9 +3537,9 @@ onUnmounted(() => {
 
 .np-meta-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
 .np-circle-btn {
@@ -3311,7 +3586,7 @@ onUnmounted(() => {
 .scrub-hit {
   position: relative;
   z-index: 30;
-  padding: 14px 0 8px;
+  padding: 10px 0 6px;
   cursor: pointer;
   touch-action: none;
   user-select: none;
@@ -3351,7 +3626,71 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-evenly;
-  margin: 10px 0 12px;
+  margin: 4px 0 2px;
+}
+
+/* Shuffle / repeat flanks: dim white idle, white pill when active */
+.np-mode-btn {
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition:
+    background-color 220ms ease,
+    color 220ms ease,
+    transform 200ms var(--spring-bounce);
+}
+
+.np-mode-btn.is-on {
+  background: rgba(255, 255, 255, 0.92);
+  color: #111111;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+.np-mode-btn:active {
+  transform: scale(0.88);
+}
+
+/* Volume row under the transport (speaker icons + thin slider) */
+.np-volume-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 0;
+}
+
+.np-volume-hit {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 0;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+
+.np-volume-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+  transition: height 180ms var(--spring-ease);
+}
+
+.np-volume-track.is-dragging {
+  height: 9px;
+}
+
+.np-volume-fill {
+  height: 100%;
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: 999px;
 }
 
 .np-skip-btn,
@@ -3423,8 +3762,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-around;
-  min-height: 44px;
-  padding-top: 2px;
+  min-height: 40px;
+  padding-top: 0;
 }
 
 .np-tool-btn {
@@ -3474,6 +3813,159 @@ onUnmounted(() => {
 
 .is-queue-committing .np-queue-row {
   transition: none !important;
+}
+
+/* ==================== IMMERSIVE FULLSCREEN COVER (Apple-Music-style) ==================== */
+/* Slot rect is the full viewport; let it overflow the stage host upward
+   under the handle / safe area (overlay itself clips). */
+.np-content.is-immersive .np-stage-host {
+  overflow: visible;
+}
+
+.np-content.is-immersive .np-shared-artwork {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Paused: fullscreen card shrinks (0.84) with rounded corners over the
+   fluid palette background, like the square mode's paused depth. */
+.np-content.is-immersive .np-shared-artwork.is-paused-depth {
+  border-radius: 28px;
+  box-shadow: 0 24px 58px rgba(0, 0, 0, 0.48), 0 8px 20px rgba(0, 0, 0, 0.28);
+}
+
+/* Cover-corner badges would sit under the footer in immersive mode;
+   the same purchase/Atmos/spec badges already show in the meta row. */
+.np-content.is-immersive .np-cover-badges {
+  display: none;
+}
+
+.np-immersive-scrim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 62%;
+  z-index: 25;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 8, 12, 0) 0%,
+    rgba(8, 8, 12, 0.22) 38%,
+    rgba(8, 8, 12, 0.62) 72%,
+    rgba(8, 8, 12, 0.9) 100%
+  );
+  -webkit-backdrop-filter: blur(30px) saturate(160%);
+  backdrop-filter: blur(30px) saturate(160%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 42%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 42%);
+  animation: np-scrim-in 320ms ease-out;
+}
+
+@keyframes np-scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.np-cover-style-toggle {
+  position: absolute;
+  top: 10px;
+  right: 22px;
+  z-index: 30;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+}
+
+/* Meta block sits on the scrim just above the scrubber. The pane itself
+   must not block the controls beneath it, so only its interactive
+   children take touches; cover gestures land on artwork / scrim. */
+.np-content.is-immersive .np-pane-cover.is-active {
+  z-index: 26;
+  pointer-events: none;
+}
+
+.np-content.is-immersive .np-pane-cover .np-meta-row,
+.np-content.is-immersive .np-pane-cover .np-cover-lyrics,
+.np-content.is-immersive .np-pane-cover [data-nowplaying-network-pill] {
+  pointer-events: auto;
+}
+
+.np-content.is-immersive .np-cover-stage {
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 8px 28px calc(var(--safe-bottom) + 238px);
+}
+
+.np-content.is-immersive .np-artwork-wrap {
+  display: none;
+}
+
+/* The realtime single-line lyric under the transport replaces the
+   two-line cover preview in immersive mode (no duplicated line). */
+.np-content.is-immersive .np-cover-lyrics {
+  display: none;
+}
+
+.np-live-lyric {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 26px;
+  margin: 0 0 2px;
+  padding: 0 8px;
+  background: transparent;
+  border: 0;
+  overflow: hidden;
+}
+
+.np-live-lyric:disabled {
+  cursor: default;
+}
+
+.np-live-lyric-text {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.np-live-lyric-text .is-sung,
+.np-live-lyric-text.is-sung {
+  color: rgba(255, 255, 255, 0.96);
+}
+
+.np-live-lyric-text .is-upcoming {
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.np-live-lyric-text span {
+  transition: color 180ms ease;
+}
+
+.np-content.is-immersive .np-meta-row {
+  margin-top: 2px;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.45);
+}
+
+.np-content.is-immersive .np-controls {
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.4);
+}
+
+.np-mini-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 9px;
+  display: block;
 }
 
 /* ==================== TABLET LANDSCAPE APPLE MUSIC DUAL-COLUMN STAGE ==================== */

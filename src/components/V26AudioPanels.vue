@@ -20,7 +20,7 @@ import iconSearch from '@iconify/icons-tabler/search';
 import iconTrash from '@iconify/icons-tabler/trash';
 import iconUpload from '@iconify/icons-tabler/upload';
 import { echoPlayer } from '@/native/echoPlayer';
-import { echoSystem } from '@/native/echoSystem';
+import { echoSystem, motionCoverNative, type MotionCoverState } from '@/native/echoSystem';
 import { useSettingsStore } from '@/stores/settings';
 import { usePlayerStore } from '@/stores/player';
 import { useUiStore } from '@/stores/ui';
@@ -477,7 +477,48 @@ function autoEqTypeLabel(type: AutoEqType): string {
 const signalPath = ref<Record<string, unknown> | null>(null);
 const signalLoading = ref(false);
 
+const motionCoverState = ref<MotionCoverState | null>(null);
+
+async function refreshMotionCoverState() {
+  motionCoverState.value = await motionCoverNative.getState();
+}
+
+const motionCoverText = computed(() => {
+  if (!settings.motionCoverEnabled) return tt('audioV26.motionCoverDisabled');
+  const song = player.currentSong;
+  const st = motionCoverState.value;
+  // No local motion file on the current track (or native never saw one).
+  if (!song?.motionCover && !st?.hasVideo) return tt('audioV26.motionCoverNone');
+  const parts: string[] = [];
+  const name = st?.fileName || String(song?.motionCover || '').split('/').pop() || '';
+  if (name) parts.push(name);
+  if (st?.sizeBytes && st.sizeBytes > 0) {
+    parts.push(`${(st.sizeBytes / 1048576).toFixed(1)} MB`);
+  }
+  const codec = (st?.videoCodecs || st?.videoMime || '').replace('video/', '');
+  if (codec) parts.push(codec);
+  if (st?.videoWidth && st?.videoHeight) parts.push(`${st.videoWidth}×${st.videoHeight}`);
+  if (st?.failed || st?.error) {
+    parts.push(`${tt('audioV26.motionCoverError')}: ${st.error || ''}`.trim());
+  } else if (st?.isPlaying) {
+    parts.push(tt('audioV26.motionCoverPlaying'));
+  } else if (st?.playbackState === 2) {
+    parts.push(tt('audioV26.motionCoverBuffering'));
+  } else {
+    parts.push(tt('audioV26.motionCoverPaused'));
+  }
+  parts.push(
+    st?.backdrop
+      ? tt('audioV26.motionCoverRegionFullscreen')
+      : window.innerWidth > window.innerHeight
+        ? tt('audioV26.motionCoverRegionLandscape')
+        : tt('audioV26.motionCoverRegionCover'),
+  );
+  return parts.join(' · ');
+});
+
 async function refreshSignalPath() {
+  void refreshMotionCoverState();
   if (typeof nativePlayer.getSignalPath !== 'function') {
     signalPath.value = null;
     return;
@@ -1351,6 +1392,8 @@ onMounted(() => {
         <dd class="text-right font-semibold text-[var(--text-primary)] m-0 truncate">{{ dash(spStr('outputDeviceName')) }}</dd>
         <dt class="text-[var(--text-secondary)]">{{ tt('audioV26.signalUsbExclusive') }}</dt>
         <dd class="text-right font-semibold text-[var(--text-primary)] m-0">{{ usbStatusText }}</dd>
+        <dt class="text-[var(--text-secondary)]">{{ tt('audioV26.motionCoverTitle') }}</dt>
+        <dd class="text-right font-semibold text-[var(--text-primary)] m-0 break-all" data-v26-motion-cover-diag>{{ motionCoverText }}</dd>
         <dt class="text-[var(--text-secondary)]">{{ tt('audioV26.processedFrames') }}</dt>
         <dd class="text-right font-semibold tabular-nums text-[var(--text-primary)] m-0">
           {{ spNum('processedFrames') !== null ? spNum('processedFrames')!.toLocaleString() : '—' }}

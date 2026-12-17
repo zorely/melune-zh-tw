@@ -54,22 +54,24 @@ describe('v2.6.1 wiring', () => {
   const ls = read('src/components/LandscapeStudioStage.vue');
   const badges = read('src/components/AudioBadges.vue');
 
-  it('portrait/tablet: HR after title, spec once in progress pill', () => {
+  it('portrait/tablet: HR after title, badges only (v2.6.2)', () => {
     expect(np.split('data-np-title-hr-badge').length - 1).toBe(2);
     expect(np).not.toContain('data-np-hr-badge');
-    // Meta/tablet badge rows carry no spec text (pill is the one spec).
+    // Meta/tablet badge rows carry no spec text; progress row has no
+    // spec pill at all (v2.6.2), only special-tag / chorus pills.
     expect(np).not.toContain('show-spec');
-    expect(np).toContain('data-np-audio-pill');
+    expect(np).not.toContain('data-np-audio-pill');
+    expect(np).toContain('data-np-special-tag-pill');
     // Square/lyrics/queue volume row unchanged from v2.5.
     expect(np).toContain('data-np-volume-row');
   });
 
-  it('landscape: no spec pill, no volume row, single spec line', () => {
+  it('landscape: no spec pill/line, no volume row (v2.6.2 badges only)', () => {
     expect(ls).not.toContain('data-landscape-spec-label');
     expect(ls).not.toContain('data-landscape-volume-row');
     expect(ls).not.toContain('lsVolume');
     expect(ls).toContain('data-landscape-hr-badge');
-    expect(ls).toContain('spec-line hide-hi-res');
+    expect(ls).not.toContain('spec-line');
     // Special (non-spec) source tags still surface beside the title.
     expect(ls).toContain('specialSourceTag');
   });

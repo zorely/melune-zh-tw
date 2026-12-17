@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { AudioSpecLike } from '@/services/playback/hiResBadge';
-import { albumIsDolbyAtmos, albumIsHr, type AlbumBadgeTrackLike } from '@/utils/albumBadges';
+import { albumIsDolbyAtmos, albumIsHiFi, albumIsHr, type AlbumBadgeTrackLike } from '@/utils/albumBadges';
 import HrBadge from './HrBadge.vue';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
 
@@ -32,7 +32,8 @@ const props = withDefaults(
 const isAlbumMode = computed(() => props.songs.length > 0);
 const showAtmos = computed(() => isAlbumMode.value && albumIsDolbyAtmos(props.songs));
 const showHr = computed(() => isAlbumMode.value && albumIsHr(props.songs));
-const hasAny = computed(() => Boolean(props.genre || props.year || showAtmos.value || showHr.value));
+const showHiFi = computed(() => isAlbumMode.value && !showHr.value && albumIsHiFi(props.songs));
+const hasAny = computed(() => Boolean(props.genre || props.year || showAtmos.value || showHr.value || showHiFi.value));
 </script>
 
 <template>
@@ -42,6 +43,7 @@ const hasAny = computed(() => Boolean(props.genre || props.year || showAtmos.val
     <span v-if="year" class="tabular-nums">{{ year }}</span>
     <DolbyAtmosBadge v-if="showAtmos" data-meta-atmos />
     <HrBadge v-if="showHr" data-meta-hr />
+    <HrBadge v-else-if="showHiFi" kind="hifi" data-meta-hifi />
   </span>
 </template>
 

@@ -98,6 +98,8 @@ class MotionCoverPlugin : Plugin() {
     private var desiredActive: Boolean = false
     private var lifecyclePaused: Boolean = false
     private var firstFrameRendered: Boolean = false
+    private var lastError: String = ""
+    private var lastRectCss: DoubleArray = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
 
     private var containerWidthPx: Int = 0
     private var containerHeightPx: Int = 0
@@ -189,6 +191,73 @@ class MotionCoverPlugin : Plugin() {
         }
     }
 
+    /**
+     * Diagnostic snapshot for the signal-path panel (v2.6.2): which
+     * motion-cover file was found, whether the native player is
+     * actually playing it, and where it is being shown — so a user
+     * screenshot can pinpoint where it is stuck.
+     */
+    @PluginMethod
+    fun getState(call: PluginCall) {
+        val act = activity
+        if (act == null) {
+            call.resolve(JSObject().put("supported", true).put("hasVideo", false))
+            return
+        }
+        act.runOnUiThread {
+            val src = currentSrc
+            val uri = localUriOrNull(src)
+            var fileName = ""
+            var sizeBytes = -1L
+            if (uri != null) {
+                fileName = uri.lastPathSegment?.substringAfterLast('/') ?: ""
+                sizeBytes = runCatching {
+                    when (uri.scheme) {
+                        "file" -> File(uri.path ?: "").length()
+                        "content" -> act.contentResolver
+                            .query(uri, arrayOf(android.provider.OpenableColumns.SIZE, android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { cursor ->
+                                if (cursor.moveToFirst()) {
+                                    val nameIdx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                                    if (nameIdx >= 0) cursor.getString(nameIdx)?.let { fileName = it }
+                                    val sizeIdx = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else -1L
+                                } else -1L
+                            } ?: -1L
+                        else -> -1L
+                    }
+                }.getOrDefault(-1L)
+            }
+            val exo = player
+            val videoFormat = exo?.videoFormat
+            call.resolve(
+                JSObject()
+                    .put("supported", true)
+                    .put("hasVideo", src.isNotEmpty())
+                    .put("fileName", fileName)
+                    .put("sizeBytes", sizeBytes)
+                    .put("owner", currentOwner)
+                    .put("desiredVisible", desiredVisible)
+                    .put("desiredActive", desiredActive)
+                    .put("overlayVisible", overlay?.visibility == View.VISIBLE)
+                    .put("firstFrameRendered", firstFrameRendered)
+                    .put("isPlaying", exo?.isPlaying ?: false)
+                    .put("playbackState", exo?.playbackState ?: 0)
+                    .put("playWhenReady", exo?.playWhenReady ?: false)
+                    .put("backdrop", backdropMode)
+                    .put("rectWidth", lastRectCss.getOrElse(2) { 0.0 })
+                    .put("rectHeight", lastRectCss.getOrElse(3) { 0.0 })
+                    .put("videoAspect", videoAspect.toDouble())
+                    .put("videoMime", videoFormat?.sampleMimeType ?: "")
+                    .put("videoCodecs", videoFormat?.codecs ?: "")
+                    .put("videoWidth", videoFormat?.width ?: 0)
+                    .put("videoHeight", videoFormat?.height ?: 0)
+                    .put("failed", src.isNotEmpty() && src == failedSrc)
+                    .put("error", lastError),
+            )
+        }
+    }
+
     override fun handleOnPause() {
         super.handleOnPause()
         lifecyclePaused = true
@@ -222,6 +291,11 @@ class MotionCoverPlugin : Plugin() {
         badgeCss: DoubleArray?,
     ) {
         val act = activity ?: return
+        // Defense in depth (v2.6.2): an obscured background owner must
+        // never steal ownership with a visible=false show and hide the
+        // foreground owner's overlay. JS no longer sends these; if an
+        // older/other surface does, ignore it here too.
+        if (!visible && currentOwner.isNotEmpty() && owner != currentOwner) return
         val uri = localUriOrNull(src)
         if (uri == null || widthCss <= 0.0 || heightCss <= 0.0) {
             if (owner == currentOwner || currentOwner.isEmpty()) {
@@ -232,6 +306,7 @@ class MotionCoverPlugin : Plugin() {
             return
         }
         currentOwner = owner
+        lastRectCss = doubleArrayOf(xCss, yCss, widthCss, heightCss)
         desiredVisible = visible
         desiredActive = active
         setBackdropMode(backdrop)
@@ -299,6 +374,7 @@ class MotionCoverPlugin : Plugin() {
                 if (firstFrameRendered) emitFirstFrame(owner, src, 0L)
             } else {
                 currentSrc = src
+                lastError = ""
                 firstFrameRendered = false
                 // Unknown until onVideoSizeChanged (arrives before the
                 // first frame); never lay the new video out with the
@@ -518,6 +594,7 @@ class MotionCoverPlugin : Plugin() {
             override fun onPlayerError(error: PlaybackException) {
                 if (exo === player) {
                     failedSrc = currentSrc
+                    lastError = error.message ?: "playback error"
                     emitError(currentOwner, currentSrc, error.message ?: "playback error")
                     applyPlaybackState()
                 } else if (exo === preloadPlayer) {

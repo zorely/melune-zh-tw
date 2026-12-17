@@ -1723,8 +1723,34 @@ export interface MotionCoverErrorEvent {
   message: string;
 }
 
+export interface MotionCoverState {
+  supported: boolean;
+  hasVideo: boolean;
+  fileName?: string;
+  sizeBytes?: number;
+  owner?: string;
+  desiredVisible?: boolean;
+  desiredActive?: boolean;
+  overlayVisible?: boolean;
+  firstFrameRendered?: boolean;
+  isPlaying?: boolean;
+  playbackState?: number;
+  playWhenReady?: boolean;
+  backdrop?: boolean;
+  rectWidth?: number;
+  rectHeight?: number;
+  videoAspect?: number;
+  videoMime?: string;
+  videoCodecs?: string;
+  videoWidth?: number;
+  videoHeight?: number;
+  failed?: boolean;
+  error?: string;
+}
+
 interface MotionCoverPluginInterface {
   show(options: MotionCoverShowOptions): Promise<void>;
+  getState(): Promise<MotionCoverState>;
   hide(options: { owner: string }): Promise<void>;
   release(options: { owner: string }): Promise<void>;
   preload(options: { src: string }): Promise<void>;
@@ -1801,6 +1827,16 @@ export function motionCoverPayloadChanged(
 
 export const motionCoverNative = {
   isSupported: isNativeMotionCoverSupported,
+
+  /** Diagnostic snapshot (v2.6.2 signal-path panel); null off-Android. */
+  async getState(): Promise<MotionCoverState | null> {
+    if (!isNativeMotionCoverSupported()) return null;
+    try {
+      return await MotionCoverNative.getState();
+    } catch {
+      return null;
+    }
+  },
 
   show(options: MotionCoverShowOptions): void {
     if (!isNativeMotionCoverSupported()) return;

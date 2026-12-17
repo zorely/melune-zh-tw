@@ -71,6 +71,7 @@ import AudioBadges from './AudioBadges.vue';
 import HrBadge from './HrBadge.vue';
 import {
   atmosBadgeLabel,
+  isHiFiSpec,
   isHiResSpec,
   purchaseBadgeLabel,
 } from '@/services/playback/hiResBadge';
@@ -132,6 +133,8 @@ const currentBadgeSpec = computed(() => player.displayAudioSpec);
 // once, in the meta row (cover hides it), with no "E-AC-3 JOC" text
 // beside it. Spec text appears once per screen: the progress-row pill.
 const currentIsHr = computed(() => isHiResSpec(currentBadgeSpec.value));
+// HIFI badge (v2.6.2): 16-bit lossless, same title slot as HR.
+const currentIsHiFi = computed(() => isHiFiSpec(currentBadgeSpec.value));
 // Meta-row badges (Dolby Atmos / purchase) render only when present, so
 // removing the duplicate spec line leaves no empty row behind.
 const metaBadgesVisible = computed(
@@ -2481,6 +2484,7 @@ onUnmounted(() => {
                     {{ player.currentDisplayTitle }}
                   </h1>
                   <HrBadge v-if="currentIsHr" class="shrink-0" data-np-title-hr-badge />
+                  <HrBadge v-else-if="currentIsHiFi" class="shrink-0" kind="hifi" data-np-title-hifi-badge />
                 </div>
                 <button
                   type="button"
@@ -2687,13 +2691,14 @@ onUnmounted(() => {
               <span>{{ fmtTime(displayElapsedMs) }}</span>
               <div class="flex items-center justify-center gap-1.5 min-w-0">
                 <button
+                  v-if="player.specialSourceTag"
                   type="button"
                   class="px-2.5 py-0.5 rounded-[7px] bg-white/15 text-white/92 text-[10.5px] font-semibold tracking-wide border-0 inline-flex items-center gap-1 truncate am-tap"
-                  data-np-audio-pill
+                  data-np-special-tag-pill
                   @click.stop="openAudioEffectSheet"
                 >
                   <Icon :icon="iconAdjustments" class="w-3 h-3 shrink-0 opacity-85" />
-                  <span class="truncate">{{ player.displaySourceTag || t('audio.sheetTitle') }}</span>
+                  <span class="truncate">{{ player.specialSourceTag }}</span>
                 </button>
                 <span
                   v-if="
@@ -3016,6 +3021,7 @@ onUnmounted(() => {
                       {{ player.currentDisplayTitle }}
                     </h1>
                     <HrBadge v-if="currentIsHr" class="shrink-0" data-np-title-hr-badge />
+                  <HrBadge v-else-if="currentIsHiFi" class="shrink-0" kind="hifi" data-np-title-hifi-badge />
                   </div>
                   <button
                     type="button"
@@ -3087,12 +3093,13 @@ onUnmounted(() => {
                   <span>{{ fmtTime(displayElapsedMs) }}</span>
                   <div class="flex items-center justify-center gap-1.5 min-w-0">
                     <button
-                      v-if="player.displaySourceTag"
+                      v-if="player.specialSourceTag"
                       type="button"
                       class="px-2 py-0.5 rounded-[6px] bg-white/14 text-white/90 text-[10px] font-semibold tracking-wide border-0 inline-flex items-center gap-1 truncate am-tap"
+                      data-np-tablet-special-tag-pill
                       @click.stop="openAudioEffectSheet"
                     >
-                      <span class="truncate">{{ player.displaySourceTag }}</span>
+                      <span class="truncate">{{ player.specialSourceTag }}</span>
                     </button>
                     <button
                       v-if="showChorusJump"

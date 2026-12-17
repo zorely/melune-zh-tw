@@ -9,14 +9,34 @@
 import { computed } from 'vue';
 import { useSettingsStore } from '@/stores/settings';
 
-withDefaults(defineProps<{ size?: 'sm' | 'md' }>(), { size: 'sm' });
+const props = withDefaults(
+  defineProps<{ size?: 'sm' | 'md'; kind?: 'hr' | 'hifi' }>(),
+  { size: 'sm', kind: 'hr' },
+);
 const settings = useSettingsStore();
-const styleClass = computed(() => `is-style-${settings.hrBadgeStyle}`);
+// HIFI (16-bit lossless, v2.6.2) is always silver so it reads as a
+// different tier from gold HR; the outline style setting still applies
+// (silver outline). HR follows the user's gold/silver/outline setting.
+const styleClass = computed(() =>
+  props.kind === 'hifi'
+    ? settings.hrBadgeStyle === 'outline'
+      ? 'is-style-outline is-hifi'
+      : 'is-style-silver is-hifi'
+    : `is-style-${settings.hrBadgeStyle}`,
+);
+const label = computed(() => (props.kind === 'hifi' ? 'HIFI' : 'HR'));
 </script>
 
 <template>
-  <span class="hr-badge" :class="[`is-${size}`, styleClass]" data-hr-badge role="img" aria-label="Hi-Res Audio HR">
-    <span class="hr-badge-letters" aria-hidden="true">HR</span>
+  <span
+    class="hr-badge"
+    :class="[`is-${size}`, styleClass]"
+    :data-hr-badge="kind === 'hr' ? '' : undefined"
+    :data-hifi-badge="kind === 'hifi' ? '' : undefined"
+    role="img"
+    :aria-label="kind === 'hifi' ? 'HIFI 16-bit lossless' : 'Hi-Res Audio HR'"
+  >
+    <span class="hr-badge-letters" aria-hidden="true">{{ label }}</span>
   </span>
 </template>
 
@@ -68,5 +88,10 @@ const styleClass = computed(() => `is-style-${settings.hrBadgeStyle}`);
   color: #e9c44c;
   background: rgba(201, 150, 18, 0.12);
   box-shadow: none;
+}
+.hr-badge.is-style-outline.is-hifi {
+  border-color: rgba(169, 180, 194, 0.85);
+  color: #c3ccd8;
+  background: rgba(169, 180, 194, 0.12);
 }
 </style>

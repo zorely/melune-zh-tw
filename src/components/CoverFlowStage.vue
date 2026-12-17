@@ -21,6 +21,8 @@ import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore } from '@/stores/settings';
 import { isLocalSong } from '@/services/playback/localOfflineGuard';
 import MotionCover from './MotionCover.vue';
+import HrBadge from './HrBadge.vue';
+import { qualityBadgeKind } from '@/services/playback/hiResBadge';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 
@@ -62,12 +64,11 @@ function wakeControls(autoHide = true) {
   else clearControlsTimer();
 }
 
-const focusedQualityBadge = computed(() => {
-  if (!isFocusedCurrent.value) return '';
-  // Actual spec label (ALAC 24位元/48kHz, file spec only — v2.6.1
-  // dropped the output-container suffix), never the raw generic tag.
-  return player.displaySourceTag || '';
-});
+// v2.6.2: badges only on playback surfaces — HR/HIFI after the title,
+// no spec text pill.
+const focusedQualityBadge = computed(() =>
+  isFocusedCurrent.value ? qualityBadgeKind(player.displayAudioSpec) : null,
+);
 
 // v2.5: the centred card plays its album motion cover (one native
 // overlay, centre only, so the 3D wall stays cheap). Active only while
@@ -651,12 +652,12 @@ onUnmounted(() => {
           <span class="text-[16.5px] font-bold text-white truncate max-w-[54vw] leading-tight">
             {{ player.displayTextOf(focusedSong.title) }}
           </span>
-          <span
+          <HrBadge
             v-if="focusedQualityBadge"
-            class="ml-2 px-2 py-0.5 rounded-[6px] bg-white/14 border border-white/18 text-white/90 text-[10px] font-semibold tracking-wide shrink-0"
-          >
-            {{ focusedQualityBadge }}
-          </span>
+            class="ml-2 shrink-0"
+            :kind="focusedQualityBadge"
+            data-coverflow-quality-badge
+          />
         </div>
         <div class="text-[12px] text-white/68 truncate mt-1 leading-tight">
           {{ player.displayTextOf(focusedSong.artist) }}

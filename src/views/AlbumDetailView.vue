@@ -19,6 +19,9 @@ import { isDesktopUiMode } from '@/platform/runtime';
 import SongRow from '@/components/SongRow.vue';
 import AlbumMetaLine from '@/components/AlbumMetaLine.vue';
 import FluidCoverBackground from '@/components/FluidCoverBackground.vue';
+import MotionCover from '@/components/MotionCover.vue';
+import { useSettingsStore } from '@/stores/settings';
+import { isLocalSong } from '@/services/playback/localOfflineGuard';
 import { useCoverTheme } from '@/composables/useCoverTheme';
 import { convertToTraditional, convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 const DesktopPlaylistHero = defineAsyncComponent(() => import('@/desktop/DesktopPlaylistHero.vue'));
@@ -28,6 +31,7 @@ const route = useRoute();
 const router = useRouter();
 const player = usePlayerStore();
 const ui = useUiStore();
+const settings = useSettingsStore();
 const { t } = useI18n();
 const isDesktop = computed(() => isDesktopUiMode());
 
@@ -60,6 +64,18 @@ const displayIntro = computed(() => {
 const { themeStyle, palette: coverPalette } = useCoverTheme(displayCover);
 const displayArtistId = computed(() => album.value?.artistId || fallbackArtistId.value || '');
 const songs = computed(() => album.value?.songs || []);
+
+// Motion-cover album header (v2.6.2, Apple Music behaviour): when a
+// local track of this album carries an album-folder motion video, the
+// header is a full-width aspect-fill video with the subject centred
+// and a bottom gradient melting into the page background; the track
+// list sits below the gradient. No motion video -> the classic square
+// cover hero below, unchanged.
+const albumMotionCoverSrc = computed(() => {
+  if (!settings.motionCoverEnabled || isDesktop.value) return '';
+  const track = songs.value.find((s) => s.motionCover && isLocalSong(s));
+  return track?.motionCover || '';
+});
 
 // Group by disc only when the source carries disc numbers.
 const discGroups = computed(() => {
@@ -187,14 +203,44 @@ watch(albumId, () => void loadAlbum());
         </template>
       </DesktopPlaylistHero>
 
+      <!-- Full-width motion-cover header (only when a local motion
+           video exists for this album) -->
+      <div
+        v-if="!isDesktop && albumMotionCoverSrc"
+        class="relative w-full overflow-hidden"
+        style="height: min(62vw, 420px)"
+        data-album-motion-header
+      >
+        <img
+          v-if="displayCover"
+          :src="displayCover"
+          :alt="displayTitle"
+          class="absolute inset-0 w-full h-full object-cover"
+        />
+        <MotionCover
+          :src="albumMotionCoverSrc"
+          :active="!ui.nowPlayingOpen"
+          data-album-motion-cover
+        />
+        <div
+          class="absolute inset-x-0 bottom-0 h-2/5 pointer-events-none"
+          style="background: linear-gradient(to bottom, transparent, var(--bg-canvas))"
+          aria-hidden="true"
+        />
+      </div>
+
       <!-- Apple Music Album Hero: Centered on Phone, Horizontal Split on Tablet (>= 768px) -->
       <section
-        v-else
-        class="px-5 md:px-7 pt-[calc(var(--safe-top)+56px)] pb-5 max-w-[1380px] mx-auto w-full space-y-3"
+        v-if="!isDesktop"
+        class="px-5 md:px-7 pb-5 max-w-[1380px] mx-auto w-full space-y-3"
+        :class="albumMotionCoverSrc ? 'pt-2' : 'pt-[calc(var(--safe-top)+56px)]'"
         data-album-hero
       >
         <div class="flex flex-col md:flex-row items-center md:items-end text-center md:text-left gap-3.5 md:gap-7">
-          <div class="detail-cover-enter w-[200px] h-[200px] md:w-[196px] md:h-[196px] rounded-[18px] overflow-hidden bg-[var(--bg-subtle)] shadow-2xl flex items-center justify-center shrink-0">
+          <div
+            v-if="!albumMotionCoverSrc"
+            class="detail-cover-enter relative w-[200px] h-[200px] md:w-[196px] md:h-[196px] rounded-[18px] overflow-hidden bg-[var(--bg-subtle)] shadow-2xl flex items-center justify-center shrink-0"
+          >
             <img v-if="displayCover" :src="displayCover" :alt="displayTitle" class="w-full h-full object-cover" />
             <Icon v-else :icon="iconDisc" class="w-14 h-14 text-[var(--text-tertiary)]" />
           </div>

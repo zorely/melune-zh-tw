@@ -165,7 +165,7 @@ describe('v2.8.1-beta.6: PC sidebar zero white strip + Connect 2.0 TCP reverse d
     expect(docWithRoma.lines[0].height).toBeGreaterThan(docWithoutRoma.lines[0].height);
 
     const np = readText('src/components/NowPlayingSheet.vue');
-    expect(np).toContain('data-np-audio-pill');
+    expect(np).not.toContain('data-np-audio-pill');
     expect(np).toContain('data-np-romanization-btn');
     // Footer must no longer contain a duplicate openAudioEffectSheet adjustments button
     const footerStart = np.indexOf('<div class="np-footer-bar">');

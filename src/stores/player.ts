@@ -443,6 +443,16 @@ export const usePlayerStore = defineStore('player', () => {
     return label || tag;
   });
 
+  // v2.6.2: playback surfaces show badges only, never spec text. Only
+  // genuinely special source tags (song effects, trial clips, unblock
+  // sources) may appear beside the title / in the progress row; generic
+  // quality tags and spec labels are suppressed there (spec details
+  // live in the signal-path panel / audio sheet).
+  const specialSourceTag = computed(() => {
+    const tag = sourceTag.value;
+    return tag && !isGenericQualityTag(tag) ? tag : '';
+  });
+
   /** Exact next track that `next()` will advance to (honors Shuffle cache, Repeat-One, and Sequence). */
   const upcomingNextSong = computed<Song | null>(() => {
     const len = queue.value.length;
@@ -3783,6 +3793,7 @@ export const usePlayerStore = defineStore('player', () => {
     dlnaDurationMs,
     sourceTag,
     displaySourceTag,
+    specialSourceTag,
     displayAudioSpec,
     availableQualities,
     activeStreamQuality,

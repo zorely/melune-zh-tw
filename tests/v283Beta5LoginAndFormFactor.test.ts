@@ -401,8 +401,8 @@ describe('v2.8.3-beta.6 QQ/Qishui Protocol Fixes, Collapsible Source Settings, 3
     const cargo = readApp('src-tauri/Cargo.toml');
     expect(pkg.version).toBe('2.8.3');
     expect(tauri.version).toBe('2.8.3');
-    expect(gradle).toContain('versionCode 90');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.6.1"');
+    expect(gradle).toContain('versionCode 91');
+    expect(gradle).toContain('versionName "2.8.3-miyin.2.6.2"');
     expect(cargo).toContain('version = "2.8.3"');
 
     if (fs.existsSync(PLUGINS_ROOT)) {

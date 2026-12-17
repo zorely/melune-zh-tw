@@ -20,7 +20,7 @@ import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import HrBadge from './HrBadge.vue';
-import { isHiResSpec } from '@/services/playback/hiResBadge';
+import { isHiFiSpec, isHiResSpec } from '@/services/playback/hiResBadge';
 
 const ACTION_WIDTH = 136;
 
@@ -63,6 +63,7 @@ const isFavorited = computed(() => player.isSongFavorite(props.song));
 // (scanner codec/bitDepth on the song). Cheap pure check per row; the badge
 // component only mounts for qualifying rows, so long lists stay light.
 const showHrBadge = computed(() => isHiResSpec(props.song));
+const showHiFiBadge = computed(() => isHiFiSpec(props.song));
 
 const durationText = computed(() => {
   const total = Math.max(0, Math.round(props.song.duration || 0));
@@ -311,6 +312,7 @@ onUnmounted(() => {
               {{ player.displayTextOf(song.title) }}
             </span>
             <HrBadge v-if="showHrBadge" data-songrow-hr-badge />
+            <HrBadge v-else-if="showHiFiBadge" kind="hifi" data-songrow-hifi-badge />
           </div>
           <div class="flex items-center gap-1.5 mt-0.5 min-w-0">
             <span v-if="song.isGray" class="am-badge am-badge-gray">{{ t('song.unblockTag') }}</span>

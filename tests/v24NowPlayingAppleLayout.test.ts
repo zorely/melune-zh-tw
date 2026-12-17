@@ -100,8 +100,8 @@ describe('v2.4 now-playing transport + volume', () => {
 
   it('quality pill keeps actual codec label, HR sits after the title (v2.6.1)', () => {
     const src = np();
-    expect(src).toContain('data-np-audio-pill');
-    expect(src).toContain('player.displaySourceTag');
+    expect(src).not.toContain('data-np-audio-pill');
+    expect(src).toContain('player.specialSourceTag');
     expect(src).toContain('data-np-title-hr-badge');
     expect(src).not.toContain('data-np-hr-badge');
     expect(src).not.toContain('Lossless');

@@ -1,4 +1,4 @@
-import { isHiResSpec, type AudioSpecLike } from '@/services/playback/hiResBadge';
+import { isHiFiSpec, isHiResSpec, type AudioSpecLike } from '@/services/playback/hiResBadge';
 
 /**
  * Album-level HR / Dolby Atmos badge policy (v2.4 user request).
@@ -37,4 +37,16 @@ export function albumIsDolbyAtmos(tracks?: AlbumBadgeTrackLike[] | null): boolea
   if (!list.length) return false;
   const atmos = list.filter((track) => Boolean(track?.isDolbyAtmos)).length;
   return atmos * 2 > list.length;
+}
+
+/** HIFI album: same majority policy as HR, for 16-bit lossless tracks. */
+export function albumIsHiFi(tracks?: AlbumBadgeTrackLike[] | null): boolean {
+  const list = tracks || [];
+  if (!list.length) return false;
+  const known = list.filter(
+    (track) => Boolean(String(track?.codec || '').trim()) && Number(track?.bitDepth || 0) > 0,
+  );
+  if (known.length * 2 <= list.length) return false;
+  const hifi = known.filter((track) => isHiFiSpec(track)).length;
+  return hifi * 2 > known.length;
 }

@@ -37,7 +37,7 @@ import KrcLyricsView from './KrcLyricsView.vue';
 import MotionCover from './MotionCover.vue';
 import AudioBadges from './AudioBadges.vue';
 import HrBadge from './HrBadge.vue';
-import { isGenericQualityTag, isHiResSpec } from '@/services/playback/hiResBadge';
+import { isHiFiSpec, isHiResSpec } from '@/services/playback/hiResBadge';
 import { isLocalSong } from '@/services/playback/localOfflineGuard';
 const CoverFlowStage = defineAsyncComponent(() => import('./CoverFlowStage.vue'));
 const FoliaCanvasMosaicStage = defineAsyncComponent(() => import('./FoliaCanvasMosaicStage.vue'));
@@ -516,21 +516,9 @@ function resetOffset() {
   ui.showToast(t('np.lyricOffsetReset'));
 }
 
-// Subtle StandBy tabletop clock badge (HH:mm, updated every 15s)
-function formatClockNow(): string {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
-const clockText = ref(formatClockNow());
-let clockTimer: ReturnType<typeof setInterval> | null = null;
-
-onMounted(() => {
-  clockText.value = formatClockNow();
-  clockTimer = setInterval(() => {
-    clockText.value = formatClockNow();
-  }, 15_000);
-});
-
+// v2.6.2: no clock badge in landscape playback (user asked to hide the
+// top-left time; system bars are already hidden natively on entering
+// the landscape stage via WindowInsetsController).
 const playModeIcon = computed(() => {
   if (player.playMode === 'shuffle') return iconArrowsShuffle;
   if (player.playMode === 'repeat-one') return iconRepeatOnce;
@@ -553,13 +541,14 @@ const motionCoverSrc = computed(() => {
   return song.motionCover;
 });
 const currentIsHr = computed(() => isHiResSpec(player.displayAudioSpec));
-// Special source tags (song effects, trial clips…) still show beside the
-// title; generic quality/spec tags do not — the spec line below carries
-// that information once.
-const specialSourceTag = computed(() => {
-  const tag = player.displaySourceTag;
-  return tag && !isGenericQualityTag(tag) ? tag : '';
-});
+const currentIsHiFi = computed(() => isHiFiSpec(player.displayAudioSpec));
+// v2.6.2: badges only, no spec text on playback surfaces. Special
+// source tags (song effects, trial clips…) still show beside the
+// title; generic quality/spec tags never do. (The old check ran
+// isGenericQualityTag on the already-formatted spec label, whose
+// E-AC-3 form was missing from the regex, so Atmos tracks kept a
+// spec pill beside the title — root cause of the v2.6.1 leftover.)
+const specialSourceTag = computed(() => player.specialSourceTag);
 
 const visibleQueueItems = computed(() => {
   const win = computeQueueWindow(player.queue.length, player.currentIndex, 12, 40);
@@ -584,22 +573,11 @@ onUnmounted(() => {
   clearHudTimer();
   stopArtAnim();
   if (heartBurstTimer) clearTimeout(heartBurstTimer);
-  if (clockTimer) clearInterval(clockTimer);
 });
 </script>
 
 <template>
   <div v-if="player.currentSong" class="ls-root" data-landscape-studio @click="revealHud(true)">
-    <!-- Subtle StandBy Tabletop Clock Badge (Top-Left, hidden in full-bleed Folia Mosaic) -->
-    <div
-      v-if="mode !== 'mosaic'"
-      class="ls-clock-badge tabular-nums"
-      :class="{ 'is-quiet': !hudVisible && mode === 'studio' }"
-      data-landscape-clock
-    >
-      {{ clockText }}
-    </div>
-
     <!-- Minimal Auto-Hiding Corner Capsule HUD (ZERO center top-bar occlusion!) -->
     <div
       class="ls-corner-hud"
@@ -775,6 +753,7 @@ onUnmounted(() => {
                     {{ player.currentDisplayTitle }}
                   </span>
                   <HrBadge v-if="currentIsHr" class="shrink-0" data-landscape-hr-badge />
+                  <HrBadge v-else-if="currentIsHiFi" class="shrink-0" kind="hifi" data-landscape-hifi-badge />
                   <span
                     v-if="specialSourceTag"
                     class="px-1.5 py-0.5 rounded-[5px] bg-white/15 text-white/90 text-[9px] font-semibold shrink-0 inline-flex items-center gap-1"
@@ -792,7 +771,7 @@ onUnmounted(() => {
                   <Icon :icon="iconChevronRight" class="w-3 h-3 opacity-60 shrink-0" />
                 </button>
                 <div class="text-white/85" data-landscape-badges>
-                  <AudioBadges :spec="player.displayAudioSpec" :song="player.currentSong" spec-line hide-hi-res />
+                  <AudioBadges :spec="player.displayAudioSpec" :song="player.currentSong" hide-hi-res />
                 </div>
               </div>
               <div class="flex items-center gap-1 shrink-0">
@@ -993,24 +972,6 @@ onUnmounted(() => {
   height: 100%;
   overflow: hidden;
   user-select: none;
-}
-
-/* Minimal Top-Left StandBy Clock Badge */
-.ls-clock-badge {
-  position: absolute;
-  top: max(var(--safe-top), 12px);
-  left: max(var(--safe-left), 20px);
-  z-index: 28;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: rgba(255, 255, 255, 0.72);
-  pointer-events: none;
-  transition: opacity 280ms ease;
-}
-
-.ls-clock-badge.is-quiet {
-  opacity: 0.42;
 }
 
 /* Minimal Top-Right Corner HUD (isolated above all stages so mode switch & exit ALWAYS respond!) */

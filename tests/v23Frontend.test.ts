@@ -171,7 +171,7 @@ describe('local motion cover', () => {
     expect(settings).toContain('motionCoverEnabled: true');
     const np = readFileSync('src/components/NowPlayingSheet.vue', 'utf8');
     expect(np).toContain('<MotionCover');
-    expect(np).toContain('player.displaySourceTag');
+    expect(np).toContain('player.specialSourceTag');
     const mc = readFileSync('src/components/MotionCover.vue', 'utf8');
     expect(mc).toContain('loop');
     expect(mc).toContain('muted');

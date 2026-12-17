@@ -54,6 +54,24 @@ export function isHiResSpec(spec?: AudioSpecLike | null): boolean {
   return isLosslessCodec(spec.codec) && Number(spec.bitDepth || 0) >= 24;
 }
 
+/**
+ * HIFI badge (v2.6.2 user request): lossless audio at exactly 16-bit,
+ * any sample rate (16/44.1, 16/48, 16/96 all qualify). Lossy codecs
+ * never qualify even when they decode to 16-bit PCM, and an unknown
+ * bit depth never qualifies — nothing is guessed.
+ */
+export function isHiFiSpec(spec?: AudioSpecLike | null): boolean {
+  if (!spec) return false;
+  return isLosslessCodec(spec.codec) && Number(spec.bitDepth || 0) === 16;
+}
+
+/** Title badge kind: HR (24-bit+ lossless) / HIFI (16-bit lossless) / none. */
+export function qualityBadgeKind(spec?: AudioSpecLike | null): 'hr' | 'hifi' | null {
+  if (isHiResSpec(spec)) return 'hr';
+  if (isHiFiSpec(spec)) return 'hifi';
+  return null;
+}
+
 /** e.g. "24-bit / 96 kHz · ALAC"; empty when no real spec is known. */
 export function formatAudioSpecLabel(spec?: AudioSpecLike | null): string {
   if (!spec) return '';
@@ -327,7 +345,11 @@ export function formatOutputSpecLabel(
 export function isGenericQualityTag(tag?: string | null): boolean {
   const clean = String(tag || '').trim();
   if (!clean) return true;
-  return /^(?:Hi-Res|本地(?:無損|无损|音訊|音频|音樂|音乐)?\s*[A-Za-z0-9-]*|(?:無損|无损)\s*(?:FLAC|WAV|ALAC|PCM|AIFF|APE|DSD\d*)|高品\s*320k|標準\s*128k|标准\s*128k|(?:OGG|OPUS|AAC|MP3)\s*(?:128|320)k|(?:FLAC|ALAC|WAV|AAC|MP3|OGG|OPUS)(?:\s+\d+(?:位元|位|-bit)(?:\/[\d.]+kHz)?|\s+[\d.]+kHz(?:\s*·\s*\d+kbps)?)?(?:\s*·\s*(?:輸出|输出|out)\s*(?:float32|\d+(?:位元|位|-bit)))?)$/i.test(
+  // v2.6.2: the codec list must cover every label formatQualityPillLabel
+  // can produce — E-AC-3 was missing, so an Atmos track's spec label
+  // ("E-AC-3 48kHz · 768kbps") was misread as a special source tag and
+  // the landscape spec pill survived the v2.6.1 de-duplication.
+  return /^(?:Hi-Res|HIFI|本地(?:無損|无损|音訊|音频|音樂|音乐)?\s*[A-Za-z0-9-]*|(?:無損|无损)\s*(?:FLAC|WAV|ALAC|PCM|AIFF|AIF|APE|WV|WAVPACK|TTA|DSD\d*)|高品\s*320k|標準\s*128k|标准\s*128k|(?:OGG|OPUS|AAC|MP3)\s*(?:128|320)k|(?:FLAC|ALAC|WAV|PCM|AIFF|AIF|APE|WV|WAVPACK|TTA|MPC|AAC|MP3|OGG|OPUS|E-?AC-?3(?:-JOC)?|EC-?3(?:-JOC)?|AC-?3|DSD\d*)(?:\s+\d+(?:位元|位|-bit)(?:\/[\d.]+kHz)?|\s+[\d.]+kHz(?:\s*·\s*\d+kbps)?)?(?:\s*·\s*(?:輸出|输出|out)\s*(?:float32|\d+(?:位元|位|-bit)))?|\d+-bit\s*\/\s*[\d.]+\s*kHz\s*·\s*[A-Za-z0-9-]+|(?:E-?AC-?3|EC-?3|AC-?3|AAC|MP3|OGG|OPUS)\s*·\s*[\d.]+\s*kHz(?:\s*·\s*\d+\s*kbps)?)$/i.test(
     clean,
   );
 }

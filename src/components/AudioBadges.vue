@@ -4,6 +4,7 @@ import {
   atmosBadgeLabel,
   formatAudioSpecLabel,
   formatSpecLineLabel,
+  isHiFiSpec,
   isHiResSpec,
   purchaseBadgeLabel,
   surroundSpecLabel,
@@ -50,6 +51,9 @@ const props = withDefaults(
 // lossy codecs never show it. Replaces the old gold "Hi-Res" text badge.
 const isHiRes = computed(() => isHiResSpec(props.spec));
 const showHiRes = computed(() => isHiRes.value && !props.hideHiRes);
+// HIFI (16-bit lossless) shares the HR slot; hideHiRes suppresses both
+// quality badges when the same screen shows one after the title.
+const showHiFi = computed(() => isHiFiSpec(props.spec) && !props.hideHiRes);
 const purchaseLabel = computed(() => purchaseBadgeLabel(props.song));
 const atmosLabel = computed(() => (props.hideAtmos ? null : atmosBadgeLabel(props.song, props.spec)));
 // v2.6.1: no "E-AC-3 JOC" text beside the Atmos badge (the badge says
@@ -69,6 +73,7 @@ const specLabel = computed(() =>
 const hasAny = computed(
   () =>
     showHiRes.value ||
+    showHiFi.value ||
     Boolean(specLabel.value) ||
     Boolean(purchaseLabel.value) ||
     Boolean(atmosLabel.value) ||
@@ -83,6 +88,7 @@ const hasAny = computed(
     <span v-if="surroundLabel" class="audio-badge-spec">{{ surroundLabel }}</span>
     <span v-if="specLabel" class="audio-badge-spec">{{ specLabel }}</span>
     <HrBadge v-if="showHiRes" :size="size" data-hires-badge />
+    <HrBadge v-else-if="showHiFi" :size="size" kind="hifi" />
   </span>
 </template>
 

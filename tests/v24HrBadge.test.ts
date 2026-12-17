@@ -39,7 +39,7 @@ describe('v2.4 HR badge wiring', () => {
   it('HrBadge is self-drawn gold/black CSS text, no trademark image', () => {
     const badge = read('src/components/HrBadge.vue');
     expect(badge).toContain('data-hr-badge');
-    expect(badge).toContain('>HR<');
+    expect(badge).toContain("'HIFI' : 'HR'"); // v2.6.2 kind prop renders HR/HIFI text
     expect(badge).toContain('linear-gradient');
     expect(badge).not.toContain('<img');
     expect(badge.toLowerCase()).not.toContain('sonyselect');

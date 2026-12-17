@@ -115,7 +115,20 @@ function checkModalObscured(parent: HTMLElement, rect: DOMRect, maxFraction = 1)
     const y = rect.top + rect.height * fraction;
     if (cx < 0 || y < 0 || cx > window.innerWidth || y > window.innerHeight) return false;
     const hit = document.elementFromPoint(cx, y);
-    return Boolean(hit) && hit !== parent && !parent.contains(hit);
+    // v2.6.2 root cause (square cover never moved): the portrait ring
+    // slot box is pointer-events:none, so elementFromPoint can never
+    // hit the artwork itself — it lands on an ANCESTOR (stage host /
+    // pane / sheet). Ancestors are not obscurers; only an unrelated
+    // element stacked above the cover (a real modal) is. The old check
+    // treated every ancestor hit as a modal, so square mode was
+    // permanently "obscured" while immersive backdrop (visible forced)
+    // worked.
+    return (
+      Boolean(hit) &&
+      hit !== parent &&
+      !parent.contains(hit) &&
+      !(hit as HTMLElement).contains(parent)
+    );
   });
   return modalObscured;
 }
@@ -219,6 +232,17 @@ function measureAndSync(): boolean {
   const visible =
     props.backdrop ||
     (!heartObscured && !checkModalObscured(parent, rect, modalMaxFraction));
+  if (!visible) {
+    // v2.6.2 root cause (landscape/square static): an obscured owner
+    // (album shelf/stack behind the sheet, the other orientation's
+    // stage) must NOT send show() — the native side took it as the new
+    // currentOwner with desiredVisible=false and hid the overlay, then
+    // fought the foreground owner every 500ms re-assert. Obscured
+    // owners only hide themselves (native hide is owner-checked) and
+    // keep measuring so they recover when uncovered.
+    hideNative();
+    return true;
+  }
 
   // Backdrop mode fills the whole screen (Apple Music immersive): send
   // the viewport rect explicitly instead of the anchor's, whose slot may

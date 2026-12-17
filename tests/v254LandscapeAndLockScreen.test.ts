@@ -100,7 +100,7 @@ describe('v2.5.4 Two-Phase Landscape Choreography, Direct Previous & Native Edit
     expect(npVue).not.toContain(':global(.dark)');
 
     const lsVue = readFile('src/components/LandscapeStudioStage.vue');
-    expect(lsVue).toContain('data-landscape-clock');
+    expect(lsVue).not.toContain('data-landscape-clock'); // v2.6.2 user: hide top-left time in landscape
     expect(lsVue).toContain('data-landscape-playmode-btn');
     expect(lsVue).toContain('data-landscape-queue-btn');
     expect(lsVue).toContain('ls-stage-fade');

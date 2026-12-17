@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import type { AudioQuality, PlaylistSortMode } from '@/types/music';
 import { echoSystem } from '@/native/echoSystem';
 import {
@@ -67,6 +67,50 @@ export type AudioCacheLimitMb = 500 | 1024 | 2048 | 4096 | 0;
 
 export type SpatialEffectSource = 'artist' | 'headphone' | 'market' | 'local' | '';
 export type { SongEffectId };
+
+/** v2.6：圖形 EQ 與參數 EQ 二選一，互不覆寫對方設定。 */
+export type EqMode = 'graphic' | 'parametric';
+export type ParametricEqBandType =
+  | 'peaking'
+  | 'low-shelf'
+  | 'high-shelf'
+  | 'low-pass'
+  | 'high-pass';
+export interface ParametricEqBand {
+  type: ParametricEqBandType;
+  frequencyHz: number;
+  gainDb: number;
+  q: number;
+  enabled: boolean;
+}
+export interface ParametricEqPreset {
+  name: string;
+  inputGainDb: number;
+  outputGainDb: number;
+  bands: ParametricEqBand[];
+}
+export interface CompressorConfig {
+  enabled: boolean;
+  thresholdDb: number;
+  ratio: number;
+  attackMs: number;
+  releaseMs: number;
+  makeupDb: number;
+}
+export type OutputMode = 'auto' | 'float' | 'int16' | 'lowLatency';
+export type UsbVolumeMode = 'hardware' | 'digital' | 'fixed_0db';
+export type StatusBarLyricMode = 'auto' | 'off' | 'floating' | 'coloros' | 'superlyric';
+export interface LyricDisplayModes {
+  carBluetooth: boolean;
+  notification: boolean;
+  statusBarMode: StatusBarLyricMode;
+}
+export interface UsbAudioOptions {
+  promptOnInsert: boolean;
+  volumeMode: UsbVolumeMode;
+  digitalVolumePercent: number;
+  hardwareVolumeDb: number;
+}
 
 export interface PersistedSettings {
   appearance: AppearanceMode;
@@ -152,6 +196,29 @@ export interface PersistedSettings {
   hrBadgeStyle?: 'gold' | 'silver' | 'outline';
   /** Main-interface wallpaper: blurred current cover behind the shell. */
   coverWallpaperEnabled?: boolean;
+  // ---- v2.6 音訊鏈 / 曲庫 / 歌詞顯示 ----
+  eqMode: EqMode;
+  parametricEqPreset: ParametricEqPreset | null;
+  parametricEqPresets: ParametricEqPreset[];
+  compressorConfig: CompressorConfig;
+  /** '' = 關閉混響。 */
+  reverbPresetId: string;
+  reverbWetMix: number;
+  pitchRatio: number;
+  reverseEnabled: boolean;
+  outputMode: OutputMode;
+  ditherEnabled: boolean;
+  usbExclusiveEnabled: boolean;
+  usbPromptOnInsert: boolean;
+  usbVolumeMode: UsbVolumeMode;
+  usbDigitalVolumePercent: number;
+  usbHardwareVolumeDb: number;
+  hiddenSongKeys: string[];
+  hiddenFolders: string[];
+  filterUnder60Sec: boolean;
+  carBluetoothLyricsEnabled: boolean;
+  notificationLyricsEnabled: boolean;
+  statusBarLyricMode: StatusBarLyricMode;
 }
 
 const STORAGE_KEY = 'settings.v1';
@@ -230,6 +297,34 @@ const DEFAULTS: PersistedSettings = {
   motionCoverEnabled: true,
   hrBadgeStyle: 'gold',
   coverWallpaperEnabled: false,
+  eqMode: 'graphic',
+  parametricEqPreset: null,
+  parametricEqPresets: [],
+  compressorConfig: {
+    enabled: false,
+    thresholdDb: -18,
+    ratio: 3,
+    attackMs: 10,
+    releaseMs: 180,
+    makeupDb: 0,
+  },
+  reverbPresetId: '',
+  reverbWetMix: 0.35,
+  pitchRatio: 1,
+  reverseEnabled: false,
+  outputMode: 'auto',
+  ditherEnabled: false,
+  usbExclusiveEnabled: false,
+  usbPromptOnInsert: true,
+  usbVolumeMode: 'digital',
+  usbDigitalVolumePercent: 70,
+  usbHardwareVolumeDb: -20,
+  hiddenSongKeys: [],
+  hiddenFolders: [],
+  filterUnder60Sec: false,
+  carBluetoothLyricsEnabled: false,
+  notificationLyricsEnabled: false,
+  statusBarLyricMode: 'auto',
 };
 
 export function sanitizeAudioSourcePriority(raw: unknown): string[] {
@@ -400,6 +495,181 @@ export function sanitizeWetMix(raw: unknown): number {
   return Math.max(0, Math.min(1, Math.round(n * 100) / 100));
 }
 
+// ---- v2.6 sanitizers（範圍與原生層一致，壞資料一律退回預設） ----
+function clampFinite(raw: unknown, min: number, max: number, fallback: number): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+export function sanitizeEqMode(raw: unknown): EqMode {
+  return raw === 'parametric' ? 'parametric' : 'graphic';
+}
+
+const PARAMETRIC_BAND_TYPES = new Set<string>([
+  'peaking',
+  'low-shelf',
+  'high-shelf',
+  'low-pass',
+  'high-pass',
+]);
+
+export function sanitizeParametricEqBand(raw: unknown): ParametricEqBand | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const b = raw as Partial<ParametricEqBand>;
+  const type = PARAMETRIC_BAND_TYPES.has(String(b.type))
+    ? (b.type as ParametricEqBandType)
+    : 'peaking';
+  return {
+    type,
+    frequencyHz: clampFinite(b.frequencyHz, 10, 24000, 1000),
+    gainDb: clampFinite(b.gainDb, -24, 24, 0),
+    q: clampFinite(b.q, 0.1, 20, 1.414),
+    enabled: b.enabled !== false,
+  };
+}
+
+export function sanitizeParametricEqPreset(raw: unknown): ParametricEqPreset | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Partial<ParametricEqPreset>;
+  const bands = (Array.isArray(p.bands) ? p.bands : [])
+    .map(sanitizeParametricEqBand)
+    .filter((b): b is ParametricEqBand => b !== null)
+    .slice(0, 32);
+  return {
+    name: typeof p.name === 'string' ? p.name.trim().slice(0, 80) : '',
+    inputGainDb: clampFinite(p.inputGainDb, -24, 24, 0),
+    outputGainDb: clampFinite(p.outputGainDb, -24, 24, 0),
+    bands,
+  };
+}
+
+export function cloneParametricEqPreset(
+  preset: ParametricEqPreset | null,
+): ParametricEqPreset | null {
+  const clean = sanitizeParametricEqPreset(preset);
+  return clean ? { ...clean, bands: clean.bands.map((b) => ({ ...b })) } : null;
+}
+
+export function sanitizeParametricEqPresets(raw: unknown): ParametricEqPreset[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ParametricEqPreset[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const clean = sanitizeParametricEqPreset(item);
+    if (!clean || !clean.name || seen.has(clean.name)) continue;
+    seen.add(clean.name);
+    out.push(clean);
+    if (out.length >= 100) break;
+  }
+  return out;
+}
+
+export function sanitizeCompressorConfig(raw: unknown): CompressorConfig {
+  const c = (raw && typeof raw === 'object' ? raw : {}) as Partial<CompressorConfig>;
+  const d = DEFAULTS.compressorConfig;
+  return {
+    enabled: c.enabled === true,
+    thresholdDb: clampFinite(c.thresholdDb, -60, 0, d.thresholdDb),
+    ratio: clampFinite(c.ratio, 1, 20, d.ratio),
+    attackMs: clampFinite(c.attackMs, 0.1, 500, d.attackMs),
+    releaseMs: clampFinite(c.releaseMs, 10, 2000, d.releaseMs),
+    makeupDb: clampFinite(c.makeupDb, -12, 24, d.makeupDb),
+  };
+}
+
+export function sanitizeReverbPresetId(raw: unknown): string {
+  return typeof raw === 'string' ? raw.trim().slice(0, 40) : '';
+}
+
+export function sanitizeReverbWetMix(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return DEFAULTS.reverbWetMix;
+  return Math.max(0, Math.min(1, Math.round(n * 100) / 100));
+}
+
+export function sanitizePitchRatio(raw: unknown): number {
+  const n = clampFinite(raw, 0.5, 2, 1);
+  return Math.round(n * 1000) / 1000;
+}
+
+export function sanitizeOutputMode(raw: unknown): OutputMode {
+  return raw === 'float' || raw === 'int16' || raw === 'lowLatency' ? raw : 'auto';
+}
+
+export function sanitizeUsbVolumeMode(raw: unknown): UsbVolumeMode {
+  return raw === 'hardware' || raw === 'fixed_0db' ? raw : 'digital';
+}
+
+export function sanitizeUsbDigitalVolumePercent(raw: unknown): number {
+  return Math.round(clampFinite(raw, 0, 100, DEFAULTS.usbDigitalVolumePercent));
+}
+
+export function sanitizeUsbHardwareVolumeDb(raw: unknown): number {
+  return clampFinite(raw, -60, 0, DEFAULTS.usbHardwareVolumeDb);
+}
+
+export function sanitizeStatusBarLyricMode(raw: unknown): StatusBarLyricMode {
+  return raw === 'off' || raw === 'floating' || raw === 'coloros' || raw === 'superlyric'
+    ? raw
+    : 'auto';
+}
+
+export function sanitizeStringList(raw: unknown, max = 2000): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const v = typeof item === 'string' ? item.trim() : '';
+    if (!v || seen.has(v)) continue;
+    seen.add(v);
+    out.push(v);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/**
+ * v2.6 原生 bridge 契約（由原生 agent 在 echoPlayer 上實作）。
+ * 這裡以結構型別存取：bridge 尚未落地 / 桌面與網頁版缺方法時安全略過，
+ * 不影響設定持久化；setReverseEnabled 缺方法視為不支援並回滾。
+ */
+export interface V26NativeBridge {
+  setParametricEq?(preset: ParametricEqPreset): Promise<unknown>;
+  setCompressorConfig?(config: CompressorConfig): Promise<unknown>;
+  setReverbPreset?(presetId: string, wetMix: number): Promise<unknown>;
+  setPitchRatio?(ratio: number): Promise<unknown>;
+  setReverseEnabled?(enabled: boolean): Promise<{ ok: boolean; error?: string }>;
+  setOutputMode?(mode: OutputMode): Promise<unknown>;
+  setDitherEnabled?(enabled: boolean): Promise<unknown>;
+  setLyricDisplayModes?(modes: LyricDisplayModes): Promise<unknown>;
+  setUsbAudioConfig?(
+    config: { enabled: boolean } & UsbAudioOptions,
+  ): Promise<unknown>;
+  getUsbAudioState?(): Promise<unknown>;
+  requestUsbAudioPermission?(): Promise<unknown>;
+  getSignalPath?(): Promise<unknown>;
+}
+
+function v26Native(): V26NativeBridge {
+  return echoPlayer as unknown as V26NativeBridge;
+}
+
+function pushV26(call: () => Promise<unknown> | unknown): void {
+  try {
+    void Promise.resolve(call()).catch(() => {});
+  } catch {
+    // bridge 缺失或同步拋錯：設定已持久化，不讓 UI 崩潰
+  }
+}
+
+const EMPTY_PARAMETRIC_PRESET: ParametricEqPreset = {
+  name: '',
+  inputGainDb: 0,
+  outputGainDb: 0,
+  bands: [],
+};
+
 export const useSettingsStore = defineStore('settings', () => {
   const appearance = ref<AppearanceMode>(DEFAULTS.appearance);
   const accentMode = ref<AccentThemeMode>(DEFAULTS.accentMode);
@@ -473,6 +743,28 @@ export const useSettingsStore = defineStore('settings', () => {
   const motionCoverEnabled = ref<boolean>(true);
   const hrBadgeStyle = ref<'gold' | 'silver' | 'outline'>('gold');
   const coverWallpaperEnabled = ref<boolean>(false);
+  // v2.6
+  const eqMode = ref<EqMode>(DEFAULTS.eqMode);
+  const parametricEqPreset = ref<ParametricEqPreset | null>(null);
+  const parametricEqPresets = ref<ParametricEqPreset[]>([]);
+  const compressorConfig = ref<CompressorConfig>({ ...DEFAULTS.compressorConfig });
+  const reverbPresetId = ref<string>(DEFAULTS.reverbPresetId);
+  const reverbWetMix = ref<number>(DEFAULTS.reverbWetMix);
+  const pitchRatio = ref<number>(DEFAULTS.pitchRatio);
+  const reverseEnabled = ref<boolean>(DEFAULTS.reverseEnabled);
+  const outputMode = ref<OutputMode>(DEFAULTS.outputMode);
+  const ditherEnabled = ref<boolean>(DEFAULTS.ditherEnabled);
+  const usbExclusiveEnabled = ref<boolean>(DEFAULTS.usbExclusiveEnabled);
+  const usbPromptOnInsert = ref<boolean>(DEFAULTS.usbPromptOnInsert);
+  const usbVolumeMode = ref<UsbVolumeMode>(DEFAULTS.usbVolumeMode);
+  const usbDigitalVolumePercent = ref<number>(DEFAULTS.usbDigitalVolumePercent);
+  const usbHardwareVolumeDb = ref<number>(DEFAULTS.usbHardwareVolumeDb);
+  const hiddenSongKeys = ref<string[]>([]);
+  const hiddenFolders = ref<string[]>([]);
+  const filterUnder60Sec = ref<boolean>(DEFAULTS.filterUnder60Sec);
+  const carBluetoothLyricsEnabled = ref<boolean>(DEFAULTS.carBluetoothLyricsEnabled);
+  const notificationLyricsEnabled = ref<boolean>(DEFAULTS.notificationLyricsEnabled);
+  const statusBarLyricMode = ref<StatusBarLyricMode>(DEFAULTS.statusBarLyricMode);
 
   function getEffectiveAudioSourceOrder(activePluginIds: string[]): string[] {
     const activeSet = new Set(activePluginIds.map((x) => String(x || '').trim()).filter(Boolean));
@@ -613,6 +905,19 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   function syncEqToNative() {
+    if (eqMode.value === 'parametric') {
+      // 參數模式只推參數預設，絕不覆寫圖形 eqBands / eqPreset。
+      const preset = cloneParametricEqPreset(parametricEqPreset.value) ?? {
+        ...EMPTY_PARAMETRIC_PRESET,
+        bands: [],
+      };
+      pushV26(() => v26Native().setParametricEq?.(preset));
+      return;
+    }
+    // 圖形模式先清掉原生參數 EQ（空預設 = 平直），再推圖形設定。
+    pushV26(() =>
+      v26Native().setParametricEq?.({ ...EMPTY_PARAMETRIC_PRESET, bands: [] }),
+    );
     if (eqPreset.value === 'custom') {
       void echoPlayer.setEqBands?.(eqBands.value);
     } else {
@@ -622,8 +927,10 @@ export const useSettingsStore = defineStore('settings', () => {
 
   function applyEqPreset(preset: Exclude<EqPresetId, 'custom'>) {
     const clean = sanitizeEqPreset(preset) as Exclude<EqPresetId, 'custom'>;
+    eqMode.value = 'graphic';
     eqPreset.value = clean;
     eqBands.value = [...(EQ_PRESET_BANDS[clean] || EQ_PRESET_BANDS.flat)];
+    syncEqToNative();
   }
 
   function setEqBandGain(index: number, gainDb: number) {
@@ -633,6 +940,12 @@ export const useSettingsStore = defineStore('settings', () => {
     next[index] = Number.isFinite(clamped) ? clamped : 0;
     eqBands.value = next;
     eqPreset.value = 'custom';
+    if (eqMode.value !== 'graphic') {
+      eqMode.value = 'graphic';
+      pushV26(() =>
+        v26Native().setParametricEq?.({ ...EMPTY_PARAMETRIC_PRESET, bands: [] }),
+      );
+    }
     void echoPlayer.setEqBands?.(next);
   }
 
@@ -646,6 +959,11 @@ export const useSettingsStore = defineStore('settings', () => {
     source: 'artist' | 'headphone' | 'market' | 'local';
     url?: string;
   }) {
+    // 空間音效與混響共用卷積路徑，互斥：啟用空間音效即關混響。
+    if (payload.id && reverbPresetId.value) {
+      reverbPresetId.value = '';
+      pushReverbToNative();
+    }
     spatialEffectId.value = payload.id;
     spatialEffectName.value = payload.name;
     spatialEffectSource.value = payload.source;
@@ -660,7 +978,297 @@ export const useSettingsStore = defineStore('settings', () => {
     void echoPlayer.clearSpatialEffect?.();
   }
 
+
+  // ---- v2.6 音訊鏈 / USB / 曲庫 / 歌詞顯示 ----
+  // 方法與 watcher 都可能推送同一份設定，以簽名去重避免原生重複 configure。
+  const v26PushedSig = new Map<string, string>();
+  function pushV26Once(key: string, payload: unknown, call: () => Promise<unknown> | unknown) {
+    const sig = JSON.stringify(payload);
+    if (v26PushedSig.get(key) === sig) return;
+    v26PushedSig.set(key, sig);
+    pushV26(call);
+  }
+
+  function setEqMode(mode: EqMode) {
+    eqMode.value = sanitizeEqMode(mode);
+    syncEqToNative();
+  }
+
+  function applyParametricEqPreset(
+    preset: ParametricEqPreset,
+    opts: { saveAsCurrent?: boolean } = {},
+  ): ParametricEqPreset | null {
+    const clean = cloneParametricEqPreset(preset);
+    if (!clean) return null;
+    eqMode.value = 'parametric';
+    if (opts.saveAsCurrent !== false) {
+      parametricEqPreset.value = clean;
+    }
+    // saveAsCurrent=false 為預覽：只推原生，不覆寫已存的目前預設。
+    pushV26(() => v26Native().setParametricEq?.(cloneParametricEqPreset(clean) ?? clean));
+    return clean;
+  }
+
+  function saveParametricEqPreset(name?: string): ParametricEqPreset | null {
+    const current = cloneParametricEqPreset(parametricEqPreset.value);
+    if (!current) return null;
+    const cleanName =
+      (typeof name === 'string' ? name.trim() : '') ||
+      current.name ||
+      `Preset ${parametricEqPresets.value.length + 1}`;
+    const saved: ParametricEqPreset = { ...current, name: cleanName.slice(0, 80) };
+    parametricEqPreset.value = cloneParametricEqPreset(saved);
+    parametricEqPresets.value = sanitizeParametricEqPresets([
+      saved,
+      ...parametricEqPresets.value.filter((p) => p.name !== saved.name),
+    ]);
+    return cloneParametricEqPreset(saved);
+  }
+
+  function deleteParametricEqPreset(name: string): boolean {
+    const clean = typeof name === 'string' ? name.trim() : '';
+    if (!clean) return false;
+    const before = parametricEqPresets.value.length;
+    parametricEqPresets.value = parametricEqPresets.value.filter((p) => p.name !== clean);
+    return parametricEqPresets.value.length !== before;
+  }
+
+  function pushCompressorToNative() {
+    const config = sanitizeCompressorConfig(compressorConfig.value);
+    pushV26Once('compressor', config, () => v26Native().setCompressorConfig?.(config));
+  }
+
+  function setCompressorConfig(partial: Partial<CompressorConfig>) {
+    compressorConfig.value = sanitizeCompressorConfig({
+      ...compressorConfig.value,
+      ...(partial ?? {}),
+    });
+    pushCompressorToNative();
+  }
+
+  function pushReverbToNative() {
+    const payload = {
+      presetId: sanitizeReverbPresetId(reverbPresetId.value),
+      wetMix: sanitizeReverbWetMix(reverbWetMix.value),
+    };
+    pushV26Once('reverb', payload, () =>
+      v26Native().setReverbPreset?.(payload.presetId, payload.wetMix),
+    );
+  }
+
+  function setReverbPreset(id: string, wetMix?: number) {
+    const cleanId = sanitizeReverbPresetId(id);
+    if (wetMix !== undefined) reverbWetMix.value = sanitizeReverbWetMix(wetMix);
+    reverbPresetId.value = cleanId;
+    if (cleanId && spatialEffectId.value) {
+      // 混響與空間音效互斥：啟用混響即清空間音效。
+      spatialEffectId.value = '';
+      spatialEffectName.value = '';
+      spatialEffectSource.value = '';
+      spatialEffectUrl.value = '';
+      void echoPlayer.clearSpatialEffect?.();
+    }
+    pushReverbToNative();
+  }
+
+  function setPitchRatio(ratio: number) {
+    pitchRatio.value = sanitizePitchRatio(ratio);
+    const clean = pitchRatio.value;
+    pushV26Once('pitch', clean, () => v26Native().setPitchRatio?.(clean));
+  }
+
+  async function setReverseEnabled(
+    enabled: boolean,
+  ): Promise<{ ok: boolean; error?: string }> {
+    const prev = reverseEnabled.value;
+    const next = Boolean(enabled);
+    reverseEnabled.value = next;
+    const bridge = v26Native();
+    if (typeof bridge.setReverseEnabled !== 'function') {
+      reverseEnabled.value = prev;
+      return { ok: false, error: 'unsupported' };
+    }
+    try {
+      const res = await bridge.setReverseEnabled(next);
+      if (!res || res.ok !== true) {
+        reverseEnabled.value = prev;
+        return { ok: false, error: res?.error || 'reverse_failed' };
+      }
+      return { ok: true };
+    } catch (err) {
+      reverseEnabled.value = prev;
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  function setOutputMode(mode: OutputMode) {
+    outputMode.value = sanitizeOutputMode(mode);
+    const clean = outputMode.value;
+    pushV26Once('outputMode', clean, () => v26Native().setOutputMode?.(clean));
+  }
+
+  function setDitherEnabled(enabled: boolean) {
+    ditherEnabled.value = Boolean(enabled);
+    const clean = ditherEnabled.value;
+    pushV26Once('dither', clean, () => v26Native().setDitherEnabled?.(clean));
+  }
+
+  function usbAudioConfigPayload(): { enabled: boolean } & UsbAudioOptions {
+    return {
+      enabled: usbExclusiveEnabled.value,
+      promptOnInsert: usbPromptOnInsert.value,
+      volumeMode: sanitizeUsbVolumeMode(usbVolumeMode.value),
+      digitalVolumePercent: sanitizeUsbDigitalVolumePercent(usbDigitalVolumePercent.value),
+      hardwareVolumeDb: sanitizeUsbHardwareVolumeDb(usbHardwareVolumeDb.value),
+    };
+  }
+
+  function pushUsbAudioConfigToNative() {
+    const payload = usbAudioConfigPayload();
+    pushV26Once('usb', payload, () => v26Native().setUsbAudioConfig?.(payload));
+  }
+
+  function setUsbExclusiveEnabled(enabled: boolean, opts: { fromNative?: boolean } = {}) {
+    usbExclusiveEnabled.value = Boolean(enabled);
+    if (opts.fromNative) {
+      // 原生 fallback 回報：只同步狀態並標記已推送，避免再推一次造成重複 configure。
+      v26PushedSig.set('usb', JSON.stringify(usbAudioConfigPayload()));
+      return;
+    }
+    pushUsbAudioConfigToNative();
+  }
+
+  function setUsbAudioOptions(
+    partial: Partial<UsbAudioOptions & { enabled: boolean }>,
+  ) {
+    if (!partial || typeof partial !== 'object') return;
+    if (typeof partial.promptOnInsert === 'boolean') {
+      usbPromptOnInsert.value = partial.promptOnInsert;
+    }
+    if (partial.volumeMode !== undefined) usbVolumeMode.value = sanitizeUsbVolumeMode(partial.volumeMode);
+    if (partial.digitalVolumePercent !== undefined) {
+      usbDigitalVolumePercent.value = sanitizeUsbDigitalVolumePercent(partial.digitalVolumePercent);
+    }
+    if (partial.hardwareVolumeDb !== undefined) {
+      usbHardwareVolumeDb.value = sanitizeUsbHardwareVolumeDb(partial.hardwareVolumeDb);
+    }
+    if (typeof partial.enabled === 'boolean') usbExclusiveEnabled.value = partial.enabled;
+    pushUsbAudioConfigToNative();
+  }
+
+  async function getUsbAudioState(): Promise<unknown> {
+    try {
+      return (await v26Native().getUsbAudioState?.()) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function requestUsbAudioPermission(): Promise<unknown> {
+    try {
+      return (await v26Native().requestUsbAudioPermission?.()) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function getSignalPath(): Promise<unknown> {
+    try {
+      return (await v26Native().getSignalPath?.()) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  function hideSong(key: string) {
+    const clean = typeof key === 'string' ? key.trim() : '';
+    if (!clean || hiddenSongKeys.value.includes(clean)) return;
+    hiddenSongKeys.value = sanitizeStringList([...hiddenSongKeys.value, clean]);
+  }
+
+  function unhideSong(key: string) {
+    const clean = typeof key === 'string' ? key.trim() : '';
+    hiddenSongKeys.value = hiddenSongKeys.value.filter((k) => k !== clean);
+  }
+
+  function hideFolder(folder: string) {
+    const clean = typeof folder === 'string' ? folder.trim() : '';
+    if (!clean || hiddenFolders.value.includes(clean)) return;
+    hiddenFolders.value = sanitizeStringList([...hiddenFolders.value, clean]);
+  }
+
+  function unhideFolder(folder: string) {
+    const clean = typeof folder === 'string' ? folder.trim() : '';
+    hiddenFolders.value = hiddenFolders.value.filter((f) => f !== clean);
+  }
+
+  function clearHidden(scope: 'songs' | 'folders' | 'all' = 'all') {
+    if (scope === 'songs' || scope === 'all') hiddenSongKeys.value = [];
+    if (scope === 'folders' || scope === 'all') hiddenFolders.value = [];
+  }
+
+  function setFilterUnder60Sec(enabled: boolean) {
+    filterUnder60Sec.value = Boolean(enabled);
+  }
+
+  let suppressLyricLegacySync = false;
+  function pushLyricDisplayModesToNative() {
+    const modes: LyricDisplayModes = {
+      carBluetooth: carBluetoothLyricsEnabled.value,
+      notification: notificationLyricsEnabled.value,
+      statusBarMode: sanitizeStatusBarLyricMode(statusBarLyricMode.value),
+    };
+    pushV26Once('lyricModes', modes, () => v26Native().setLyricDisplayModes?.(modes));
+  }
+
+  function setLyricDisplayModes(partial: Partial<LyricDisplayModes>) {
+    if (!partial || typeof partial !== 'object') return;
+    if (typeof partial.carBluetooth === 'boolean') {
+      carBluetoothLyricsEnabled.value = partial.carBluetooth;
+    }
+    if (typeof partial.notification === 'boolean') {
+      notificationLyricsEnabled.value = partial.notification;
+    }
+    if (partial.statusBarMode !== undefined) {
+      statusBarLyricMode.value = sanitizeStatusBarLyricMode(partial.statusBarMode);
+      if (statusBarLyricMode.value === 'floating') desktopLyricsEnabled.value = true;
+      if (statusBarLyricMode.value === 'off') desktopLyricsEnabled.value = false;
+    }
+    // 舊欄位保持同步（鎖定畫面即時歌詞同步仍看它），但不要反向覆寫新欄位。
+    suppressLyricLegacySync = true;
+    showLockScreenLyrics.value =
+      carBluetoothLyricsEnabled.value || notificationLyricsEnabled.value;
+    void nextTick(() => {
+      suppressLyricLegacySync = false;
+    });
+    pushLyricDisplayModesToNative();
+  }
+
+  /** hydrate / import 後把整條 v2.6 音訊鏈推給原生（各通道簽名去重）。 */
+  function pushV26AudioChainToNative() {
+    // hydrate / import 明確要求整鏈推送（原生服務可能已重啟），先清去重簽名。
+    v26PushedSig.clear();
+    syncEqToNative();
+    pushCompressorToNative();
+    pushReverbToNative();
+    const cleanPitch = sanitizePitchRatio(pitchRatio.value);
+    pushV26Once('pitch', cleanPitch, () => v26Native().setPitchRatio?.(cleanPitch));
+    const cleanOutput = sanitizeOutputMode(outputMode.value);
+    pushV26Once('outputMode', cleanOutput, () => v26Native().setOutputMode?.(cleanOutput));
+    pushV26Once('dither', ditherEnabled.value, () =>
+      v26Native().setDitherEnabled?.(ditherEnabled.value),
+    );
+    pushUsbAudioConfigToNative();
+    pushLyricDisplayModesToNative();
+    if (reverseEnabled.value) {
+      // 倒放需原生確認；失敗時 setReverseEnabled 會回滾並持久化關閉狀態。
+      void setReverseEnabled(true);
+    }
+  }
+
   watch(eqPreset, (preset) => {
+    // 參數模式下圖形 preset 變動不推原生、不覆寫 eqBands；hydrate 期間亦不誤觸。
+    if (!hydrated || eqMode.value === 'parametric') return;
     if (preset === 'custom') {
       void echoPlayer.setEqBands?.(eqBands.value);
     } else {
@@ -692,6 +1300,63 @@ export const useSettingsStore = defineStore('settings', () => {
   watch(showLockScreenLyrics, (enabled) => {
     void echoPlayer.setNativeLiveLyricSyncEnabled?.(enabled);
     if (!enabled) void echoPlayer.setLiveLyric('');
+    // 舊 UI 直接切換鎖定畫面歌詞時，同步到 v2.6 車載藍牙 / 通知兩個開關。
+    if (hydrated && !suppressLyricLegacySync) {
+      const anyOn = carBluetoothLyricsEnabled.value || notificationLyricsEnabled.value;
+      if (enabled && !anyOn) {
+        carBluetoothLyricsEnabled.value = true;
+        notificationLyricsEnabled.value = true;
+        pushLyricDisplayModesToNative();
+      } else if (!enabled && anyOn) {
+        carBluetoothLyricsEnabled.value = false;
+        notificationLyricsEnabled.value = false;
+        pushLyricDisplayModesToNative();
+      }
+    }
+  });
+  // v2.6：直接改 ref（滑桿綁定等）也要推原生；與方法推送以簽名去重。
+  watch(
+    parametricEqPreset,
+    () => {
+      if (!hydrated || eqMode.value !== 'parametric') return;
+      syncEqToNative();
+    },
+    { deep: true },
+  );
+  watch(
+    compressorConfig,
+    () => {
+      if (hydrated) pushCompressorToNative();
+    },
+    { deep: true },
+  );
+  watch([reverbPresetId, reverbWetMix], () => {
+    if (hydrated) pushReverbToNative();
+  });
+  watch(pitchRatio, (ratio) => {
+    if (!hydrated) return;
+    const clean = sanitizePitchRatio(ratio);
+    pushV26Once('pitch', clean, () => v26Native().setPitchRatio?.(clean));
+  });
+  watch(outputMode, (mode) => {
+    if (!hydrated) return;
+    const clean = sanitizeOutputMode(mode);
+    pushV26Once('outputMode', clean, () => v26Native().setOutputMode?.(clean));
+  });
+  watch(ditherEnabled, (enabled) => {
+    if (!hydrated) return;
+    pushV26Once('dither', Boolean(enabled), () =>
+      v26Native().setDitherEnabled?.(Boolean(enabled)),
+    );
+  });
+  watch(
+    [usbExclusiveEnabled, usbPromptOnInsert, usbVolumeMode, usbDigitalVolumePercent, usbHardwareVolumeDb],
+    () => {
+      if (hydrated) pushUsbAudioConfigToNative();
+    },
+  );
+  watch([carBluetoothLyricsEnabled, notificationLyricsEnabled, statusBarLyricMode], () => {
+    if (hydrated) pushLyricDisplayModesToNative();
   });
   watch(
     hapticsEnabled,
@@ -877,6 +1542,50 @@ export const useSettingsStore = defineStore('settings', () => {
       saved.hrBadgeStyle === 'silver' || saved.hrBadgeStyle === 'outline' ? saved.hrBadgeStyle : 'gold';
     coverWallpaperEnabled.value =
       typeof saved.coverWallpaperEnabled === 'boolean' ? saved.coverWallpaperEnabled : false;
+    // v2.6（舊設定缺欄位時全走預設；eqMode 缺失 = graphic 遷移）
+    eqMode.value = sanitizeEqMode(saved.eqMode);
+    parametricEqPreset.value = cloneParametricEqPreset(
+      sanitizeParametricEqPreset(saved.parametricEqPreset),
+    );
+    parametricEqPresets.value = sanitizeParametricEqPresets(saved.parametricEqPresets);
+    compressorConfig.value = sanitizeCompressorConfig(saved.compressorConfig);
+    reverbPresetId.value = sanitizeReverbPresetId(saved.reverbPresetId);
+    reverbWetMix.value = sanitizeReverbWetMix(saved.reverbWetMix);
+    pitchRatio.value = sanitizePitchRatio(saved.pitchRatio);
+    reverseEnabled.value = saved.reverseEnabled === true;
+    outputMode.value = sanitizeOutputMode(saved.outputMode);
+    ditherEnabled.value = saved.ditherEnabled === true;
+    usbExclusiveEnabled.value = saved.usbExclusiveEnabled === true;
+    usbPromptOnInsert.value =
+      typeof saved.usbPromptOnInsert === 'boolean'
+        ? saved.usbPromptOnInsert
+        : DEFAULTS.usbPromptOnInsert;
+    usbVolumeMode.value = sanitizeUsbVolumeMode(saved.usbVolumeMode);
+    usbDigitalVolumePercent.value = sanitizeUsbDigitalVolumePercent(
+      saved.usbDigitalVolumePercent,
+    );
+    usbHardwareVolumeDb.value = sanitizeUsbHardwareVolumeDb(saved.usbHardwareVolumeDb);
+    hiddenSongKeys.value = sanitizeStringList(saved.hiddenSongKeys);
+    hiddenFolders.value = sanitizeStringList(saved.hiddenFolders);
+    filterUnder60Sec.value = saved.filterUnder60Sec === true;
+    // 舊 showLockScreenLyrics 遷移：新欄位缺失且舊值為 true 時，車載與通知皆開。
+    suppressLyricLegacySync = true;
+    carBluetoothLyricsEnabled.value =
+      typeof saved.carBluetoothLyricsEnabled === 'boolean'
+        ? saved.carBluetoothLyricsEnabled
+        : showLockScreenLyrics.value;
+    notificationLyricsEnabled.value =
+      typeof saved.notificationLyricsEnabled === 'boolean'
+        ? saved.notificationLyricsEnabled
+        : showLockScreenLyrics.value;
+    statusBarLyricMode.value = sanitizeStatusBarLyricMode(saved.statusBarLyricMode);
+    showLockScreenLyrics.value =
+      carBluetoothLyricsEnabled.value || notificationLyricsEnabled.value;
+    void nextTick(() => {
+      suppressLyricLegacySync = false;
+    });
+    // 混響與空間音效互斥：舊資料兩者皆有時保留既有空間音效。
+    if (reverbPresetId.value && spatialEffectId.value) reverbPresetId.value = '';
     if (isDesktopRuntime()) {
       void tauriSystemBridge.setCloseToTray(desktopCloseToTray.value).catch(() => {});
     }
@@ -889,7 +1598,7 @@ export const useSettingsStore = defineStore('settings', () => {
     applyDesktopVisualPrefs();
     applyLocaleToDocument(resolveEffectiveLocale(locale.value));
     void echoSystem.setHapticsEnabled?.(hapticsEnabled.value);
-    syncEqToNative();
+    pushV26AudioChainToNative();
     if (spatialEffectId.value && spatialEffectSource.value) {
       void echoPlayer.applySpatialEffect?.({
         id: spatialEffectId.value,
@@ -993,6 +1702,27 @@ export const useSettingsStore = defineStore('settings', () => {
       motionCoverEnabled,
       hrBadgeStyle,
       coverWallpaperEnabled,
+      eqMode,
+      parametricEqPreset,
+      parametricEqPresets,
+      compressorConfig,
+      reverbPresetId,
+      reverbWetMix,
+      pitchRatio,
+      reverseEnabled,
+      outputMode,
+      ditherEnabled,
+      usbExclusiveEnabled,
+      usbPromptOnInsert,
+      usbVolumeMode,
+      usbDigitalVolumePercent,
+      usbHardwareVolumeDb,
+      hiddenSongKeys,
+      hiddenFolders,
+      filterUnder60Sec,
+      carBluetoothLyricsEnabled,
+      notificationLyricsEnabled,
+      statusBarLyricMode,
     ],
     () => {
       applyDesktopVisualPrefs();
@@ -1116,6 +1846,27 @@ export const useSettingsStore = defineStore('settings', () => {
       motionCoverEnabled: motionCoverEnabled.value,
       hrBadgeStyle: hrBadgeStyle.value,
       coverWallpaperEnabled: coverWallpaperEnabled.value,
+      eqMode: sanitizeEqMode(eqMode.value),
+      parametricEqPreset: cloneParametricEqPreset(parametricEqPreset.value),
+      parametricEqPresets: sanitizeParametricEqPresets(parametricEqPresets.value),
+      compressorConfig: sanitizeCompressorConfig(compressorConfig.value),
+      reverbPresetId: sanitizeReverbPresetId(reverbPresetId.value),
+      reverbWetMix: sanitizeReverbWetMix(reverbWetMix.value),
+      pitchRatio: sanitizePitchRatio(pitchRatio.value),
+      reverseEnabled: reverseEnabled.value,
+      outputMode: sanitizeOutputMode(outputMode.value),
+      ditherEnabled: ditherEnabled.value,
+      usbExclusiveEnabled: usbExclusiveEnabled.value,
+      usbPromptOnInsert: usbPromptOnInsert.value,
+      usbVolumeMode: sanitizeUsbVolumeMode(usbVolumeMode.value),
+      usbDigitalVolumePercent: sanitizeUsbDigitalVolumePercent(usbDigitalVolumePercent.value),
+      usbHardwareVolumeDb: sanitizeUsbHardwareVolumeDb(usbHardwareVolumeDb.value),
+      hiddenSongKeys: sanitizeStringList(hiddenSongKeys.value),
+      hiddenFolders: sanitizeStringList(hiddenFolders.value),
+      filterUnder60Sec: filterUnder60Sec.value,
+      carBluetoothLyricsEnabled: carBluetoothLyricsEnabled.value,
+      notificationLyricsEnabled: notificationLyricsEnabled.value,
+      statusBarLyricMode: sanitizeStatusBarLyricMode(statusBarLyricMode.value),
     };
   }
 
@@ -1297,13 +2048,70 @@ export const useSettingsStore = defineStore('settings', () => {
     if (typeof saved.coverWallpaperEnabled === 'boolean') {
       coverWallpaperEnabled.value = saved.coverWallpaperEnabled;
     }
+    // v2.6：只覆寫有提供的欄位，舊備份匯入不清空現有 v2.6 設定。
+    if (saved.eqMode !== undefined) eqMode.value = sanitizeEqMode(saved.eqMode);
+    if (saved.parametricEqPreset !== undefined) {
+      parametricEqPreset.value = cloneParametricEqPreset(
+        sanitizeParametricEqPreset(saved.parametricEqPreset),
+      );
+    }
+    if (saved.parametricEqPresets !== undefined) {
+      parametricEqPresets.value = sanitizeParametricEqPresets(saved.parametricEqPresets);
+    }
+    if (saved.compressorConfig !== undefined) {
+      compressorConfig.value = sanitizeCompressorConfig(saved.compressorConfig);
+    }
+    if (saved.reverbPresetId !== undefined) {
+      reverbPresetId.value = sanitizeReverbPresetId(saved.reverbPresetId);
+    }
+    if (saved.reverbWetMix !== undefined) reverbWetMix.value = sanitizeReverbWetMix(saved.reverbWetMix);
+    if (saved.pitchRatio !== undefined) pitchRatio.value = sanitizePitchRatio(saved.pitchRatio);
+    if (typeof saved.reverseEnabled === 'boolean') reverseEnabled.value = saved.reverseEnabled;
+    if (saved.outputMode !== undefined) outputMode.value = sanitizeOutputMode(saved.outputMode);
+    if (typeof saved.ditherEnabled === 'boolean') ditherEnabled.value = saved.ditherEnabled;
+    if (typeof saved.usbExclusiveEnabled === 'boolean') {
+      usbExclusiveEnabled.value = saved.usbExclusiveEnabled;
+    }
+    if (typeof saved.usbPromptOnInsert === 'boolean') {
+      usbPromptOnInsert.value = saved.usbPromptOnInsert;
+    }
+    if (saved.usbVolumeMode !== undefined) usbVolumeMode.value = sanitizeUsbVolumeMode(saved.usbVolumeMode);
+    if (saved.usbDigitalVolumePercent !== undefined) {
+      usbDigitalVolumePercent.value = sanitizeUsbDigitalVolumePercent(saved.usbDigitalVolumePercent);
+    }
+    if (saved.usbHardwareVolumeDb !== undefined) {
+      usbHardwareVolumeDb.value = sanitizeUsbHardwareVolumeDb(saved.usbHardwareVolumeDb);
+    }
+    if (saved.hiddenSongKeys !== undefined) hiddenSongKeys.value = sanitizeStringList(saved.hiddenSongKeys);
+    if (saved.hiddenFolders !== undefined) hiddenFolders.value = sanitizeStringList(saved.hiddenFolders);
+    if (typeof saved.filterUnder60Sec === 'boolean') filterUnder60Sec.value = saved.filterUnder60Sec;
+    suppressLyricLegacySync = true;
+    if (typeof saved.carBluetoothLyricsEnabled === 'boolean') {
+      carBluetoothLyricsEnabled.value = saved.carBluetoothLyricsEnabled;
+    } else if (typeof saved.showLockScreenLyrics === 'boolean') {
+      carBluetoothLyricsEnabled.value = saved.showLockScreenLyrics;
+    }
+    if (typeof saved.notificationLyricsEnabled === 'boolean') {
+      notificationLyricsEnabled.value = saved.notificationLyricsEnabled;
+    } else if (typeof saved.showLockScreenLyrics === 'boolean') {
+      notificationLyricsEnabled.value = saved.showLockScreenLyrics;
+    }
+    if (saved.statusBarLyricMode !== undefined) {
+      statusBarLyricMode.value = sanitizeStatusBarLyricMode(saved.statusBarLyricMode);
+    }
+    showLockScreenLyrics.value =
+      carBluetoothLyricsEnabled.value || notificationLyricsEnabled.value;
+    void nextTick(() => {
+      suppressLyricLegacySync = false;
+    });
+    if (reverbPresetId.value && spatialEffectId.value) reverbPresetId.value = '';
     mobileHiddenTabs.value = [];
     applyThemeClass();
     applyLiquidGlassToDocument(liquidGlassPreset.value, isDark.value);
     applyLocaleToDocument(resolveEffectiveLocale(locale.value));
     applyDesktopVisualPrefs();
     void echoSystem.setHapticsEnabled?.(hapticsEnabled.value);
-    syncEqToNative();
+    pushV26AudioChainToNative();
     if (spatialEffectId.value && spatialEffectSource.value) {
       void echoPlayer.applySpatialEffect?.({
         id: spatialEffectId.value,
@@ -1533,6 +2341,51 @@ export const useSettingsStore = defineStore('settings', () => {
     motionCoverEnabled,
     hrBadgeStyle,
     coverWallpaperEnabled,
+    eqMode,
+    parametricEqPreset,
+    parametricEqPresets,
+    compressorConfig,
+    reverbPresetId,
+    reverbWetMix,
+    pitchRatio,
+    reverseEnabled,
+    outputMode,
+    ditherEnabled,
+    usbExclusiveEnabled,
+    usbPromptOnInsert,
+    usbVolumeMode,
+    usbDigitalVolumePercent,
+    usbHardwareVolumeDb,
+    hiddenSongKeys,
+    hiddenFolders,
+    filterUnder60Sec,
+    carBluetoothLyricsEnabled,
+    notificationLyricsEnabled,
+    statusBarLyricMode,
+    setEqMode,
+    applyParametricEqPreset,
+    saveParametricEqPreset,
+    deleteParametricEqPreset,
+    setCompressorConfig,
+    setReverbPreset,
+    setPitchRatio,
+    setReverseEnabled,
+    setOutputMode,
+    setDitherEnabled,
+    setUsbExclusiveEnabled,
+    setUsbAudioOptions,
+    pushUsbAudioConfigToNative,
+    getUsbAudioState,
+    requestUsbAudioPermission,
+    getSignalPath,
+    hideSong,
+    unhideSong,
+    hideFolder,
+    unhideFolder,
+    clearHidden,
+    setFilterUnder60Sec,
+    setLyricDisplayModes,
+    pushV26AudioChainToNative,
     pushPlaybackPolicyToNative,
     getEffectiveAudioSourceOrder,
     moveAudioSourcePriority,

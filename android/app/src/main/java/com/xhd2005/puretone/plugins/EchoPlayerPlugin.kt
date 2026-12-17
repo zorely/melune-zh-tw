@@ -21,11 +21,15 @@ import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.google.common.util.concurrent.ListenableFuture
 import com.xhd2005.puretone.MainActivity
+import com.xhd2005.puretone.player.CompressorConfig
 import com.xhd2005.puretone.player.EchoPlaybackService
 import com.xhd2005.puretone.player.NativeCatalogTrack
 import com.xhd2005.puretone.player.NativeKugouSession
 import com.xhd2005.puretone.player.NativeLyricLine
 import com.xhd2005.puretone.player.NativeLyricWord
+import com.xhd2005.puretone.player.ParametricBand
+import com.xhd2005.puretone.player.ParametricBandType
+import com.xhd2005.puretone.player.ParametricEqPreset
 import com.xhd2005.puretone.player.PlaybackFlightRecorder
 import com.xhd2005.puretone.player.PlayerBridgeListener
 import com.xhd2005.puretone.player.QueuedTrackEntry
@@ -187,6 +191,10 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
         val mixSongId = call.getDouble("mixSongId")?.toLong()
             ?: call.getInt("mixSongId")?.toLong()
             ?: 0L
+        val cueStartMs = call.getDouble("cueStartMs")?.toLong()
+            ?: call.getInt("cueStartMs")?.toLong() ?: -1L
+        val cueEndMs = call.getDouble("cueEndMs")?.toLong()
+            ?: call.getInt("cueEndMs")?.toLong() ?: -1L
 
         startPlaybackServiceIfNeeded(autoPlay)
         ensureServiceBound(onTimeout = { call.reject("Playback service unavailable") }) { svc ->
@@ -207,6 +215,8 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                 hash = hash,
                 albumId = albumId,
                 mixSongId = mixSongId,
+                cueStartMs = cueStartMs,
+                cueEndMs = cueEndMs,
             )
             call.resolve()
         }
@@ -240,6 +250,10 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
         val mixSongId = call.getDouble("mixSongId")?.toLong()
             ?: call.getInt("mixSongId")?.toLong()
             ?: 0L
+        val cueStartMs = call.getDouble("cueStartMs")?.toLong()
+            ?: call.getInt("cueStartMs")?.toLong() ?: -1L
+        val cueEndMs = call.getDouble("cueEndMs")?.toLong()
+            ?: call.getInt("cueEndMs")?.toLong() ?: -1L
 
         startPlaybackServiceIfNeeded(autoPlay)
         ensureServiceBound(onTimeout = { call.reject("Playback service unavailable") }) { svc ->
@@ -259,6 +273,8 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                 hash = hash,
                 albumId = albumId,
                 mixSongId = mixSongId,
+                cueStartMs = cueStartMs,
+                cueEndMs = cueEndMs,
             )
             call.resolve()
         }
@@ -306,6 +322,8 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                 val hStr = itemObj.optString("hash", "").trim()
                 val albId = itemObj.optString("albumId", "").trim()
                 val mixId = itemObj.optLong("mixSongId", 0L)
+                val cueStart = itemObj.optLong("cueStartMs", -1L)
+                val cueEnd = itemObj.optLong("cueEndMs", -1L)
                 entries.add(
                     QueuedTrackEntry(
                         mediaId = mId,
@@ -321,6 +339,8 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                         hash = hStr,
                         albumId = albId,
                         mixSongId = mixId,
+                        cueStartMs = cueStart,
+                        cueEndMs = cueEnd,
                     ),
                 )
             }
@@ -552,6 +572,238 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
         ensureServiceBound(onTimeout = { call.resolve() }) { svc ->
             svc.setEqBands(gains)
             call.resolve()
+        }
+    }
+
+    // ---- v2.6 audio chain ----
+
+    @PluginMethod
+    fun setParametricEq(call: PluginCall) {
+        val presetObj = call.getObject("preset")
+        val bandsArr = presetObj?.optJSONArray("bands") ?: call.getArray("bands")
+        val bands = mutableListOf<ParametricBand>()
+        if (bandsArr != null) {
+            for (i in 0 until minOf(bandsArr.length(), ParametricEqPreset.MAX_BANDS)) {
+                val obj = bandsArr.optJSONObject(i) ?: continue
+                bands.add(
+                    ParametricBand(
+                        type = ParametricBandType.fromJsonName(obj.optString("type", "peaking")),
+                        frequencyHz = obj.optDouble("frequencyHz", 1000.0),
+                        gainDb = obj.optDouble("gainDb", 0.0),
+                        q = obj.optDouble("q", 1.414),
+                        enabled = obj.optBoolean("enabled", true),
+                    ),
+                )
+            }
+        }
+        val preset = ParametricEqPreset(
+            name = presetObj?.optString("name", "") ?: "",
+            inputGainDb = presetObj?.optDouble("inputGainDb", 0.0) ?: 0.0,
+            outputGainDb = presetObj?.optDouble("outputGainDb", 0.0) ?: 0.0,
+            bands = bands,
+        ).sanitized()
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(JSObject().put("ok", false).put("error", "播放服務未就緒"))
+            },
+        ) { svc ->
+            svc.setParametricEq(preset)
+            call.resolve(JSObject().put("ok", true).put("bandCount", preset.bands.size))
+        }
+    }
+
+    @PluginMethod
+    fun setCompressorConfig(call: PluginCall) {
+        val config = CompressorConfig(
+            enabled = call.getBoolean("enabled", false) ?: false,
+            thresholdDb = call.getDouble("thresholdDb") ?: -18.0,
+            ratio = call.getDouble("ratio") ?: 3.0,
+            attackMs = call.getDouble("attackMs") ?: 10.0,
+            releaseMs = call.getDouble("releaseMs") ?: 180.0,
+            makeupDb = call.getDouble("makeupDb") ?: 0.0,
+        ).sanitized()
+        ensureServiceBound(onTimeout = { call.resolve(JSObject().put("ok", false)) }) { svc ->
+            svc.setCompressorConfig(config)
+            call.resolve(JSObject().put("ok", true))
+        }
+    }
+
+    @PluginMethod
+    fun setReverbPreset(call: PluginCall) {
+        val presetId = call.getString("presetId")?.trim().orEmpty()
+        val wetMix = call.getDouble("wetMix") ?: 0.35
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(JSObject().put("ok", false).put("error", "播放服務未就緒"))
+            },
+        ) { svc ->
+            val ok = svc.setReverbPreset(presetId, wetMix)
+            call.resolve(
+                JSObject().put("ok", ok)
+                    .put("error", if (ok) "" else "未知的混響預設"),
+            )
+        }
+    }
+
+    @PluginMethod
+    fun setPitchRatio(call: PluginCall) {
+        val ratio = call.getDouble("ratio") ?: 1.0
+        ensureServiceBound(onTimeout = { call.resolve(JSObject().put("ok", false)) }) { svc ->
+            svc.setPitchRatio(ratio)
+            call.resolve(JSObject().put("ok", true))
+        }
+    }
+
+    @PluginMethod
+    fun setReverseEnabled(call: PluginCall) {
+        val enabled = call.getBoolean("enabled", false) ?: false
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(JSObject().put("ok", false).put("error", "播放服務未就緒"))
+            },
+        ) { svc ->
+            val error = svc.setReverseEnabled(enabled)
+            call.resolve(
+                JSObject().put("ok", error == null).put("error", error ?: ""),
+            )
+        }
+    }
+
+    @PluginMethod
+    fun setOutputMode(call: PluginCall) {
+        val mode = call.getString("mode") ?: "auto"
+        ensureServiceBound(onTimeout = { call.resolve(JSObject().put("ok", false)) }) { svc ->
+            svc.setOutputMode(mode)
+            call.resolve(JSObject().put("ok", true))
+        }
+    }
+
+    @PluginMethod
+    fun setDitherEnabled(call: PluginCall) {
+        val enabled = call.getBoolean("enabled", false) ?: false
+        ensureServiceBound(onTimeout = { call.resolve(JSObject().put("ok", false)) }) { svc ->
+            svc.setDitherEnabled(enabled)
+            call.resolve(JSObject().put("ok", true))
+        }
+    }
+
+    @PluginMethod
+    fun setLyricDisplayModes(call: PluginCall) {
+        val car = call.getBoolean("carBluetooth", false) ?: false
+        val notification = call.getBoolean("notification", false) ?: false
+        val statusBarMode = call.getString("statusBarMode") ?: "auto"
+        ensureServiceBound(onTimeout = { call.resolve(JSObject().put("ok", false)) }) { svc ->
+            svc.setLyricDisplayModes(car, notification, statusBarMode)
+            call.resolve(JSObject().put("ok", true))
+        }
+    }
+
+    @PluginMethod
+    fun getSignalPath(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = { call.resolve(JSObject().put("ok", false)) },
+        ) { svc ->
+            mainHandler.post {
+                val out = JSObject().put("ok", true)
+                svc.signalPathSnapshot().forEach { (k, v) -> out.put(k, v) }
+                call.resolve(out)
+            }
+        }
+    }
+
+    // ---- v2.6 USB DAC exclusive ----
+
+    private fun usbStateJson(svc: EchoPlaybackService): JSObject {
+        val diag = svc.usbDiagnostics()
+        val devices = JSArray()
+        for (device in svc.usbDevices()) {
+            devices.put(
+                JSObject()
+                    .put("deviceId", device.deviceId)
+                    .put("deviceName", device.deviceName)
+                    .put("productName", device.productName)
+                    .put("manufacturerName", device.manufacturerName)
+                    .put("vendorId", device.vendorId)
+                    .put("productId", device.productId)
+                    .put("hasPermission", device.hasPermission)
+                    .put("isUac2", device.isUac2),
+            )
+        }
+        val format = diag.format
+        return JSObject()
+            .put("ok", true)
+            .put("enabled", diag.enabled)
+            .put("deviceName", diag.deviceName)
+            .put("productName", diag.productName)
+            .put("isUac2", diag.isUac2)
+            .put("hasPermission", diag.hasPermission)
+            .put("streaming", diag.streaming)
+            .put("sampleRate", format?.sampleRate ?: 0)
+            .put("channels", format?.channels ?: 0)
+            .put("bitResolution", format?.bitResolution ?: 0)
+            .put("subslotBytes", format?.subslotBytes ?: 0)
+            .put("altSetting", format?.altSetting ?: -1)
+            .put("feedbackEndpoint", format?.feedbackEndpoint ?: -1)
+            .put("volumeMode", diag.volumeMode)
+            .put("hardwareVolumeDb", diag.hardwareVolumeDb ?: JSONObject.NULL)
+            .put("digitalVolumePercent", diag.digitalVolumePercent)
+            .put("submittedFrames", diag.submittedFrames)
+            .put("queuedFrames", diag.queuedFrames)
+            .put("underrunFrames", diag.underrunFrames)
+            .put("errorCount", diag.errorCount)
+            .put("feedbackFramesPerPacket", diag.feedbackFramesPerPacket)
+            .put("lastError", diag.lastError)
+            .put("devices", devices)
+    }
+
+    @PluginMethod
+    fun getUsbAudioState(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = { call.resolve(JSObject().put("ok", false).put("error", "播放服務未就緒")) },
+        ) { svc ->
+            call.resolve(usbStateJson(svc))
+        }
+    }
+
+    @PluginMethod
+    fun requestUsbAudioPermission(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(
+                    JSObject().put("ok", false).put("granted", false)
+                        .put("error", "播放服務未就緒"),
+                )
+            },
+        ) { svc ->
+            svc.requestUsbPermission { granted ->
+                val out = usbStateJson(svc)
+                out.put("granted", granted)
+                if (!granted) out.put("error", "未取得 USB 裝置授權")
+                call.resolve(out)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun setUsbAudioConfig(call: PluginCall) {
+        val enabled = call.getBoolean("enabled", false) ?: false
+        val promptOnInsert = call.getBoolean("promptOnInsert", false) ?: false
+        val volumeMode = call.getString("volumeMode") ?: "digital"
+        val digitalVolumePercent = call.getInt("digitalVolumePercent") ?: 70
+        val hardwareVolumeDb = call.getDouble("hardwareVolumeDb")
+        ensureServiceBound(
+            onTimeout = { call.resolve(JSObject().put("ok", false).put("error", "播放服務未就緒")) },
+        ) { svc ->
+            svc.setUsbAudioConfig(
+                enabled = enabled,
+                promptOnInsert = promptOnInsert,
+                volumeMode = volumeMode,
+                digitalVolumePercent = digitalVolumePercent,
+                hardwareVolumeDb = hardwareVolumeDb,
+            )
+            // Config applies on the main handler; report state shortly after
+            // so diagnostics reflect the switch attempt.
+            mainHandler.postDelayed({ call.resolve(usbStateJson(svc)) }, 350L)
         }
     }
 

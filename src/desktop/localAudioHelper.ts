@@ -76,6 +76,20 @@ export function localTrackToSong(track: LocalAudioTrackInfo): Song {
     isAppleDigitalMaster: track.isAppleDigitalMaster || undefined,
     isDolbyAtmos: track.isDolbyAtmos || undefined,
     dolbyAtmosSpec: track.dolbyAtmosSpec || undefined,
+    // CUE virtual-track window (v2.6): keep only sane values so ordinary
+    // tracks stay cue-free; cueEndMs <= 0 means "to end of file".
+    cueStartMs:
+      typeof track.cueStartMs === 'number' && Number.isFinite(track.cueStartMs) && track.cueStartMs >= 0
+        ? Math.round(track.cueStartMs)
+        : undefined,
+    cueEndMs:
+      typeof track.cueEndMs === 'number' && Number.isFinite(track.cueEndMs) && track.cueEndMs > 0
+        ? Math.round(track.cueEndMs)
+        : undefined,
+    cueTrackNumber:
+      typeof track.cueTrackNumber === 'number' && Number.isFinite(track.cueTrackNumber) && track.cueTrackNumber > 0
+        ? Math.round(track.cueTrackNumber)
+        : undefined,
   };
 }
 

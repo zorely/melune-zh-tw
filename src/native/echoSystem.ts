@@ -107,6 +107,62 @@ export interface LocalAudioTrackInfo {
   isAppleDigitalMaster?: boolean;
   isDolbyAtmos?: boolean;
   dolbyAtmosSpec?: string;
+  /** CUE sheet virtual track window (v2.6); absent on ordinary files. */
+  cueStartMs?: number;
+  cueEndMs?: number;
+  cueTrackNumber?: number;
+}
+
+// ---- v2.6 DLNA casting / external tag editor ----
+
+export interface DlnaRenderer {
+  id: string;
+  name: string;
+  manufacturer: string;
+  modelName: string;
+}
+
+export interface DlnaDiscoverResult {
+  ok: boolean;
+  renderers: DlnaRenderer[];
+  error?: string;
+}
+
+export interface DlnaCastOptions {
+  rendererId: string;
+  /** Local file path / content URI only; remote URLs are rejected native-side. */
+  path: string;
+  title: string;
+  artist?: string;
+  album?: string;
+  durationMs?: number;
+  mimeType?: string;
+  fileName?: string;
+}
+
+export interface DlnaCastResult {
+  ok: boolean;
+  rendererId?: string;
+  rendererName?: string;
+  error?: string;
+}
+
+export type DlnaControlAction = 'play' | 'pause' | 'seek' | 'stop' | 'state';
+
+export interface DlnaControlResult {
+  ok: boolean;
+  casting?: boolean;
+  rendererId?: string;
+  rendererName?: string;
+  transportState?: string;
+  positionMs?: number;
+  durationMs?: number;
+  error?: string;
+}
+
+export interface ExternalTagEditorResult {
+  ok: boolean;
+  error?: string;
 }
 
 /** Local lyrics read from the audio file itself / a sidecar .lrc next to it. */
@@ -304,6 +360,10 @@ export interface EchoSystemPluginInterface {
   readAudioFileSliceBase64(options: { uri: string; offset: number; length: number }): Promise<FileSliceBase64Result>;
   scanUploadFolderPaths(options: { treeUri: string }): Promise<ScanUploadFolderResult>;
   scanLocalAudio(options?: LocalAudioScanOptions): Promise<LocalAudioScanResult>;
+  discoverDlnaRenderers(options: { timeoutMs: number }): Promise<DlnaDiscoverResult>;
+  castDlna(options: DlnaCastOptions): Promise<DlnaCastResult>;
+  controlDlna(options: { action: DlnaControlAction; positionMs?: number }): Promise<DlnaControlResult>;
+  openExternalTagEditor(options: { uri: string; mimeType?: string }): Promise<ExternalTagEditorResult>;
   readLocalLyrics(options: { uri: string }): Promise<LocalLyricsResult>;
   downloadAudioFile(options: DownloadAudioFileOptions): Promise<DownloadAudioFileResult>;
   cancelAudioDownload(options: { taskId: string }): Promise<{ cancelled: boolean }>;
@@ -1541,6 +1601,64 @@ export const echoSystem = {
       return { saved: true };
     }
     return { saved: false };
+  },
+
+  // ---- v2.6 DLNA casting / external tag editor (Android native only) ----
+
+  async discoverDlnaRenderers(timeoutMs = 3500): Promise<DlnaDiscoverResult> {
+    if (!Capacitor.isNativePlatform()) {
+      return { ok: false, renderers: [], error: 'DLNA 投放僅支援 Android 原生環境' };
+    }
+    const cleanTimeout = Math.max(1000, Math.min(10000, Math.round(Number(timeoutMs) || 3500)));
+    const res = await EchoSystemNative.discoverDlnaRenderers({ timeoutMs: cleanTimeout }).catch(
+      (err: any) => ({ ok: false, renderers: [], error: err?.message || '搜尋投放裝置失敗' }),
+    );
+    return {
+      ok: Boolean(res?.ok),
+      renderers: Array.isArray(res?.renderers) ? res.renderers : [],
+      error: res?.error,
+    };
+  },
+
+  async castDlna(options: DlnaCastOptions): Promise<DlnaCastResult> {
+    if (!Capacitor.isNativePlatform()) {
+      return { ok: false, error: 'DLNA 投放僅支援 Android 原生環境' };
+    }
+    const path = String(options?.path || '').trim();
+    if (!path || /^https?:\/\//i.test(path)) {
+      return { ok: false, error: 'DLNA 投放僅支援本地檔案' };
+    }
+    return EchoSystemNative.castDlna({ ...options, path }).catch((err: any) => ({
+      ok: false,
+      error: err?.message || '投放失敗',
+    }));
+  },
+
+  async controlDlna(action: DlnaControlAction, positionMs?: number): Promise<DlnaControlResult> {
+    if (!Capacitor.isNativePlatform()) {
+      return { ok: false, casting: false, error: 'DLNA 投放僅支援 Android 原生環境' };
+    }
+    return EchoSystemNative.controlDlna({
+      action,
+      positionMs:
+        typeof positionMs === 'number' && Number.isFinite(positionMs)
+          ? Math.max(0, Math.round(positionMs))
+          : undefined,
+    }).catch((err: any) => ({ ok: false, error: err?.message || '投放控制失敗' }));
+  },
+
+  async openExternalTagEditor(uri: string, mimeType?: string): Promise<ExternalTagEditorResult> {
+    if (!Capacitor.isNativePlatform()) {
+      return { ok: false, error: '外部標籤編輯器僅支援 Android 原生環境' };
+    }
+    const cleanUri = String(uri || '').trim();
+    if (!cleanUri || /^https?:\/\//i.test(cleanUri)) {
+      return { ok: false, error: '僅本地檔案可交給外部標籤編輯器' };
+    }
+    return EchoSystemNative.openExternalTagEditor({ uri: cleanUri, mimeType }).catch((err: any) => ({
+      ok: false,
+      error: err?.message || '無法開啟外部標籤編輯器',
+    }));
   },
 };
 

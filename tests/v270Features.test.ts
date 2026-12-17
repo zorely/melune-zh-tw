@@ -359,8 +359,8 @@ describe('v2.7.0-beta.4 Release Deliverables & Regressions', () => {
     const pkg = JSON.parse(read('package.json')) as { version: string };
     expect(pkg.version).toBe('2.8.3');
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 88');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.5"');
+    expect(gradle).toContain('versionCode 89');
+    expect(gradle).toContain('versionName "2.8.3-miyin.2.6"');
   });
 
   it('uses 2-layer GPU CoverFlow deck, centered Studio lyrics, and time-budgeted Folia Portrait Wall', () => {

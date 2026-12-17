@@ -178,7 +178,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
     private var currentTargetLufs: Double = DEFAULT_TARGET_LUFS
     private var activeBankIndex: Int = 0
     private val bankCoeffs: Array<Array<BiquadCoeffs>> = Array(2) {
-        Array(BAND_FREQS_HZ.size) { BiquadCoeffs() }
+        Array(ParametricEqPreset.MAX_BANDS) { BiquadCoeffs() }
     }
     private var channelBanks: Array<Array<BiquadChannelBank>> = emptyArray()
 
@@ -212,6 +212,143 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
     private val convolver = ConvolverDsp()
     private val convolverFramePair = DoubleArray(2)
 
+    // ---- v2.6: parametric EQ / compressor / pitch / dither / reverb ----
+    enum class EqMode { GRAPHIC, PARAMETRIC }
+
+    @Volatile
+    private var desiredEqMode: EqMode = EqMode.GRAPHIC
+    private var appliedEqMode: EqMode = EqMode.GRAPHIC
+
+    @Volatile
+    private var desiredParametric: ParametricEqPreset = ParametricEqPreset()
+    private val parametricVersion = AtomicInteger(0)
+    private var appliedParametricVersion = -1
+
+    private var currentEqInputLinear: Double = 1.0
+    private var targetEqInputLinear: Double = 1.0
+    private var currentEqOutputLinear: Double = 1.0
+    private var targetEqOutputLinear: Double = 1.0
+
+    val compressor = CompressorDsp()
+    val pitchShifter = PitchShifterDsp()
+
+    @Volatile
+    var ditherEnabled: Boolean = false
+    private val tpdfDither = TpdfDither()
+
+    @Volatile
+    var activeReverbId: String = ""
+        private set
+
+    data class DspSnapshot(
+        val eqMode: String,
+        val eqPreset: String,
+        val parametricBandCount: Int,
+        val parametricActiveBands: Int,
+        val eqInputGainDb: Double,
+        val eqOutputGainDb: Double,
+        val compressorEnabled: Boolean,
+        val compressorGainReductionDb: Double,
+        val spatialActive: Boolean,
+        val spatialEffectId: String,
+        val reverbId: String,
+        val levelingEnabled: Boolean,
+        val outputGainDb: Double,
+        val pitchRatio: Double,
+        val ditherEnabled: Boolean,
+        val processedFrames: Long,
+    )
+
+    fun snapshot(): DspSnapshot {
+        val parametric = desiredParametric
+        return DspSnapshot(
+            eqMode = desiredEqMode.name.lowercase(),
+            eqPreset = desiredPreset,
+            parametricBandCount = parametric.bands.size,
+            parametricActiveBands = parametric.bands.count { !it.isNeutral },
+            eqInputGainDb = parametric.inputGainDb,
+            eqOutputGainDb = parametric.outputGainDb,
+            compressorEnabled = compressor.isActive(),
+            compressorGainReductionDb = compressor.currentGainReductionDb,
+            spatialActive = convolver.isActive(),
+            spatialEffectId = convolver.getActiveEffectId(),
+            reverbId = activeReverbId,
+            levelingEnabled = desiredLeveling,
+            outputGainDb = desiredOutputGainDb,
+            pitchRatio = pitchShifter.ratio,
+            ditherEnabled = ditherEnabled,
+            processedFrames = processedFrames.get(),
+        )
+    }
+
+    /** Switches to parametric EQ with [preset] (max 32 bands). */
+    fun setParametricEq(preset: ParametricEqPreset) {
+        desiredParametric = preset.sanitized()
+        desiredEqMode = EqMode.PARAMETRIC
+        parametricVersion.incrementAndGet()
+        configVersion.incrementAndGet()
+    }
+
+    fun getParametricEq(): ParametricEqPreset = desiredParametric
+
+    fun getEqMode(): EqMode = desiredEqMode
+
+    fun setCompressorConfig(config: CompressorConfig) {
+        compressor.config = config.sanitized()
+        configVersion.incrementAndGet()
+    }
+
+    fun setPitchRatio(ratio: Double) {
+        pitchShifter.ratio = if (ratio.isFinite()) ratio.coerceIn(0.5, 2.0) else 1.0
+        configVersion.incrementAndGet()
+    }
+
+    fun setDitherEnabled(enabled: Boolean) {
+        ditherEnabled = enabled
+        configVersion.incrementAndGet()
+    }
+
+    /**
+     * Algorithmic reverb: generates a synthetic impulse response and runs
+     * it through the same convolver as spatial effects (mutually exclusive
+     * with a loaded .irs — selecting one replaces the other, and the UI
+     * says so). Returns false for an unknown preset id.
+     */
+    private var loadedReverbWetMix: Double = -1.0
+
+    fun setReverbPreset(presetId: String, wetMix: Double): Boolean {
+        val preset = ReverbPreset.fromId(presetId) ?: return false
+        val cleanWet = if (wetMix.isFinite()) wetMix.coerceIn(0.0, 1.0) else 0.35
+        // applyDspSettingsToDeck runs on every track load; regenerating a
+        // multi-second IR each time would stall the main thread. Reuse the
+        // loaded impulse when only the wet mix changed.
+        if (activeReverbId == preset.id && convolver.isActive()) {
+            if (kotlin.math.abs(cleanWet - loadedReverbWetMix) > 1e-4) {
+                convolver.setWetMix(cleanWet)
+                loadedReverbWetMix = cleanWet
+            }
+            configVersion.incrementAndGet()
+            return true
+        }
+        val wav = ReverbIrGenerator.generateWavBytes(preset)
+        val ok = convolver.loadImpulseBytes("reverb:${preset.id}", wav, cleanWet)
+        if (ok) {
+            activeReverbId = preset.id
+            loadedReverbWetMix = cleanWet
+        }
+        configVersion.incrementAndGet()
+        return ok
+    }
+
+    fun clearReverb() {
+        if (activeReverbId.isNotEmpty()) {
+            convolver.clearImpulse()
+            activeReverbId = ""
+            loadedReverbWetMix = -1.0
+            configVersion.incrementAndGet()
+        }
+    }
+
     // BS.1770 K-weighted momentary power envelope + asymmetric bidirectional AGC
     private var kPowerEnvelope: Double = lufsToKMeanSqSum(DEFAULT_TARGET_LUFS)
     private var smoothedLevelerGain: Double = 1.0
@@ -231,12 +368,14 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
 
     fun setPreset(preset: String) {
         val clean = sanitizePreset(preset)
+        desiredEqMode = EqMode.GRAPHIC
         desiredPreset = clean
         desiredCustomBands = presetGainsDb(clean)
         configVersion.incrementAndGet()
     }
 
     fun setCustomEqBands(gainsDb: DoubleArray) {
+        desiredEqMode = EqMode.GRAPHIC
         val clean = DoubleArray(BAND_FREQS_HZ.size) { idx ->
             val v = if (idx < gainsDb.size) gainsDb[idx] else 0.0
             if (v.isFinite()) v.coerceIn(-12.0, 12.0) else 0.0
@@ -249,6 +388,10 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
 
     fun setSpatialImpulse(effectId: String, wavBytes: ByteArray?, wetMix: Double): Boolean {
         val ok = convolver.loadImpulseBytes(effectId, wavBytes, wetMix)
+        if (ok && !effectId.startsWith("reverb:")) {
+            activeReverbId = ""
+            loadedReverbWetMix = -1.0
+        }
         configVersion.incrementAndGet()
         return ok
     }
@@ -260,6 +403,8 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
 
     fun clearSpatialEffect() {
         convolver.clearImpulse()
+        activeReverbId = ""
+        loadedReverbWetMix = -1.0
         configVersion.incrementAndGet()
     }
 
@@ -350,7 +495,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         val sampleRate = inputAudioFormat.sampleRate.coerceAtLeast(8000)
 
         channelBanks = Array(2) {
-            Array(channels) { BiquadChannelBank(BAND_FREQS_HZ.size) }
+            Array(channels) { BiquadChannelBank(ParametricEqPreset.MAX_BANDS) }
         }
         val kPair = computeKWeightingCoeffs(sampleRate.toDouble())
         kWeightCoeffs[0].copyFrom(kPair.first)
@@ -372,15 +517,38 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         val leveling = desiredLeveling
         currentTargetLufs = desiredTargetLufs
         currentPreset = preset
+        appliedEqMode = desiredEqMode
         activeBankIndex = 0
-        if (preset == "custom") {
+        if (appliedEqMode == EqMode.PARAMETRIC) {
+            computeParametricCoeffs(desiredParametric, sampleRate.toDouble(), bankCoeffs[0])
+        } else if (preset == "custom") {
             computeBandsCoeffs(desiredCustomBands, sampleRate.toDouble(), bankCoeffs[0])
         } else {
             computePresetCoeffs(preset, sampleRate.toDouble(), bankCoeffs[0])
         }
         computePresetCoeffs("flat", sampleRate.toDouble(), bankCoeffs[1])
         crossfadeRemainingFrames = 0
-        targetMakeupLinear = computeTargetEqHeadroomLinear(preset, bankCoeffs[0], sampleRate.toDouble())
+        targetMakeupLinear = if (appliedEqMode == EqMode.PARAMETRIC) {
+            // Parametric mode: the preset's own input gain (preamp) is the
+            // headroom control; no extra automatic attenuation on top.
+            1.0
+        } else {
+            computeTargetEqHeadroomLinear(preset, bankCoeffs[0], sampleRate.toDouble())
+        }
+        targetEqInputLinear = if (appliedEqMode == EqMode.PARAMETRIC) {
+            dbToLinear(desiredParametric.inputGainDb)
+        } else {
+            1.0
+        }
+        currentEqInputLinear = targetEqInputLinear
+        targetEqOutputLinear = if (appliedEqMode == EqMode.PARAMETRIC) {
+            dbToLinear(desiredParametric.outputGainDb)
+        } else {
+            1.0
+        }
+        currentEqOutputLinear = targetEqOutputLinear
+        compressor.configure(sampleRate.toDouble())
+        pitchShifter.configure(sampleRate.toDouble())
         currentMakeupLinear = targetMakeupLinear
         startMakeupLinear = targetMakeupLinear
         targetLevelerWet = if (leveling) 1.0 else 0.0
@@ -393,6 +561,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         resetLoudnessState(resetTrackAccumulators = true)
         appliedVersion = configVersion.get()
         appliedCustomBandsVersion = customBandsVersion.get()
+        appliedParametricVersion = parametricVersion.get()
         appliedTrackResetVersion = trackResetVersion.get()
 
         // Output encoding differs from input for high-resolution streams:
@@ -432,8 +601,12 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         }
         for (ch in kWeightBanks) ch.reset()
         convolver.reset()
+        compressor.reset()
+        pitchShifter.reset()
         crossfadeRemainingFrames = 0
         currentMakeupLinear = targetMakeupLinear
+        currentEqInputLinear = targetEqInputLinear
+        currentEqOutputLinear = targetEqOutputLinear
         currentLevelerWet = targetLevelerWet
         currentLiveWidthWet = targetLiveWidthWet
         currentOutputGainLinear = targetOutputGainLinear
@@ -444,17 +617,23 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         channelBanks = emptyArray()
         kWeightBanks = emptyArray()
         convolver.reset()
+        compressor.reset()
+        pitchShifter.reset()
         crossfadeRemainingFrames = 0
         appliedVersion = -1
         appliedCustomBandsVersion = -1
+        appliedParametricVersion = -1
         appliedTrackResetVersion = -1
     }
 
     private fun syncPendingConfig(sampleRateHz: Double) {
         val tVer = trackResetVersion.get()
         val cVer = customBandsVersion.get()
+        val pVer = parametricVersion.get()
         val ver = configVersion.get()
-        if (ver == appliedVersion && cVer == appliedCustomBandsVersion && tVer == appliedTrackResetVersion) return
+        if (ver == appliedVersion && cVer == appliedCustomBandsVersion &&
+            pVer == appliedParametricVersion && tVer == appliedTrackResetVersion
+        ) return
         appliedVersion = ver
 
         currentTargetLufs = desiredTargetLufs
@@ -471,19 +650,45 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
 
         val customChanged = cVer != appliedCustomBandsVersion
         appliedCustomBandsVersion = cVer
-        if (nextPreset != currentPreset || (nextPreset == "custom" && customChanged)) {
+        val parametricChanged = pVer != appliedParametricVersion
+        appliedParametricVersion = pVer
+        val nextMode = desiredEqMode
+        val modeChanged = nextMode != appliedEqMode
+        targetEqInputLinear = if (nextMode == EqMode.PARAMETRIC) {
+            dbToLinear(desiredParametric.inputGainDb)
+        } else {
+            1.0
+        }
+        targetEqOutputLinear = if (nextMode == EqMode.PARAMETRIC) {
+            dbToLinear(desiredParametric.outputGainDb)
+        } else {
+            1.0
+        }
+        val eqChanged = modeChanged ||
+            (nextMode == EqMode.PARAMETRIC && parametricChanged) ||
+            (nextMode == EqMode.GRAPHIC &&
+                (nextPreset != currentPreset || (nextPreset == "custom" && customChanged)))
+        if (eqChanged) {
             val incomingBank = 1 - activeBankIndex
-            if (nextPreset == "custom") {
-                computeBandsCoeffs(desiredCustomBands, sampleRateHz, bankCoeffs[incomingBank])
-            } else {
-                computePresetCoeffs(nextPreset, sampleRateHz, bankCoeffs[incomingBank])
+            when {
+                nextMode == EqMode.PARAMETRIC ->
+                    computeParametricCoeffs(desiredParametric, sampleRateHz, bankCoeffs[incomingBank])
+                nextPreset == "custom" ->
+                    computeBandsCoeffs(desiredCustomBands, sampleRateHz, bankCoeffs[incomingBank])
+                else ->
+                    computePresetCoeffs(nextPreset, sampleRateHz, bankCoeffs[incomingBank])
             }
             if (channelBanks.size == 2) {
                 for (ch in channelBanks[incomingBank]) ch.reset()
             }
             startMakeupLinear = currentMakeupLinear
-            targetMakeupLinear = computeTargetEqHeadroomLinear(nextPreset, bankCoeffs[incomingBank], sampleRateHz)
+            targetMakeupLinear = if (nextMode == EqMode.PARAMETRIC) {
+                1.0
+            } else {
+                computeTargetEqHeadroomLinear(nextPreset, bankCoeffs[incomingBank], sampleRateHz)
+            }
             currentPreset = nextPreset
+            appliedEqMode = nextMode
             crossfadeRemainingFrames = crossfadeTotalFrames
         }
     }
@@ -512,8 +717,21 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         // processFrameInPlace must not touch a flat stream either: a flat
         // 24-bit -> float conversion is exact integer-to-float scaling with
         // no limiter, EQ or gain in between.
-        val isBitPerfect = currentPreset == "flat" &&
+        val parametricFlat = appliedEqMode == EqMode.PARAMETRIC &&
+            desiredParametric.bands.all { it.isNeutral } &&
+            abs(desiredParametric.inputGainDb) < 0.01 &&
+            abs(desiredParametric.outputGainDb) < 0.01
+        val eqFlat = if (appliedEqMode == EqMode.PARAMETRIC) {
+            parametricFlat
+        } else {
+            currentPreset == "flat"
+        }
+        val isBitPerfect = eqFlat &&
             !convolver.isActive() &&
+            !compressor.isActive() &&
+            !pitchShifter.isActive() &&
+            !(ditherEnabled && outputEncoding == C.ENCODING_PCM_16BIT &&
+                inputEncoding != C.ENCODING_PCM_16BIT) &&
             crossfadeRemainingFrames == 0 &&
             targetLevelerWet == 0.0 &&
             currentLevelerWet == 0.0 &&
@@ -576,6 +794,8 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
     private fun encodeSample(output: ByteBuffer, encoding: Int, value: Double) {
         if (encoding == C.ENCODING_PCM_FLOAT) {
             output.putFloat(value.toFloat())
+        } else if (ditherEnabled) {
+            output.putShort(tpdfDither.quantize16(value).toShort())
         } else {
             val scaled = (value * 32767.0).roundToInt().coerceIn(-32768, 32767)
             output.putShort(scaled.toShort())
@@ -692,6 +912,19 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
             currentLiveWidthWet = (currentLiveWidthWet - levelerWetStep).coerceAtLeast(targetLiveWidthWet)
         }
 
+        // Advance parametric EQ input/output gain smoothly
+        val eqGainStep = 2.0 * levelerWetStep
+        if (currentEqInputLinear < targetEqInputLinear) {
+            currentEqInputLinear = (currentEqInputLinear + eqGainStep).coerceAtMost(targetEqInputLinear)
+        } else if (currentEqInputLinear > targetEqInputLinear) {
+            currentEqInputLinear = (currentEqInputLinear - eqGainStep).coerceAtLeast(targetEqInputLinear)
+        }
+        if (currentEqOutputLinear < targetEqOutputLinear) {
+            currentEqOutputLinear = (currentEqOutputLinear + eqGainStep).coerceAtMost(targetEqOutputLinear)
+        } else if (currentEqOutputLinear > targetEqOutputLinear) {
+            currentEqOutputLinear = (currentEqOutputLinear - eqGainStep).coerceAtLeast(targetEqOutputLinear)
+        }
+
         // Advance output loudness gain smoothly (~35ms ramp)
         val outGainStep = 2.0 * levelerWetStep
         if (currentOutputGainLinear < targetOutputGainLinear) {
@@ -722,9 +955,12 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
             val incomingCoeffs = bankCoeffs[incomingIdx]
             val activeCh = channelBanks[activeIdx]
             val incomingCh = channelBanks[incomingIdx]
-            val runEq = isCrossfading || currentPreset != "flat"
+            val runEq = isCrossfading ||
+                (appliedEqMode == EqMode.PARAMETRIC &&
+                    desiredParametric.bands.any { !it.isNeutral }) ||
+                (appliedEqMode == EqMode.GRAPHIC && currentPreset != "flat")
             for (c in 0 until channels) {
-                val x = samples[c]
+                val x = samples[c] * currentEqInputLinear
                 val eqOut = if (isCrossfading) {
                     val oldVal = activeCh[c].processSample(x, activeCoeffs)
                     val newVal = incomingCh[c].processSample(x, incomingCoeffs)
@@ -738,8 +974,15 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
             }
         } else {
             for (c in 0 until channels) {
-                samples[c] *= currentMakeupLinear
+                samples[c] *= currentEqInputLinear * currentMakeupLinear
             }
+        }
+
+        // Stage 1.25: independent pitch shift (duration preserved).
+        // The granular shifter is stereo-coherent; multichannel (>2)
+        // content is left unshifted rather than partially processed.
+        if (channels <= 2 && pitchShifter.isActive()) {
+            pitchShifter.processFrame(samples, channels)
         }
 
         // Gentle M/S stereo width enhancement for "live" preset
@@ -755,6 +998,11 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
             convolver.processStereoSample(samples[0], samples[1], convolverFramePair)
             samples[0] = convolverFramePair[0]
             samples[1] = convolverFramePair[1]
+        }
+
+        // Stage 1.75: feed-forward compressor (after EQ/reverb, before AGC)
+        if (compressor.isActive()) {
+            compressor.processFrame(samples, channels)
         }
 
         // Stage 2: ITU-R BS.1770-4 dry-side-chain bidirectional AGC (immune to EQ/Spatial pumping)
@@ -801,7 +1049,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         }
 
         // Stage 3: Apply dynamic gain + user output loudness compensation + transparent -0.2 dBFS soft-knee tanh limiter
-        val totalStage3Gain = dynamicGain * currentOutputGainLinear
+        val totalStage3Gain = dynamicGain * currentOutputGainLinear * currentEqOutputLinear
         for (c in 0 until channels) {
             samples[c] = softLimit(samples[c] * totalStage3Gain)
         }
@@ -1217,7 +1465,29 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
             computeBandsCoeffs(presetGainsDb(preset), sampleRate, out)
         }
 
+        private fun computeParametricCoeffs(
+            preset: ParametricEqPreset,
+            sampleRate: Double,
+            out: Array<BiquadCoeffs>,
+        ) {
+            val tmp = ParametricEqDesign.Coeffs()
+            for (i in out.indices) {
+                val band = preset.bands.getOrNull(i)
+                if (band == null) {
+                    out[i].setIdentity()
+                } else {
+                    ParametricEqDesign.design(band, sampleRate, tmp)
+                    out[i].b0 = tmp.b0
+                    out[i].b1 = tmp.b1
+                    out[i].b2 = tmp.b2
+                    out[i].a1 = tmp.a1
+                    out[i].a2 = tmp.a2
+                }
+            }
+        }
+
         private fun computeBandsCoeffs(gains: DoubleArray, sampleRate: Double, out: Array<BiquadCoeffs>) {
+            for (i in BAND_FREQS_HZ.size until out.size) out[i].setIdentity()
             for (i in BAND_FREQS_HZ.indices) {
                 val gainDb = (if (i < gains.size) gains[i] else 0.0).coerceIn(-12.0, 12.0)
                 if (abs(gainDb) < 0.01) {

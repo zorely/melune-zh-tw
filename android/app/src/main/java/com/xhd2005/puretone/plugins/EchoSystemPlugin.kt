@@ -65,7 +65,11 @@ import com.xhd2005.puretone.audio.AudioMatchForegroundService
 import com.xhd2005.puretone.audio.AudioMatchOrbManager
 import com.xhd2005.puretone.audio.AudioMatchRecorder
 import com.xhd2005.puretone.overlay.DesktopLyricsOverlayManager
+import com.xhd2005.puretone.player.CueSheet
 import com.xhd2005.puretone.player.DeviceRom
+import com.xhd2005.puretone.player.DlnaController
+import com.xhd2005.puretone.player.DlnaProtocol
+import com.xhd2005.puretone.player.format.AsfWmaProbe
 import com.xhd2005.puretone.player.DeviceRomDetector
 import com.xhd2005.puretone.player.EchoPlaybackService
 import com.xhd2005.puretone.ui.FluidTransitionCurtainView
@@ -243,6 +247,11 @@ class EchoSystemPlugin : Plugin() {
         val formatHint: String,
     )
     private val coverBackfillExecutor = Executors.newSingleThreadExecutor()
+    private val dlnaController by lazy { DlnaController(context.applicationContext) }
+    private val dlnaRenderers = ConcurrentHashMap<String, DlnaController.Renderer>()
+    @Volatile private var activeDlnaStreamUrl: String = ""
+    private val dlnaExecutor = Executors.newFixedThreadPool(2)
+    private val safCueUrisByKey = ConcurrentHashMap<String, String>()
     private val coverBackfillQueue = java.util.concurrent.ConcurrentLinkedQueue<CoverBackfillItem>()
     private val coverBackfillQueuedKeys = ConcurrentHashMap.newKeySet<String>()
     private val coverBackfillRunning = AtomicBoolean(false)
@@ -330,6 +339,12 @@ class EchoSystemPlugin : Plugin() {
         audioMatchRecorder.stop()
         AudioMatchOrbManager.setVisible(context.applicationContext, false)
         lanDiscoveryRunning.set(false)
+        runCatching { dlnaController.stop() }
+        if (activeDlnaStreamUrl.isNotBlank()) {
+            runCatching { lanHostServer?.unregisterDlnaTrack(activeDlnaStreamUrl) }
+            activeDlnaStreamUrl = ""
+        }
+        dlnaExecutor.shutdownNow()
         try {
             lanHostServer?.shutdown()
         } catch (_: Exception) {}
@@ -1283,7 +1298,7 @@ class EchoSystemPlugin : Plugin() {
         ioExecutor.execute {
             try {
                 val maxBytes = 100L * 1024L * 1024L
-                val supportedExts = setOf("mp3", "flac", "wav", "m4a", "aac", "ogg", "ape", "wma", "opus")
+                val supportedExts = setOf("mp3", "flac", "wav", "m4a", "aac", "ogg", "ape", "wma", "opus", "wv")
                 val parsedUri = Uri.parse(rawUri)
                 val isFileScheme = parsedUri.scheme.isNullOrEmpty() || parsedUri.scheme.equals("file", ignoreCase = true)
 
@@ -1679,6 +1694,42 @@ class EchoSystemPlugin : Plugin() {
         durationSec: Int,
         coverFilePath: String,
     ) {
+        // WMA/ASF has no decoder in this build (no Media3 ASF extractor, no
+        // WMA codec in the bundled FFmpeg): label it honestly instead of
+        // scanning it as playable. WavPack plays via the vendored decoder.
+        if (format == "WMA") {
+            trackObj.put("playbackSupported", false)
+            trackObj.put("unsupportedReason", "WMA 格式目前無法播放（缺少 ASF/WMA 解碼器）")
+            val info = runCatching {
+                context.contentResolver.openInputStream(Uri.parse(contentUri))?.use { ins ->
+                    val head = ByteArray(256 * 1024)
+                    var total = 0
+                    while (total < head.size) {
+                        val n = ins.read(head, total, head.size - total)
+                        if (n <= 0) break
+                        total += n
+                    }
+                    AsfWmaProbe.parse(if (total == head.size) head else head.copyOf(total))
+                }
+            }.getOrNull()
+            if (info != null) {
+                trackObj.put("codec", info.variant.label)
+                if (info.sampleRateHz > 0) trackObj.put("sampleRate", info.sampleRateHz)
+                if (info.bitsPerSample > 0) trackObj.put("bitDepth", info.bitsPerSample)
+                if (info.averageBitrateBps > 0) trackObj.put("bitrateKbps", info.averageBitrateBps / 1000)
+                if (info.title.isNotBlank() && trackObj.optString("title", "").isBlank()) {
+                    trackObj.put("title", info.title)
+                }
+                if (info.artist.isNotBlank() && trackObj.optString("artist", "").isBlank()) {
+                    trackObj.put("artist", info.artist)
+                }
+                if (info.album.isNotBlank() && trackObj.optString("album", "").isBlank()) {
+                    trackObj.put("album", info.album)
+                }
+            }
+        } else if (format == "WAVPACK") {
+            trackObj.put("playbackSupported", true)
+        }
         if (!trackObj.has("codec")) {
             val spec = probeAudioSpecForUri(contentUri, format)
             if (spec.codec != null) trackObj.put("codec", spec.codec)
@@ -1951,7 +2002,7 @@ class EchoSystemPlugin : Plugin() {
         ioExecutor.execute {
             try {
                 val maxBytes = 100L * 1024L * 1024L
-                val supportedExts = setOf("mp3", "flac", "wav", "m4a", "aac", "ogg", "ape", "wma", "opus")
+                val supportedExts = setOf("mp3", "flac", "wav", "m4a", "aac", "ogg", "ape", "wma", "opus", "wv")
                 val treeUri = Uri.parse(rawTreeUri)
                 val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
                 val paths = JSArray()
@@ -2018,6 +2069,119 @@ class EchoSystemPlugin : Plugin() {
         }
     }
 
+
+    @PluginMethod
+    fun discoverDlnaRenderers(call: PluginCall) {
+        val timeoutMs = (call.getInt("timeoutMs") ?: 3500).coerceIn(1000, 10000).toLong()
+        dlnaExecutor.execute {
+            val found = runCatching { dlnaController.discover(timeoutMs) }.getOrDefault(emptyList())
+            dlnaRenderers.clear()
+            val arr = JSArray()
+            for (renderer in found) {
+                dlnaRenderers[renderer.id] = renderer
+                arr.put(JSObject().put("id", renderer.id).put("name", renderer.friendlyName)
+                    .put("manufacturer", renderer.manufacturer).put("modelName", renderer.modelName))
+            }
+            call.resolve(JSObject().put("ok", true).put("renderers", arr))
+        }
+    }
+
+    @PluginMethod
+    fun castDlna(call: PluginCall) {
+        val renderer = dlnaRenderers[call.getString("rendererId")?.trim().orEmpty()]
+        if (renderer == null) {
+            call.resolve(JSObject().put("ok", false).put("error", "找不到投放裝置，請重新搜尋")); return
+        }
+        val path = (call.getString("path") ?: call.getString("contentUri") ?: "").trim()
+        if (path.isBlank() || path.startsWith("http://", true) || path.startsWith("https://", true)) {
+            call.resolve(JSObject().put("ok", false).put("error", "DLNA 投放僅支援本地檔案")); return
+        }
+        val title = call.getString("title")?.trim().orEmpty().ifBlank { "未知歌曲" }
+        val artist = call.getString("artist")?.trim().orEmpty()
+        val album = call.getString("album")?.trim().orEmpty()
+        val durationMs = (call.getDouble("durationMs") ?: 0.0).toLong().coerceAtLeast(0L)
+        val fileName = call.getString("fileName")?.trim().orEmpty().ifBlank { path.substringAfterLast('/') }
+        val mimeType = call.getString("mimeType")?.trim().orEmpty().ifBlank { DlnaProtocol.mimeTypeForName(fileName) }
+        dlnaExecutor.execute {
+            runCatching { dlnaController.stop() }
+            if (activeDlnaStreamUrl.isNotBlank()) {
+                runCatching { getOrCreateLanHost().unregisterDlnaTrack(activeDlnaStreamUrl) }
+                activeDlnaStreamUrl = ""
+            }
+            val url = getOrCreateLanHost().registerDlnaTrack(path, title, artist, album, durationMs, mimeType)
+            if (url == null) {
+                call.resolve(JSObject().put("ok", false).put("error", "無法建立區域網串流，請確認已連接 Wi-Fi")); return@execute
+            }
+            activeDlnaStreamUrl = url
+            val error = runCatching { dlnaController.cast(renderer, url, title, artist, album, durationMs, mimeType) }
+                .getOrElse { "投放失敗：${it.message ?: it.javaClass.simpleName}" }
+            if (error != null) {
+                runCatching { getOrCreateLanHost().unregisterDlnaTrack(url) }; activeDlnaStreamUrl = ""
+                call.resolve(JSObject().put("ok", false).put("error", error))
+            } else {
+                call.resolve(JSObject().put("ok", true).put("rendererId", renderer.id).put("rendererName", renderer.friendlyName))
+            }
+        }
+    }
+
+    @PluginMethod
+    fun controlDlna(call: PluginCall) {
+        val action = call.getString("action")?.trim()?.lowercase().orEmpty()
+        val positionMs = (call.getDouble("positionMs") ?: 0.0).toLong().coerceAtLeast(0L)
+        dlnaExecutor.execute {
+            when (action) {
+                "play", "pause", "seek" -> {
+                    val error = when (action) { "play" -> dlnaController.play(); "pause" -> dlnaController.pause(); else -> dlnaController.seek(positionMs) }
+                    call.resolve(if (error == null) JSObject().put("ok", true) else JSObject().put("ok", false).put("error", error))
+                }
+                "stop" -> {
+                    runCatching { dlnaController.stop() }
+                    if (activeDlnaStreamUrl.isNotBlank()) {
+                        runCatching { getOrCreateLanHost().unregisterDlnaTrack(activeDlnaStreamUrl) }; activeDlnaStreamUrl = ""
+                    }
+                    call.resolve(JSObject().put("ok", true).put("casting", false))
+                }
+                "state" -> {
+                    val state = runCatching { dlnaController.state() }.getOrNull()
+                    if (state == null) call.resolve(JSObject().put("ok", true).put("casting", false))
+                    else call.resolve(JSObject().put("ok", true).put("casting", true)
+                        .put("rendererId", state.rendererId).put("rendererName", state.rendererName)
+                        .put("transportState", state.transportState).put("positionMs", state.positionMs)
+                        .put("durationMs", state.durationMs))
+                }
+                else -> call.resolve(JSObject().put("ok", false).put("error", "不支援的投放操作"))
+            }
+        }
+    }
+
+    @PluginMethod
+    fun openExternalTagEditor(call: PluginCall) {
+        val rawUri = (call.getString("uri") ?: call.getString("contentUri") ?: call.getString("path") ?: "").trim()
+        if (rawUri.isBlank() || rawUri.startsWith("http://", true) || rawUri.startsWith("https://", true)) {
+            call.resolve(JSObject().put("ok", false).put("error", "僅本地檔案可交給外部標籤編輯器")); return
+        }
+        val uri = if (rawUri.startsWith("/")) Uri.fromFile(File(rawUri)) else Uri.parse(rawUri)
+        val mimeType = call.getString("mimeType")?.trim().orEmpty()
+            .ifBlank { DlnaProtocol.mimeTypeForName(rawUri.substringAfterLast('/')) }
+        for (action in listOf(Intent.ACTION_EDIT, Intent.ACTION_VIEW)) {
+            val intent = Intent(action).apply {
+                setDataAndType(uri, mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val external = runCatching {
+                context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            }.getOrDefault(emptyList()).filter { it.activityInfo.packageName != context.packageName }
+            if (external.isNotEmpty()) {
+                val chooser = Intent.createChooser(intent, "選擇標籤編輯器").apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                val started = runCatching { context.startActivity(chooser) }.isSuccess
+                call.resolve(if (started) JSObject().put("ok", true)
+                    else JSObject().put("ok", false).put("error", "無法開啟外部標籤編輯器"))
+                return
+            }
+        }
+        call.resolve(JSObject().put("ok", false).put("error", "未安裝可用的外部標籤編輯器"))
+    }
+
     @PluginMethod
     fun scanLocalAudio(call: PluginCall) {
         val safTreeUris = extractStringList(call.getArray("safTreeUris"))
@@ -2039,6 +2203,7 @@ class EchoSystemPlugin : Plugin() {
         val excludeFolders = extractStringList(call.getArray("excludeFolders"))
 
         ioExecutor.execute {
+            safCueUrisByKey.clear()
             val tracks = JSArray()
             val folderStats = LinkedHashMap<String, LocalFolderStat>()
             val seenDedupeKeys = HashSet<String>()
@@ -2301,6 +2466,7 @@ class EchoSystemPlugin : Plugin() {
                 )
             }
 
+            val expandedTracks = expandCueTracks(tracks)
             val foldersArr = JSArray()
             folderStats.entries
                 .sortedByDescending { it.value.totalCount }
@@ -2319,8 +2485,8 @@ class EchoSystemPlugin : Plugin() {
             call.resolve(
                 JSObject()
                     .put("granted", true)
-                    .put("tracks", tracks)
-                    .put("total", tracks.length())
+                    .put("tracks", expandedTracks)
+                    .put("total", expandedTracks.length())
                     .put("folders", foldersArr),
             )
             // Budget-cut tracks get their covers/tags extracted in the
@@ -2328,6 +2494,83 @@ class EchoSystemPlugin : Plugin() {
             // scan or list re-entry (no JS API change).
             enqueueCoverBackfill(coverBackfillPending)
         }
+    }
+
+
+    /**
+     * Expands whole-album files with a same-name .cue sidecar into virtual
+     * tracks. SAF cue URIs were collected during the folder walk; MediaStore
+     * cue files are looked up in the Files index (best-effort). Virtual tracks
+     * share source contentUri/cover/lyrics; only identity, tags, duration and
+     * the cue window differ.
+     */
+    private fun expandCueTracks(tracks: JSArray): JSArray {
+        if (tracks.length() == 0) return tracks
+        val mediaStoreCues = HashMap<String, String>()
+        runCatching {
+            val useRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+            val cols = mutableListOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DISPLAY_NAME)
+            if (useRelativePath) cols.add(MediaStore.Files.FileColumns.RELATIVE_PATH)
+            else { @Suppress("DEPRECATION") cols.add(MediaStore.Files.FileColumns.DATA) }
+            context.contentResolver.query(
+                MediaStore.Files.getContentUri("external"), cols.toTypedArray(),
+                "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?", arrayOf("%.cue"), null,
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
+                val nameIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val pathIdx = cursor.getColumnIndex(
+                    if (useRelativePath) MediaStore.Files.FileColumns.RELATIVE_PATH
+                    else { @Suppress("DEPRECATION") MediaStore.Files.FileColumns.DATA },
+                )
+                var rows = 0
+                while (cursor.moveToNext() && rows < 2000) {
+                    rows += 1
+                    val name = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
+                    if (!name.endsWith(".cue", ignoreCase = true)) continue
+                    val id = if (idIdx >= 0) cursor.getLong(idIdx) else continue
+                    val rawPath = if (pathIdx >= 0) cursor.getString(pathIdx).orEmpty() else ""
+                    val folder = extractRelativeAudioFolderPath(rawPath, useRelativePath)
+                    val base = name.substringBeforeLast('.', name).lowercase()
+                    mediaStoreCues["${folder.lowercase()}|$base"] =
+                        ContentUris.withAppendedId(MediaStore.Files.getContentUri("external"), id).toString()
+                }
+            }
+        }
+        if (mediaStoreCues.isEmpty() && safCueUrisByKey.isEmpty()) return tracks
+        val out = JSArray()
+        for (i in 0 until tracks.length()) {
+            val obj = tracks.optJSONObject(i) ?: continue
+            val fileName = obj.optString("fileName", "")
+            val relPath = obj.optString("relativePath", "")
+            val base = fileName.substringBeforeLast('.', fileName).lowercase()
+            val key = "${relPath.lowercase()}|$base"
+            val cueUri = safCueUrisByKey[key] ?: mediaStoreCues[key]
+            if (cueUri == null || base.isEmpty()) { out.put(JSObject.fromJSONObject(obj)); continue }
+            val album = runCatching {
+                context.contentResolver.openInputStream(Uri.parse(cueUri))?.use { input ->
+                    CueSheet.parseBytes(input.readBytes().take(1024 * 1024).toByteArray())
+                }
+            }.getOrNull()
+            if (album == null || album.tracks.size < 2) { out.put(JSObject.fromJSONObject(obj)); continue }
+            val fileDurationMs = obj.optLong("duration", 0L) * 1000L
+            var emitted = 0
+            album.tracks.forEachIndexed { index, cueTrack ->
+                val endMs = CueSheet.trackEndMs(album, index, fileDurationMs)
+                if (endMs <= cueTrack.startMs) return@forEachIndexed
+                val virtual = JSObject.fromJSONObject(JSONObject(obj.toString()))
+                virtual.put("id", "${obj.optString("id", "local")}_cue${cueTrack.number}")
+                if (cueTrack.title.isNotBlank()) virtual.put("title", cueTrack.title)
+                if (cueTrack.performer.isNotBlank()) virtual.put("artist", cueTrack.performer)
+                if (album.title.isNotBlank()) virtual.put("album", album.title)
+                virtual.put("duration", ((endMs - cueTrack.startMs) / 1000L).toInt().coerceAtLeast(1))
+                virtual.put("cueStartMs", cueTrack.startMs)
+                virtual.put("cueEndMs", endMs)
+                virtual.put("cueTrackNumber", cueTrack.number)
+                out.put(virtual); emitted += 1
+            }
+            if (emitted == 0) out.put(JSObject.fromJSONObject(obj))
+        }
+        return out
     }
 
     private fun appendSafTreeTracks(
@@ -2420,6 +2663,12 @@ class EchoSystemPlugin : Plugin() {
                                 continue
                             }
 
+                            if (displayName.endsWith(".cue", ignoreCase = true)) {
+                                val cueBase = displayName.substringBeforeLast('.', displayName).lowercase()
+                                safCueUrisByKey["${curRelPath.lowercase()}|$cueBase"] =
+                                    DocumentsContract.buildDocumentUriUsingTree(treeUri, childDocId).toString()
+                                continue
+                            }
                             if (MotionCover.isMotionCoverCandidate(displayName, sizeBytes)) {
                                 dirMotionCandidates.add(
                                     MotionCover.Candidate(
@@ -5065,7 +5314,7 @@ class EchoSystemPlugin : Plugin() {
             return digest.joinToString("") { "%02x".format(it) }
         }
 
-        private val AUDIO_EXT_REGEX = Regex("\\.(flac|mp3|m4a|mp4|ogg|wav|aac|ape|opus|wma|alac|aiff|aif|eac3|ac3|dsf|dff|dsd)$", RegexOption.IGNORE_CASE)
+        private val AUDIO_EXT_REGEX = Regex("\\.(flac|mp3|m4a|mp4|ogg|wav|aac|ape|opus|wma|wv|alac|aiff|aif|eac3|ac3|dsf|dff|dsd)$", RegexOption.IGNORE_CASE)
         private val EXCLUDED_VOICE_EXT_REGEX = Regex("\\.(amr|awb|3gp|3gpp|mid|midi|slk|silk)$", RegexOption.IGNORE_CASE)
         private val QUALITY_BRACKET_REGEX = Regex(
             "[\\[\\(【（]\\s*(flac|hq|sq|hr|hi-?res|320k|128k|mp3|wav|m4a|lossless|無損|母帶|高品|試聽|伴奏)?\\s*(flac|hq|sq|hr|hi-?res|320k|128k|lossless|無損|母帶|高品)\\s*[\\]\\)】）]",
@@ -5380,6 +5629,7 @@ class EchoSystemPlugin : Plugin() {
                 "ape" -> "APE"
                 "opus" -> "OPUS"
                 "wma" -> "WMA"
+                "wv" -> "WAVPACK"
                 "aiff", "aif" -> "AIFF"
                 "ac3" -> "AC3"
                 "eac3" -> "EAC3"
@@ -5395,6 +5645,8 @@ class EchoSystemPlugin : Plugin() {
                     mime.contains("mp4") || mime.contains("m4a") -> "M4A"
                     mime.contains("opus") -> "OPUS"
                     mime.contains("ogg") -> "OGG"
+                    mime.contains("wavpack") -> "WAVPACK"
+                    mime.contains("x-ms-wma") || mime.contains("wma") -> "WMA"
                     mime.contains("wav") -> "WAV"
                     else -> "AUDIO"
                 }

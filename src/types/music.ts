@@ -64,6 +64,15 @@ export interface Song {
   /** Detected surround spec label, e.g. "E-AC-3 · 5.1". */
   dolbyAtmosSpec?: string;
   localFileName?: string;
+  /**
+   * CUE sheet virtual track window inside one local audio file (v2.6).
+   * cueStartMs/cueEndMs bound playback within the shared file; absent on
+   * ordinary tracks. cueEndMs absent/<=0 means "to end of file".
+   */
+  cueStartMs?: number;
+  cueEndMs?: number;
+  /** 1-based track number inside the .cue sheet, when scanner-provided. */
+  cueTrackNumber?: number;
   /** True when track originates from KuGou Personal Cloud Disk (prioritizes /user/cloud/url) */
   isCloudTrack?: boolean;
   cloudKvId?: string;

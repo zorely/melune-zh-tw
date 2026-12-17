@@ -7,13 +7,17 @@ import type { TransitionModeId, OutputGainDb } from '@/native/echoPlayer';
 import { useSettingsStore } from '@/stores/settings';
 import { useI18n } from '@/i18n';
 import SegmentedControl, { type SegmentedOption } from './SegmentedControl.vue';
+import V26AudioPanels from './V26AudioPanels.vue';
 
 withDefaults(
   defineProps<{
     compact?: boolean;
+    /** v2.6 engine panels (signal path / output / DSP / USB / DLNA / lyrics). */
+    showV26?: boolean;
   }>(),
   {
     compact: false,
+    showV26: false,
   },
 );
 
@@ -151,5 +155,10 @@ const activeOutputGainHint = computed(() => {
         data-fadein-toggle
       />
     </label>
+
+    <!-- v2.6 engine panels (only where the host opts in, e.g. effect sheet) -->
+    <div v-if="showV26" :class="compact ? 'px-3 py-3' : 'px-3 py-3.5'" class="bg-[var(--bg-subtle)]/40">
+      <V26AudioPanels section="engine" />
+    </div>
   </div>
 </template>

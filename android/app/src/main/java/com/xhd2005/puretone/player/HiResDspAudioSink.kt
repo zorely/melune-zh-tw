@@ -109,6 +109,32 @@ class HiResDspAudioSink(
     @Volatile
     var onOutputFormatChanged: (() -> Unit)? = null
 
+    /**
+     * Output mode (v2.6 signal-path panel):
+     * - "auto": high-resolution input -> float, 16-bit input -> 16-bit.
+     * - "float": always float container (16-bit files are up-converted to
+     *   a float container; no resolution is invented, the panel says so).
+     * - "int16": always 16-bit (TPDF dither applies when enabled).
+     * - "lowLatency": auto encoding with a halved AudioTrack buffer.
+     * Takes effect on the next configure (track change / seek rebuild).
+     */
+    @Volatile
+    var outputMode: String = "auto"
+
+    /**
+     * Chunk reverse playback (v2.6): processed PCM is accumulated for
+     * ~1 second, frame order reversed, then fed to the delegate. Progress
+     * keeps moving forward; the audible content of each 1-second chunk is
+     * reversed. Local PCM only — the service refuses to enable it for
+     * remote streams, and encoded passthrough is never reversed.
+     */
+    @Volatile
+    var reverseEnabled: Boolean = false
+
+    private val reverseAccum = java.io.ByteArrayOutputStream()
+    private var reverseAccumFrames: Int = 0
+    private var reverseFirstPtsUs: Long = 0L
+
     private var pcmMode: Boolean = false
     private var configuredSampleRate: Int = 0
     private var configuredInputChannels: Int = 0
@@ -175,7 +201,11 @@ class HiResDspAudioSink(
         }
         val inChannels = inputFormat.channelCount.coerceAtLeast(1)
         val outChannels = outputChannels?.size?.coerceAtLeast(1) ?: inChannels
-        val wantFloat = PureToneDspAudioProcessor.isHighResolutionPcmEncoding(inEncoding)
+        val wantFloat = when (outputMode) {
+            "float" -> true
+            "int16" -> false
+            else -> PureToneDspAudioProcessor.isHighResolutionPcmEncoding(inEncoding)
+        }
         val useFloat = wantFloat &&
             floatTrackSupported(inputFormat.sampleRate, outChannels)
         val outEncoding = if (useFloat) C.ENCODING_PCM_FLOAT else C.ENCODING_PCM_16BIT
@@ -219,17 +249,20 @@ class HiResDspAudioSink(
         // Channel mapping is applied here (the delegate's mapping processor
         // is 16-bit-only and absent from its float pipeline), so the
         // delegate is configured for the final channel count with no map.
-        super.configure(
-            delegateFormat,
-            scaleSpecifiedBufferSize(
-                specifiedBufferSize,
-                inputFrameBytes = inChannels *
-                    PureToneDspAudioProcessor.bytesPerSample(inEncoding),
-                outputFrameBytes = outChannels *
-                    PureToneDspAudioProcessor.bytesPerSample(outEncoding),
-            ),
-            null,
+        var delegateBufferSize = scaleSpecifiedBufferSize(
+            specifiedBufferSize,
+            inputFrameBytes = inChannels *
+                PureToneDspAudioProcessor.bytesPerSample(inEncoding),
+            outputFrameBytes = outChannels *
+                PureToneDspAudioProcessor.bytesPerSample(outEncoding),
         )
+        if (outputMode == "lowLatency" && delegateBufferSize > 0) {
+            val frameBytes = outChannels *
+                PureToneDspAudioProcessor.bytesPerSample(outEncoding)
+            delegateBufferSize = (delegateBufferSize / 2 / frameBytes * frameBytes)
+                .coerceAtLeast(frameBytes * 1024)
+        }
+        super.configure(delegateFormat, delegateBufferSize, null)
         onOutputFormatChanged?.invoke()
     }
 
@@ -274,6 +307,9 @@ class HiResDspAudioSink(
             buffer.position(buffer.limit())
             return true
         }
+        if (reverseEnabled) {
+            return handleReverseBuffer(buffer, processed, presentationTimeUs)
+        }
         val ptsUs = presentationTimeUs + lastTrimmedDurationUs
         val accepted = super.handleBuffer(processed, ptsUs, encodedAccessUnitCount)
         if (accepted) {
@@ -286,7 +322,58 @@ class HiResDspAudioSink(
         return accepted
     }
 
+    private fun handleReverseBuffer(
+        source: ByteBuffer,
+        processed: ByteBuffer,
+        presentationTimeUs: Long,
+    ): Boolean {
+        val frameBytes = outputChannelCount.coerceAtLeast(1) *
+            PureToneDspAudioProcessor.bytesPerSample(outputEncoding)
+        val frames = if (frameBytes > 0) processed.remaining() / frameBytes else 0
+        if (frames == 0) {
+            source.position(source.limit())
+            return true
+        }
+        if (reverseAccumFrames == 0) {
+            reverseFirstPtsUs = presentationTimeUs + lastTrimmedDurationUs
+        }
+        val bytes = ByteArray(frames * frameBytes)
+        processed.get(bytes)
+        reverseAccum.write(bytes)
+        reverseAccumFrames += frames
+        val chunkFrames = outputSampleRate.coerceAtLeast(8000) // ~1 second
+        if (reverseAccumFrames < chunkFrames) {
+            source.position(source.limit())
+            return true
+        }
+        val reversed = reverseFrames(reverseAccum.toByteArray(), frameBytes)
+        reverseAccum.reset()
+        reverseAccumFrames = 0
+        val accepted = super.handleBuffer(reversed, reverseFirstPtsUs, 0)
+        if (accepted) {
+            source.position(source.limit())
+        } else {
+            pendingSource = source
+            pendingBuffer = reversed
+            pendingPresentationTimeUs = reverseFirstPtsUs
+        }
+        return accepted
+    }
+
+    private fun clearReverseAccum() {
+        reverseAccum.reset()
+        reverseAccumFrames = 0
+    }
+
     override fun playToEndOfStream() {
+        if (pendingBuffer == null && reverseAccumFrames > 0) {
+            val frameBytes = outputChannelCount.coerceAtLeast(1) *
+                PureToneDspAudioProcessor.bytesPerSample(outputEncoding)
+            pendingBuffer = reverseFrames(reverseAccum.toByteArray(), frameBytes)
+            pendingSource = null
+            pendingPresentationTimeUs = reverseFirstPtsUs
+            clearReverseAccum()
+        }
         val pending = pendingBuffer
         if (pending != null) {
             val accepted = super.handleBuffer(pending, pendingPresentationTimeUs, 0)
@@ -297,18 +384,22 @@ class HiResDspAudioSink(
         super.playToEndOfStream()
     }
 
-    override fun isEnded(): Boolean = pendingBuffer == null && super.isEnded()
+    override fun isEnded(): Boolean =
+        pendingBuffer == null && reverseAccumFrames == 0 && super.isEnded()
 
-    override fun hasPendingData(): Boolean = pendingBuffer != null || super.hasPendingData()
+    override fun hasPendingData(): Boolean =
+        pendingBuffer != null || reverseAccumFrames > 0 || super.hasPendingData()
 
     override fun flush() {
         clearPending()
+        clearReverseAccum()
         if (pcmMode) dsp.flush()
         super.flush()
     }
 
     override fun reset() {
         clearPending()
+        clearReverseAccum()
         pcmMode = false
         trimStartFramesRemaining = 0
         dsp.reset()
@@ -398,6 +489,18 @@ class HiResDspAudioSink(
             }.getOrDefault(false)
             floatProbeCache[key] = supported
             return supported
+        }
+
+        /** Reverses interleaved PCM frame order (chunk reverse playback). */
+        internal fun reverseFrames(bytes: ByteArray, frameBytes: Int): ByteBuffer {
+            val frames = if (frameBytes > 0) bytes.size / frameBytes else 0
+            val out = ByteBuffer.allocateDirect(frames * frameBytes)
+                .order(ByteOrder.LITTLE_ENDIAN)
+            for (frame in frames - 1 downTo 0) {
+                out.put(bytes, frame * frameBytes, frameBytes)
+            }
+            out.flip()
+            return out
         }
 
         /** Output bit depth for display: float = 32, 16-bit = 16, else 0. */

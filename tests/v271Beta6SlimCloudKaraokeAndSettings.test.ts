@@ -50,8 +50,8 @@ describe('v2.7.1-beta.6 APK Slimming, Cloud Accompany/Effects, Settings Refactor
     ).toBe(false);
 
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 88');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.5"');
+    expect(gradle).toContain('versionCode 89');
+    expect(gradle).toContain('versionName "2.8.3-miyin.2.6"');
     expect(gradle).not.toContain('onnxruntime-android');
 
     const manifestXml = read('android/app/src/main/AndroidManifest.xml');

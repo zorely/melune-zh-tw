@@ -75,6 +75,8 @@ export interface MediaCommandEvent {
     | 'startPersonalFm'
     | 'playDailyRecommend'
     | 'playCloudDisk'
+    | 'usbDeviceAttached'
+    | 'usbExclusiveFallback'
     | `playIndex:${number}`;
   positionMs?: number;
 }
@@ -113,6 +115,9 @@ export interface UpcomingNativeTrack {
   hash?: string;
   albumId?: string;
   mixSongId?: number;
+  /** CUE virtual-track window (v2.6); omit/negative = whole file. */
+  cueStartMs?: number;
+  cueEndMs?: number;
 }
 
 export interface NativePlaybackContextPayload {
@@ -143,6 +148,10 @@ export interface NativeCatalogTrackPayload {
   albumId?: string;
   mixSongId?: number;
   resolvedUrl?: string;
+  /** CUE virtual-track window (v2.6); omit/negative = whole file. */
+  cueStartMs?: number;
+  cueEndMs?: number;
+  cueTrackNumber?: number;
 }
 
 export { EQ_BAND_FREQUENCIES, EQ_BAND_LABELS, EQ_PRESET_BANDS, type EqPresetId };
@@ -270,6 +279,163 @@ export interface PlaybackDiagnosticsReport {
   live: PlaybackDiagnosticsLiveInfo;
 }
 
+// ---- v2.6 audio chain / USB DAC / lyric display types ----
+
+/** Parametric EQ band shapes; names match the native JSON preset format. */
+export type ParametricBandType = 'peaking' | 'low-shelf' | 'high-shelf' | 'low-pass' | 'high-pass';
+
+export interface ParametricBand {
+  type: ParametricBandType;
+  /** 10 Hz .. 24 kHz (native clamps). */
+  frequencyHz: number;
+  /** -24 .. +24 dB (native clamps); ignored for low/high-pass. */
+  gainDb: number;
+  /** 0.1 .. 20 (native clamps). */
+  q: number;
+  enabled: boolean;
+}
+
+export interface ParametricEqPreset {
+  name?: string;
+  inputGainDb?: number;
+  outputGainDb?: number;
+  /** At most 32 bands (native truncates). Empty bands = parametric EQ off. */
+  bands: ParametricBand[];
+}
+
+export interface CompressorConfig {
+  enabled: boolean;
+  /** -60 .. 0 dB. */
+  thresholdDb: number;
+  /** 1 .. 20. */
+  ratio: number;
+  /** 0.1 .. 500 ms. */
+  attackMs: number;
+  /** 10 .. 2000 ms. */
+  releaseMs: number;
+  /** -12 .. +24 dB. */
+  makeupDb: number;
+}
+
+/** Algorithmic reverb presets; '' turns reverb off. */
+export type ReverbPresetId = '' | 'room' | 'hall' | 'concert' | 'ktv' | 'theatre' | 'cathedral';
+
+/** AudioTrack output container preference; native falls back to 'auto'. */
+export type OutputMode = 'auto' | 'float' | 'int16' | 'lowLatency';
+
+/** USB DAC volume strategy (native VolumeMode, lower-cased). */
+export type UsbVolumeMode = 'hardware' | 'digital' | 'fixed_0db';
+
+/** Status-bar lyric channel; 'auto' lets native pick per ROM. */
+export type StatusBarLyricMode = 'auto' | 'off' | 'coloros' | 'superlyric' | 'floating';
+
+export interface LyricDisplayModes {
+  carBluetooth: boolean;
+  notification: boolean;
+  statusBarMode: StatusBarLyricMode;
+}
+
+export interface UsbAudioDeviceInfo {
+  deviceId: number;
+  deviceName: string;
+  productName: string;
+  manufacturerName: string;
+  vendorId: number;
+  productId: number;
+  hasPermission: boolean;
+  isUac2: boolean;
+}
+
+export interface UsbAudioState {
+  ok: boolean;
+  error?: string;
+  /** Present on requestUsbAudioPermission results. */
+  granted?: boolean;
+  enabled: boolean;
+  deviceName: string;
+  productName: string;
+  isUac2: boolean;
+  hasPermission: boolean;
+  streaming: boolean;
+  sampleRate: number;
+  channels: number;
+  bitResolution: number;
+  subslotBytes: number;
+  altSetting: number;
+  feedbackEndpoint: number;
+  volumeMode: UsbVolumeMode | string;
+  hardwareVolumeDb: number | null;
+  digitalVolumePercent: number;
+  submittedFrames: number;
+  queuedFrames: number;
+  underrunFrames: number;
+  errorCount: number;
+  feedbackFramesPerPacket: number;
+  lastError: string;
+  devices: UsbAudioDeviceInfo[];
+}
+
+export interface UsbAudioConfig {
+  enabled: boolean;
+  promptOnInsert: boolean;
+  volumeMode: UsbVolumeMode;
+  /** 0..100. */
+  digitalVolumePercent: number;
+  /** Omit/null = leave hardware volume untouched. */
+  hardwareVolumeDb?: number | null;
+}
+
+/**
+ * Honest end-to-end signal path snapshot from native (getSignalPath).
+ * All fields optional except ok: non-Android / service-not-ready returns
+ * ok:false with no fabricated values.
+ */
+export interface SignalPathSnapshot {
+  ok: boolean;
+  error?: string;
+  sourceCodec?: string;
+  sourceSampleRate?: number;
+  sourceBitDepth?: number;
+  sourceChannels?: number;
+  sourceBitrateKbps?: number;
+  isLocalSource?: boolean;
+  /** -1 when the current track is not a CUE virtual track. */
+  cueStartMs?: number;
+  cueEndMs?: number;
+  eqMode?: string;
+  eqPreset?: string;
+  parametricBandCount?: number;
+  parametricActiveBands?: number;
+  eqInputGainDb?: number;
+  eqOutputGainDb?: number;
+  compressorEnabled?: boolean;
+  compressorGainReductionDb?: number;
+  spatialActive?: boolean;
+  spatialEffectId?: string;
+  reverbId?: string;
+  levelingEnabled?: boolean;
+  outputGainDb?: number;
+  pitchRatio?: number;
+  speed?: number;
+  ditherEnabled?: boolean;
+  reverseEnabled?: boolean;
+  outputMode?: OutputMode | string;
+  outputSampleRate?: number;
+  outputChannels?: number;
+  /** 'float32' | 'int16' | '' (unknown). */
+  outputEncoding?: string;
+  usingUsbExclusive?: boolean;
+  usbExclusiveEnabled?: boolean;
+  outputDeviceName?: string;
+  processedFrames?: number;
+}
+
+/** Generic ok/error result for v2.6 setters. */
+export interface NativeOkResult {
+  ok: boolean;
+  error?: string;
+}
+
 export interface EchoPlayerPluginInterface {
   load(options: {
     url: string;
@@ -288,6 +454,8 @@ export interface EchoPlayerPluginInterface {
     hash?: string;
     albumId?: string;
     mixSongId?: number;
+    cueStartMs?: number;
+    cueEndMs?: number;
   }): Promise<void>;
   crossfadeToTrack(options: {
     url: string;
@@ -305,6 +473,8 @@ export interface EchoPlayerPluginInterface {
     hash?: string;
     albumId?: string;
     mixSongId?: number;
+    cueStartMs?: number;
+    cueEndMs?: number;
   }): Promise<void>;
   syncUpcomingTracks(options: { tracks: UpcomingNativeTrack[] }): Promise<void>;
   syncNativePlaybackContext(options: NativePlaybackContextPayload): Promise<void>;
@@ -393,6 +563,18 @@ export interface EchoPlayerPluginInterface {
   getState(): Promise<PlayerStateSnapshot>;
   getPlaybackDiagnostics(): Promise<PlaybackDiagnosticsReport>;
   clearPlaybackDiagnostics(): Promise<{ cleared: boolean }>;
+  setParametricEq(options: { preset: ParametricEqPreset }): Promise<{ ok: boolean; bandCount?: number; error?: string }>;
+  setCompressorConfig(options: CompressorConfig): Promise<NativeOkResult>;
+  setReverbPreset(options: { presetId: ReverbPresetId; wetMix: number }): Promise<NativeOkResult>;
+  setPitchRatio(options: { ratio: number }): Promise<NativeOkResult>;
+  setReverseEnabled(options: { enabled: boolean }): Promise<NativeOkResult>;
+  setOutputMode(options: { mode: OutputMode }): Promise<NativeOkResult>;
+  setDitherEnabled(options: { enabled: boolean }): Promise<NativeOkResult>;
+  setLyricDisplayModes(options: LyricDisplayModes): Promise<NativeOkResult>;
+  getSignalPath(): Promise<SignalPathSnapshot>;
+  getUsbAudioState(): Promise<UsbAudioState>;
+  requestUsbAudioPermission(): Promise<UsbAudioState>;
+  setUsbAudioConfig(options: UsbAudioConfig): Promise<UsbAudioState>;
   addListener(eventName: 'timeUpdate', listener: (ev: PlayerTimeEvent) => void): Promise<PluginListenerHandle>;
   addListener(eventName: 'stateChange', listener: (ev: PlayerStateEvent) => void): Promise<PluginListenerHandle>;
   addListener(eventName: 'playerError', listener: (ev: PlayerErrorEvent) => void): Promise<PluginListenerHandle>;
@@ -624,6 +806,43 @@ function withBridgeTimeout<T>(promise: Promise<T>, timeoutMs: number, errorMessa
   ]).finally(() => {
     if (timer !== null) clearTimeout(timer);
   });
+}
+
+const V26_UNSUPPORTED_ERROR = '此功能僅支援 Android 原生播放器';
+
+function emptyUsbAudioState(error?: string): UsbAudioState {
+  return {
+    ok: false,
+    error,
+    enabled: false,
+    deviceName: '',
+    productName: '',
+    isUac2: false,
+    hasPermission: false,
+    streaming: false,
+    sampleRate: 0,
+    channels: 0,
+    bitResolution: 0,
+    subslotBytes: 0,
+    altSetting: -1,
+    feedbackEndpoint: -1,
+    volumeMode: 'digital',
+    hardwareVolumeDb: null,
+    digitalVolumePercent: 70,
+    submittedFrames: 0,
+    queuedFrames: 0,
+    underrunFrames: 0,
+    errorCount: 0,
+    feedbackFramesPerPacket: 0,
+    lastError: '',
+    devices: [],
+  };
+}
+
+function clampFinite(value: number, min: number, max: number, fallback: number): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
 }
 
 let lastDesktopTransitionMode: TransitionConfigPayload['mode'] = 'rhythm';
@@ -1308,5 +1527,138 @@ export const echoPlayer = {
       return Boolean(r?.ok);
     }
     return false;
+  },
+
+  // ---- v2.6 audio chain / USB DAC (Android native only; honest fallback) ----
+
+  async setParametricEq(preset: ParametricEqPreset): Promise<{ ok: boolean; bandCount?: number; error?: string }> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, error: V26_UNSUPPORTED_ERROR };
+    const bands = (Array.isArray(preset?.bands) ? preset.bands : []).slice(0, 32).map((band) => ({
+      type: band.type,
+      frequencyHz: clampFinite(band.frequencyHz, 10, 24000, 1000),
+      gainDb: clampFinite(band.gainDb, -24, 24, 0),
+      q: clampFinite(band.q, 0.1, 20, 1.414),
+      enabled: band.enabled !== false,
+    }));
+    return EchoPlayerNative.setParametricEq({
+      preset: {
+        name: String(preset?.name || '').slice(0, 80),
+        inputGainDb: clampFinite(preset?.inputGainDb ?? 0, -24, 24, 0),
+        outputGainDb: clampFinite(preset?.outputGainDb ?? 0, -24, 24, 0),
+        bands,
+      },
+    }).catch((err: any) => ({ ok: false, error: err?.message || '參數 EQ 設定失敗' }));
+  },
+
+  async setCompressorConfig(config: CompressorConfig): Promise<NativeOkResult> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.setCompressorConfig({
+      enabled: Boolean(config?.enabled),
+      thresholdDb: clampFinite(config?.thresholdDb, -60, 0, -18),
+      ratio: clampFinite(config?.ratio, 1, 20, 3),
+      attackMs: clampFinite(config?.attackMs, 0.1, 500, 10),
+      releaseMs: clampFinite(config?.releaseMs, 10, 2000, 180),
+      makeupDb: clampFinite(config?.makeupDb, -12, 24, 0),
+    }).catch((err: any) => ({ ok: false, error: err?.message || '壓縮器設定失敗' }));
+  },
+
+  async setReverbPreset(presetId: ReverbPresetId, wetMix = 0.35): Promise<NativeOkResult> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.setReverbPreset({
+      presetId,
+      wetMix: clampFinite(wetMix, 0, 1, 0.35),
+    }).catch((err: any) => ({ ok: false, error: err?.message || '混響設定失敗' }));
+  },
+
+  async setPitchRatio(ratio: number): Promise<NativeOkResult> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.setPitchRatio({ ratio: clampFinite(ratio, 0.5, 2, 1) }).catch(
+      (err: any) => ({ ok: false, error: err?.message || '音高設定失敗' }),
+    );
+  },
+
+  async setReverseEnabled(enabled: boolean): Promise<NativeOkResult> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.setReverseEnabled({ enabled: Boolean(enabled) }).catch((err: any) => ({
+      ok: false,
+      error: err?.message || '倒放設定失敗',
+    }));
+  },
+
+  async setOutputMode(mode: OutputMode): Promise<NativeOkResult> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, error: V26_UNSUPPORTED_ERROR };
+    const clean: OutputMode =
+      mode === 'float' || mode === 'int16' || mode === 'lowLatency' ? mode : 'auto';
+    return EchoPlayerNative.setOutputMode({ mode: clean }).catch((err: any) => ({
+      ok: false,
+      error: err?.message || '輸出模式設定失敗',
+    }));
+  },
+
+  async setDitherEnabled(enabled: boolean): Promise<NativeOkResult> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.setDitherEnabled({ enabled: Boolean(enabled) }).catch((err: any) => ({
+      ok: false,
+      error: err?.message || '抖動設定失敗',
+    }));
+  },
+
+  async setLyricDisplayModes(modes: LyricDisplayModes): Promise<NativeOkResult> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, error: V26_UNSUPPORTED_ERROR };
+    const statusBarMode: StatusBarLyricMode =
+      modes?.statusBarMode === 'off' ||
+      modes?.statusBarMode === 'coloros' ||
+      modes?.statusBarMode === 'superlyric' ||
+      modes?.statusBarMode === 'floating'
+        ? modes.statusBarMode
+        : 'auto';
+    return EchoPlayerNative.setLyricDisplayModes({
+      carBluetooth: Boolean(modes?.carBluetooth),
+      notification: Boolean(modes?.notification),
+      statusBarMode,
+    }).catch((err: any) => ({ ok: false, error: err?.message || '歌詞顯示設定失敗' }));
+  },
+
+  async getSignalPath(): Promise<SignalPathSnapshot> {
+    if (!Capacitor.isNativePlatform()) return { ok: false, error: V26_UNSUPPORTED_ERROR };
+    return EchoPlayerNative.getSignalPath().catch((err: any) => ({
+      ok: false,
+      error: err?.message || '無法取得訊號路徑',
+    }));
+  },
+
+  async getUsbAudioState(): Promise<UsbAudioState> {
+    if (!Capacitor.isNativePlatform()) return emptyUsbAudioState(V26_UNSUPPORTED_ERROR);
+    return EchoPlayerNative.getUsbAudioState().catch((err: any) =>
+      emptyUsbAudioState(err?.message || '無法取得 USB 音訊狀態'),
+    );
+  },
+
+  async requestUsbAudioPermission(): Promise<UsbAudioState> {
+    if (!Capacitor.isNativePlatform()) {
+      return { ...emptyUsbAudioState(V26_UNSUPPORTED_ERROR), granted: false };
+    }
+    return EchoPlayerNative.requestUsbAudioPermission().catch((err: any) => ({
+      ...emptyUsbAudioState(err?.message || 'USB 裝置授權失敗'),
+      granted: false,
+    }));
+  },
+
+  async setUsbAudioConfig(config: UsbAudioConfig): Promise<UsbAudioState> {
+    if (!Capacitor.isNativePlatform()) return emptyUsbAudioState(V26_UNSUPPORTED_ERROR);
+    const volumeMode: UsbVolumeMode =
+      config?.volumeMode === 'hardware' || config?.volumeMode === 'fixed_0db'
+        ? config.volumeMode
+        : 'digital';
+    return EchoPlayerNative.setUsbAudioConfig({
+      enabled: Boolean(config?.enabled),
+      promptOnInsert: Boolean(config?.promptOnInsert),
+      volumeMode,
+      digitalVolumePercent: Math.round(clampFinite(config?.digitalVolumePercent, 0, 100, 70)),
+      hardwareVolumeDb:
+        config?.hardwareVolumeDb === null || config?.hardwareVolumeDb === undefined
+          ? undefined
+          : clampFinite(config.hardwareVolumeDb, -60, 0, 0),
+    }).catch((err: any) => emptyUsbAudioState(err?.message || 'USB 音訊設定失敗'));
   },
 };

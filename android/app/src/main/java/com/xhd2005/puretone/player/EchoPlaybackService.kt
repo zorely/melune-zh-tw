@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.hardware.usb.UsbManager
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
@@ -88,6 +89,11 @@ import com.xhd2005.puretone.R
 import com.xhd2005.puretone.overlay.DesktopLyricsOverlayManager
 import com.xhd2005.puretone.plugins.LocalAudioTagParser
 import com.xhd2005.puretone.plugins.Mp4AudioProbe
+import com.xhd2005.puretone.player.usb.SwitchingAudioSink
+import com.xhd2005.puretone.player.format.WavPackExtractor
+import com.xhd2005.puretone.player.format.WavPackNative
+import com.xhd2005.puretone.player.usb.UsbAudioManager
+import com.xhd2005.puretone.player.usb.UsbAudioSink
 import com.xhd2005.puretone.widget.PureToneWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -131,6 +137,9 @@ data class QueuedTrackEntry(
     val hash: String = "",
     val albumId: String = "",
     val mixSongId: Long = 0L,
+    /** CUE virtual-track clipping window in the source file; -1 = whole file. */
+    val cueStartMs: Long = -1L,
+    val cueEndMs: Long = -1L,
 )
 
 data class NativeLyricWord(
@@ -459,6 +468,7 @@ class EchoPlaybackService : MediaLibraryService() {
         val slotName: String,
         val dsp: PureToneDspAudioProcessor,
         val sink: HiResDspAudioSink,
+        val switchingSink: SwitchingAudioSink?,
         val player: ExoPlayer,
         val sessionForwardingPlayer: ForwardingPlayer,
     ) {
@@ -805,6 +815,12 @@ class EchoPlaybackService : MediaLibraryService() {
     private var lastLiveLyricUpdatedAt: Long = 0L
     @Volatile
     private var lockScreenLyricsEnabled: Boolean = false
+    // v2.6 lyric display split: car/Bluetooth metadata, notification subtitle,
+    // and status-bar bridge mode are independent. Legacy lock-screen toggle
+    // maps to car + notification for backward compatibility.
+    @Volatile private var carBluetoothLyricsEnabled: Boolean = false
+    @Volatile private var notificationLyricsEnabled: Boolean = false
+    @Volatile private var statusBarLyricMode: String = "auto"
     private var desktopLyricCurrent: String = ""
     private var desktopLyricNext: String = ""
     private var desktopLyricTranslation: String = ""
@@ -838,6 +854,24 @@ class EchoPlaybackService : MediaLibraryService() {
     private var spatialEffectId: String = ""
     private var spatialEffectBytes: ByteArray? = null
     private var spatialWetMix: Double = 0.85
+
+    // ---- v2.6 audio chain state (applied to both decks) ----
+    @Volatile private var parametricEqPreset: ParametricEqPreset = ParametricEqPreset()
+    @Volatile private var eqModeParametric: Boolean = false
+    @Volatile private var compressorConfig: CompressorConfig = CompressorConfig()
+    @Volatile private var reverbPresetId: String = ""
+    @Volatile private var reverbWetMix: Double = 0.35
+    @Volatile private var pitchRatio: Double = 1.0
+    @Volatile private var ditherEnabled: Boolean = false
+    @Volatile private var outputMode: String = "auto"
+    @Volatile private var reverseEnabled: Boolean = false
+    private val usbAudioManager: UsbAudioManager by lazy {
+        UsbAudioManager(applicationContext)
+    }
+    private var usbWatchdogRunnable: Runnable? = null
+    private var usbWasStreaming: Boolean = false
+    private var usbRecoveryInProgress: Boolean = false
+    private var usbDetachReceiver: BroadcastReceiver? = null
 
     // Cloud Track Variant Hot-Swap & Multi-Track MKV Audio Selection State
     private var variantOriginalEntry: QueuedTrackEntry? = null
@@ -1798,12 +1832,15 @@ class EchoPlaybackService : MediaLibraryService() {
             // Custom extractors first (DSD, then AIFF which Media3 lacks); the defaults
             // cover AC3/E-AC3 (Ac3Extractor), AAC (Adts/Mp4), ALAC (Mp4) and WAV, with
             // decoding left to the device MediaCodec — not guaranteed on every device.
-            Array(base.size + 2) { idx ->
-                when (idx) {
-                    0 -> DsdExtractor()
-                    1 -> AiffExtractor()
-                    else -> base[idx - 2]
-                }
+            val custom = mutableListOf<androidx.media3.extractor.Extractor>(
+                DsdExtractor(),
+                AiffExtractor(),
+            )
+            // WavPack (.wv): vendored libwavpack decoder; only register
+            // when the native library actually loaded.
+            if (WavPackNative.isAvailable) custom.add(WavPackExtractor())
+            Array(base.size + custom.size) { idx ->
+                if (idx < custom.size) custom[idx] else base[idx - custom.size]
             }
         }
 
@@ -1820,6 +1857,8 @@ class EchoPlaybackService : MediaLibraryService() {
         )
         activeDeckIndex = 0
         fadingOutDeckIndex = -1
+        usbAudioManager.preferredDeckIndex = 0
+        registerUsbDetachReceiver()
         PlaybackFlightRecorder.record(
             applicationContext,
             "DECODER_ADAPTATION",
@@ -1879,6 +1918,11 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED &&
+            usbAudioManager.promptOnInsert
+        ) {
+            bridgeListener?.onMediaCommand("usbDeviceAttached", null)
+        }
         if (intent?.action == ACTION_SLEEP_TIMER_EXPIRED) {
             mainHandler.post { checkNativeSleepTimerDue(forceCheck = true) }
         }
@@ -1909,6 +1953,7 @@ class EchoPlaybackService : MediaLibraryService() {
         // previously failed playback outright. buildPlaybackDeck is shared by
         // both decks, so deck A and deck B both get the fallback.
         var deckSink: HiResDspAudioSink? = null
+        var deckSwitchingSink: SwitchingAudioSink? = null
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
                 context: Context,
@@ -1923,12 +1968,22 @@ class EchoPlaybackService : MediaLibraryService() {
                 // delegate gets an identity chain (no Sonic/SilenceSkipping)
                 // and speed runs through AudioTrack playback params, which
                 // works identically for float and 16-bit output.
-                val delegate = DefaultAudioSink.Builder(context)
+                val systemSink = DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(true)
                     .setEnableAudioTrackPlaybackParams(true)
                     .setAudioProcessorChain(IdentityAudioProcessorChain())
                     .build()
-                return HiResDspAudioSink(delegate, dsp).also { sink ->
+                // USB exclusive sits under the DSP sink: DSP output is
+                // converted to the DAC integer format in UsbAudioSink, and
+                // any configure failure falls back to system output.
+                val switching = SwitchingAudioSink(
+                    systemSink = systemSink,
+                    usbSink = UsbAudioSink(usbAudioManager),
+                    manager = usbAudioManager,
+                    deckIndex = deckIdx,
+                )
+                deckSwitchingSink = switching
+                return HiResDspAudioSink(switching, dsp).also { sink ->
                     sink.onOutputFormatChanged = {
                         mainHandler.post {
                             if (isPlayerReady() && deckIdx == activeDeckIndex) {
@@ -2597,6 +2652,7 @@ class EchoPlaybackService : MediaLibraryService() {
             slotName = slotName,
             dsp = dsp,
             sink = checkNotNull(deckSink) { "audio sink not built for deck $deckIdx" },
+            switchingSink = deckSwitchingSink,
             player = player,
             sessionForwardingPlayer = forwardingPlayer,
         )
@@ -2642,6 +2698,10 @@ class EchoPlaybackService : MediaLibraryService() {
         } catch (_: Exception) {
         }
         unregisterExternalAudioRouteMonitor()
+        unregisterUsbDetachReceiver()
+        usbWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+        usbWatchdogRunnable = null
+        runCatching { usbAudioManager.closeStream() }
         serviceScope.cancel()
         artworkMemoryCache.evictAll()
         artworkInFlight.clear()
@@ -3463,7 +3523,7 @@ class EchoPlaybackService : MediaLibraryService() {
         standbyDeck.profile = cachedNext
         applyDspSettingsToDeck(standbyDeck)
         standbyDeck.dsp.seedKnownTrackLoudness(cachedNext?.measuredLufs)
-        val nextItem = buildMediaItem(nextEntry.mediaId, nextEntry.url, nextEntry.metadata, null, nextEntry.cacheKey)
+        val nextItem = buildMediaItem(nextEntry.mediaId, nextEntry.url, nextEntry.metadata, null, nextEntry.cacheKey, nextEntry.cueStartMs, nextEntry.cueEndMs)
         standbyDeck.player.playWhenReady = false
         standbyDeck.player.repeatMode = Player.REPEAT_MODE_OFF
         standbyDeck.player.playbackParameters = PlaybackParameters(currentBaseSpeed)
@@ -3546,7 +3606,14 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     private fun isDualDeckOverlapMode(): Boolean {
+        // USB exclusive is single-deck: only the preferred deck may claim
+        // the DAC, so crossfade overlap is disabled while it is on.
+        if (usbAudioManager.exclusiveEnabled) return false
         return shouldUseDualDeckOverlap(transitionMode, isAppInForeground, isScreenOn)
+    }
+
+    private fun syncUsbPreferredDeck() {
+        usbAudioManager.preferredDeckIndex = activeDeckIndex
     }
 
     private fun emitLoudnessTelemetry(dsp: PureToneDspAudioProcessor = activeDeck.dsp) {
@@ -3952,9 +4019,12 @@ class EchoPlaybackService : MediaLibraryService() {
         hash: String = "",
         albumId: String = "",
         mixSongId: Long = 0L,
+        cueStartMs: Long = -1L,
+        cueEndMs: Long = -1L,
     ) {
         mainHandler.post {
             if (!isPlayerReady()) return@post
+            syncUsbPreferredDeck()
             val cleanVariantId = variantId.trim()
             resetTrackVariantStateForNewTrack(clearDeckOverrides = false)
             cancelFade()
@@ -4022,6 +4092,8 @@ class EchoPlaybackService : MediaLibraryService() {
                     hash = hash,
                     albumId = albumId,
                     mixSongId = mixSongId,
+                    cueStartMs = cueStartMs,
+                    cueEndMs = cueEndMs,
                 )
                 queuedTracks.clear()
                 queuedTracks.add(entry)
@@ -4047,7 +4119,7 @@ class EchoPlaybackService : MediaLibraryService() {
                 applyDspSettingsToDeck(activeDeck)
                 activeDeck.dsp.seedKnownTrackLoudness(cachedProfile?.measuredLufs)
 
-                val item = buildMediaItem(mediaId, url, metadata, cachedBytes, cacheKey)
+                val item = buildMediaItem(mediaId, url, metadata, cachedBytes, cacheKey, cueStartMs, cueEndMs)
                 setActiveDeckRawVolume(if (autoPlay) 0f else targetVolume)
                 exoPlayer.playbackParameters = PlaybackParameters(currentBaseSpeed)
                 exoPlayer.repeatMode = if (currentPlayMode == "repeat-one") Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -4108,10 +4180,13 @@ class EchoPlaybackService : MediaLibraryService() {
         hash: String = "",
         albumId: String = "",
         mixSongId: Long = 0L,
+        cueStartMs: Long = -1L,
+        cueEndMs: Long = -1L,
     ) {
         mainHandler.post {
             val cleanVariantId = variantId.trim()
             if (!isPlayerReady() || !autoPlay || transitionMode == "off" ||
+                usbAudioManager.exclusiveEnabled ||
                 !activeDeck.player.isPlaying || activeDeck.player.currentMediaItem == null
             ) {
                 loadTrack(
@@ -4131,6 +4206,8 @@ class EchoPlaybackService : MediaLibraryService() {
                     hash = hash,
                     albumId = albumId,
                     mixSongId = mixSongId,
+                    cueStartMs = cueStartMs,
+                    cueEndMs = cueEndMs,
                 )
                 return@post
             }
@@ -4206,6 +4283,8 @@ class EchoPlaybackService : MediaLibraryService() {
                     hash = hash,
                     albumId = albumId,
                     mixSongId = mixSongId,
+                    cueStartMs = cueStartMs,
+                    cueEndMs = cueEndMs,
                 )
                 queuedTracks.clear()
                 queuedTracks.add(entry)
@@ -4223,7 +4302,7 @@ class EchoPlaybackService : MediaLibraryService() {
                 applyDspSettingsToDeck(incomingDeck)
                 incomingDeck.dsp.seedKnownTrackLoudness(cachedProfile?.measuredLufs)
 
-                val item = buildMediaItem(mediaId, url, metadata, cachedBytes, cacheKey)
+                val item = buildMediaItem(mediaId, url, metadata, cachedBytes, cacheKey, cueStartMs, cueEndMs)
                 incomingDeck.player.repeatMode = if (currentPlayMode == "repeat-one") Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                 incomingDeck.player.playbackParameters = PlaybackParameters(currentBaseSpeed)
                 incomingDeck.player.volume = 0f
@@ -4316,7 +4395,7 @@ class EchoPlaybackService : MediaLibraryService() {
             }
             if (upcoming.isNotEmpty()) {
                 val items = upcoming.map { e ->
-                    buildMediaItem(e.mediaId, e.url, e.metadata, null, e.cacheKey)
+                    buildMediaItem(e.mediaId, e.url, e.metadata, null, e.cacheKey, e.cueStartMs, e.cueEndMs)
                 }
                 exoPlayer.addMediaItems(items)
             }
@@ -4720,7 +4799,13 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     fun setSpeed(speed: Float) = mainHandler.post {
-        currentBaseSpeed = speed.coerceIn(0.5f, 2.0f)
+        // USB exclusive cannot time-stretch without resampling: speed is
+        // locked to 1x there (pitch shift in the DSP still works).
+        currentBaseSpeed = if (usbAudioManager.exclusiveEnabled) {
+            1.0f
+        } else {
+            speed.coerceIn(0.5f, 2.0f)
+        }
         if (isPlayerReady()) {
             exoPlayer.playbackParameters = PlaybackParameters(currentBaseSpeed)
         }
@@ -4934,21 +5019,38 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     private fun applyDspSettingsToDeck(deck: PlaybackDeck) {
-        val playingVariant = isTrackVariantActiveForCurrentTrack() && deck === activeDeck
         val customBands = customEqBands
-        if (eqPresetName == "custom" && customBands != null) {
+        if (eqModeParametric) {
+            deck.dsp.setParametricEq(parametricEqPreset)
+        } else if (eqPresetName == "custom" && customBands != null) {
             deck.dsp.setCustomEqBands(customBands)
         } else {
             deck.dsp.setPreset(eqPresetName)
         }
-        if (spatialEffectId.isNotEmpty() && spatialEffectBytes != null) {
+        // Reverb (generated IR) and spatial .irs share the convolver and
+        // are mutually exclusive; reverb wins while selected.
+        if (reverbPresetId.isNotEmpty()) {
+            deck.dsp.setReverbPreset(reverbPresetId, reverbWetMix)
+        } else if (spatialEffectId.isNotEmpty() && spatialEffectBytes != null) {
             deck.dsp.setSpatialImpulse(spatialEffectId, spatialEffectBytes, spatialWetMix)
         } else {
             deck.dsp.clearSpatialEffect()
         }
+        deck.dsp.setCompressorConfig(compressorConfig)
+        deck.dsp.setPitchRatio(pitchRatio)
+        deck.dsp.setDitherEnabled(ditherEnabled)
         deck.dsp.setVolumeLeveling(volumeLevelingEnabled)
         deck.dsp.setTargetLufs(volumeTargetLufs)
         deck.dsp.setOutputGainDb(outputGainDb)
+        deck.sink.outputMode = outputMode
+        val entryUrl = deck.currentEntry?.url.orEmpty()
+        deck.sink.reverseEnabled = reverseEnabled && entryUrl.isNotEmpty() &&
+            isLocalTrackUrl(entryUrl)
+    }
+
+    private fun applyDspSettingsToAllDecks() {
+        if (!isPlayerReady()) return
+        for (deck in decks) applyDspSettingsToDeck(deck)
     }
 
     fun setOutputGainDb(gainDb: Double) = mainHandler.post {
@@ -4965,6 +5067,7 @@ class EchoPlaybackService : MediaLibraryService() {
      * cosine crossfade in 64-bit Double precision — mathematically zero pops or volume drops.
      */
     fun setEqPreset(preset: String) = mainHandler.post {
+        eqModeParametric = false
         eqPresetName = preset
         customEqBands = if (preset == "custom") customEqBands else null
         if (isPlayerReady()) {
@@ -4975,6 +5078,7 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     fun setEqBands(gainsDb: DoubleArray) = mainHandler.post {
+        eqModeParametric = false
         val copy = gainsDb.copyOf()
         customEqBands = copy
         eqPresetName = if (copy.all { kotlin.math.abs(it) < 0.05 }) "flat" else "custom"
@@ -4986,6 +5090,7 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     fun applySpatialEffectBytes(effectId: String, wavBytes: ByteArray?, wetMix: Double): Boolean {
+        if (effectId.isNotEmpty()) reverbPresetId = ""
         spatialEffectId = effectId
         spatialEffectBytes = wavBytes
         spatialWetMix = if (wetMix.isFinite()) wetMix.coerceIn(0.0, 1.0) else 0.85
@@ -5017,6 +5122,309 @@ class EchoPlaybackService : MediaLibraryService() {
             for (deck in decks) {
                 deck.dsp.clearSpatialEffect()
             }
+        }
+    }
+
+    // ---- v2.6: parametric EQ / compressor / reverb / pitch / reverse ----
+
+    fun setParametricEq(preset: ParametricEqPreset) = mainHandler.post {
+        parametricEqPreset = preset.sanitized()
+        eqModeParametric = true
+        applyDspSettingsToAllDecks()
+    }
+
+    fun setCompressorConfig(config: CompressorConfig) = mainHandler.post {
+        compressorConfig = config.sanitized()
+        applyDspSettingsToAllDecks()
+    }
+
+    /** Returns false for an unknown preset id. Empty id clears reverb. */
+    fun setReverbPreset(presetId: String, wetMix: Double): Boolean {
+        val clean = presetId.trim()
+        if (clean.isNotEmpty() && ReverbPreset.fromId(clean) == null) return false
+        mainHandler.post {
+            reverbPresetId = clean
+            reverbWetMix = if (wetMix.isFinite()) wetMix.coerceIn(0.0, 1.0) else 0.35
+            if (clean.isNotEmpty()) {
+                // Convolver is shared with spatial effects (mutually exclusive).
+                spatialEffectId = ""
+                spatialEffectBytes = null
+            }
+            applyDspSettingsToAllDecks()
+        }
+        return true
+    }
+
+    fun setPitchRatio(ratio: Double) = mainHandler.post {
+        pitchRatio = if (ratio.isFinite()) ratio.coerceIn(0.5, 2.0) else 1.0
+        applyDspSettingsToAllDecks()
+    }
+
+    fun setDitherEnabled(enabled: Boolean) = mainHandler.post {
+        ditherEnabled = enabled
+        applyDspSettingsToAllDecks()
+    }
+
+    fun setOutputMode(mode: String) = mainHandler.post {
+        outputMode = when (mode.trim()) {
+            "float", "int16", "lowLatency" -> mode.trim()
+            else -> "auto"
+        }
+        applyDspSettingsToAllDecks()
+    }
+
+    /**
+     * Chunk reverse playback. Local files only: returns an error string
+     * when the current track is a remote stream. With no track loaded the
+     * setting is stored and applies to the next local track; remote tracks
+     * never get reversed (sink flag is gated per entry in applyDsp).
+     */
+    fun setReverseEnabled(enabled: Boolean): String? {
+        if (enabled && isPlayerReady()) {
+            val url = activeDeck.currentEntry?.url.orEmpty()
+            if (url.isNotEmpty() && !isLocalTrackUrl(url)) {
+                return "倒放僅支援本地檔案，串流不支援"
+            }
+        }
+        mainHandler.post {
+            reverseEnabled = enabled
+            applyDspSettingsToAllDecks()
+        }
+        return null
+    }
+
+    // ---- v2.6: USB DAC exclusive ----
+
+    fun usbDiagnostics(): UsbAudioManager.Diagnostics = usbAudioManager.diagnostics()
+
+    fun usbDevices(): List<UsbAudioManager.DeviceSummary> = usbAudioManager.listDevices()
+
+    fun requestUsbPermission(callback: (Boolean) -> Unit) {
+        usbAudioManager.requestPermission(callback)
+    }
+
+    fun setUsbAudioConfig(
+        enabled: Boolean,
+        promptOnInsert: Boolean,
+        volumeMode: String,
+        digitalVolumePercent: Int,
+        hardwareVolumeDb: Double?,
+    ) = mainHandler.post {
+        usbAudioManager.setPromptOnInsert(promptOnInsert)
+        usbAudioManager.setVolumeMode(
+            when (volumeMode.trim().lowercase()) {
+                "hardware" -> UsbAudioManager.VolumeMode.HARDWARE
+                "fixed_0db", "fixed0db", "fixed" -> UsbAudioManager.VolumeMode.FIXED_0DB
+                else -> UsbAudioManager.VolumeMode.DIGITAL
+            },
+        )
+        usbAudioManager.setDigitalVolumePercent(digitalVolumePercent)
+        if (hardwareVolumeDb != null && hardwareVolumeDb.isFinite()) {
+            usbAudioManager.setHardwareVolumeDb(hardwareVolumeDb)
+        }
+        val wasEnabled = usbAudioManager.exclusiveEnabled
+        usbAudioManager.setExclusiveEnabled(enabled)
+        if (enabled) {
+            syncUsbPreferredDeck()
+            // Single-deck, speed locked to 1x in exclusive mode.
+            currentBaseSpeed = 1.0f
+            if (isPlayerReady()) {
+                exoPlayer.playbackParameters = PlaybackParameters(1.0f)
+                cleanupFadingOutDeck()
+            }
+            startUsbWatchdog()
+            if (!wasEnabled) reconfigureActiveDeckForOutputSwitch()
+        } else {
+            stopUsbWatchdog()
+            if (wasEnabled) reconfigureActiveDeckForOutputSwitch()
+        }
+    }
+
+    /**
+     * Re-prepares the active deck at the current position so the sink
+     * re-configures on the newly selected output path (USB <-> system).
+     */
+    private fun reconfigureActiveDeckForOutputSwitch() {
+        if (!isPlayerReady()) return
+        val entry = activeDeck.currentEntry ?: return
+        val item = exoPlayer.currentMediaItem ?: return
+        val posMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = exoPlayer.playWhenReady
+        syncUsbPreferredDeck()
+        applyDspSettingsToDeck(activeDeck)
+        isExplicitLoading = true
+        try {
+            exoPlayer.setMediaItem(item, posMs)
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = wasPlaying
+        } finally {
+            isExplicitLoading = false
+        }
+        PlaybackFlightRecorder.record(
+            applicationContext,
+            "OUTPUT_SWITCH",
+            "usb=${usbAudioManager.exclusiveEnabled} pos=$posMs entry=${entry.mediaId}",
+        )
+    }
+
+    private fun startUsbWatchdog() {
+        if (usbWatchdogRunnable != null) return
+        val runnable = object : Runnable {
+            override fun run() {
+                if (!usbAudioManager.exclusiveEnabled) {
+                    usbWatchdogRunnable = null
+                    return
+                }
+                val stats = usbAudioManager.streamStats()
+                val streaming = usbAudioManager.isStreaming()
+                val fatal = stats.getOrElse(5) { 0L } != 0L
+                if (streaming) usbWasStreaming = true
+                if ((fatal || (usbWasStreaming && !streaming)) && !usbRecoveryInProgress) {
+                    // DAC died or was unplugged mid-stream: fall back to
+                    // system output at the current position instead of
+                    // leaving playback stuck on a dead sink.
+                    usbRecoveryInProgress = true
+                    usbWasStreaming = false
+                    PlaybackFlightRecorder.record(
+                        applicationContext,
+                        "USB_FALLBACK",
+                        "fatal=$fatal error=${usbAudioManager.diagnostics().lastError}",
+                    )
+                    usbAudioManager.setExclusiveEnabled(false)
+                    bridgeListener?.onMediaCommand("usbExclusiveFallback", null)
+                    reconfigureActiveDeckForOutputSwitch()
+                    usbRecoveryInProgress = false
+                    usbWatchdogRunnable = null
+                    return
+                }
+                mainHandler.postDelayed(this, 1000L)
+            }
+        }
+        usbWatchdogRunnable = runnable
+        mainHandler.postDelayed(runnable, 1000L)
+    }
+
+    private fun stopUsbWatchdog() {
+        usbWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+        usbWatchdogRunnable = null
+        usbWasStreaming = false
+    }
+
+    private fun registerUsbDetachReceiver() {
+        if (usbDetachReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.action) {
+                    UsbManager.ACTION_USB_DEVICE_DETACHED -> {
+                        if (usbAudioManager.exclusiveEnabled) {
+                            usbAudioManager.setExclusiveEnabled(false)
+                            stopUsbWatchdog()
+                            bridgeListener?.onMediaCommand("usbExclusiveFallback", null)
+                            reconfigureActiveDeckForOutputSwitch()
+                        }
+                    }
+                    UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
+                        if (usbAudioManager.promptOnInsert) {
+                            bridgeListener?.onMediaCommand("usbDeviceAttached", null)
+                        }
+                    }
+                }
+            }
+        }
+        usbDetachReceiver = receiver
+        val filter = IntentFilter().apply {
+            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+        }
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+    }
+
+    private fun unregisterUsbDetachReceiver() {
+        val receiver = usbDetachReceiver ?: return
+        usbDetachReceiver = null
+        try {
+            unregisterReceiver(receiver)
+        } catch (_: Exception) {
+        }
+    }
+
+    // ---- v2.6: signal path panel ----
+
+    /**
+     * Honest signal-path snapshot: source format -> decode -> DSP state ->
+     * output mode -> actual output format -> device. Values that are not
+     * known are reported as empty/0 rather than invented.
+     */
+    fun signalPathSnapshot(): Map<String, Any> {
+        val spec = latestAudioSpec
+        val deck = if (isPlayerReady()) activeDeck else null
+        val dspSnap = deck?.dsp?.snapshot()
+        val sink = deck?.sink
+        val usbDiag = usbAudioManager.diagnostics()
+        val usingUsb = deck?.switchingSink?.usingUsb == true
+        val entryUrl = deck?.currentEntry?.url.orEmpty()
+        val outputDeviceName = when {
+            usingUsb -> usbDiag.productName.ifBlank { usbDiag.deviceName }
+            else -> systemOutputDeviceName()
+        }
+        return mapOf(
+            "sourceCodec" to (spec?.codec ?: ""),
+            "sourceSampleRate" to (spec?.sampleRate ?: 0),
+            "sourceBitDepth" to (spec?.bitDepth ?: 0),
+            "sourceChannels" to (spec?.channels ?: 0),
+            "sourceBitrateKbps" to (spec?.bitrateKbps ?: 0),
+            "isLocalSource" to (entryUrl.isNotEmpty() && isLocalTrackUrl(entryUrl)),
+            "cueStartMs" to (deck?.currentEntry?.cueStartMs ?: -1L),
+            "cueEndMs" to (deck?.currentEntry?.cueEndMs ?: -1L),
+            "eqMode" to (dspSnap?.eqMode ?: "graphic"),
+            "eqPreset" to (dspSnap?.eqPreset ?: eqPresetName),
+            "parametricBandCount" to (dspSnap?.parametricBandCount ?: 0),
+            "parametricActiveBands" to (dspSnap?.parametricActiveBands ?: 0),
+            "eqInputGainDb" to (dspSnap?.eqInputGainDb ?: 0.0),
+            "eqOutputGainDb" to (dspSnap?.eqOutputGainDb ?: 0.0),
+            "compressorEnabled" to (dspSnap?.compressorEnabled ?: false),
+            "compressorGainReductionDb" to (dspSnap?.compressorGainReductionDb ?: 0.0),
+            "spatialActive" to (dspSnap?.spatialActive ?: false),
+            "spatialEffectId" to (dspSnap?.spatialEffectId ?: ""),
+            "reverbId" to (dspSnap?.reverbId ?: ""),
+            "levelingEnabled" to (dspSnap?.levelingEnabled ?: volumeLevelingEnabled),
+            "outputGainDb" to (dspSnap?.outputGainDb ?: outputGainDb),
+            "pitchRatio" to (dspSnap?.pitchRatio ?: pitchRatio),
+            "speed" to currentBaseSpeed.toDouble(),
+            "ditherEnabled" to ditherEnabled,
+            "reverseEnabled" to reverseEnabled,
+            "outputMode" to outputMode,
+            "outputSampleRate" to (sink?.outputSampleRate ?: 0),
+            "outputChannels" to (sink?.outputChannelCount ?: 0),
+            "outputEncoding" to when (sink?.outputEncoding) {
+                C.ENCODING_PCM_FLOAT -> "float32"
+                C.ENCODING_PCM_16BIT -> "int16"
+                else -> ""
+            },
+            "usingUsbExclusive" to usingUsb,
+            "usbExclusiveEnabled" to usbAudioManager.exclusiveEnabled,
+            "outputDeviceName" to outputDeviceName,
+            "processedFrames" to (dspSnap?.processedFrames ?: 0L),
+        )
+    }
+
+    private fun systemOutputDeviceName(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return ""
+        return try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                ?: return ""
+            val sinks = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                .filter { it.isSink }
+            val preferred = sinks.firstOrNull { isExternalMusicOutputDeviceType(it.type) }
+                ?: sinks.firstOrNull()
+            preferred?.productName?.toString()?.trim().orEmpty()
+        } catch (_: Exception) {
+            ""
         }
     }
 
@@ -5218,13 +5626,83 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     fun setNativeLiveLyricSyncEnabled(enabled: Boolean) = mainHandler.post {
+        // Legacy lock-screen toggle = car/Bluetooth + notification lyrics.
         lockScreenLyricsEnabled = enabled
-        if (!enabled && currentLiveLyric.isNotEmpty()) {
-            currentLiveLyric = ""
-            currentMetadata?.let { applyMetadataToActiveItem(it, currentArtworkBytes) }
-        } else if (enabled && isPlayerReady() && desktopLyricTimeline.isNotEmpty()) {
+        carBluetoothLyricsEnabled = enabled
+        notificationLyricsEnabled = enabled
+        refreshLiveLyricMetadata()
+    }
+
+    fun setLyricDisplayModes(
+        carBluetooth: Boolean,
+        notification: Boolean,
+        statusBarMode: String,
+    ) = mainHandler.post {
+        carBluetoothLyricsEnabled = carBluetooth
+        notificationLyricsEnabled = notification
+        lockScreenLyricsEnabled = carBluetooth || notification
+        statusBarLyricMode = when (statusBarMode.trim().lowercase()) {
+            "off", "coloros", "superlyric", "floating" -> statusBarMode.trim().lowercase()
+            else -> "auto"
+        }
+        refreshLiveLyricMetadata()
+        if (isPlayerReady() && desktopLyricTimeline.isNotEmpty()) {
             val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
             syncDesktopLyricFromTimeline(pos, forceNotify = true)
+            currentMetadata?.let { meta ->
+                publishStatusBarLyrics(meta)
+            }
+        }
+    }
+
+    private fun refreshLiveLyricMetadata() {
+        if (!carBluetoothLyricsEnabled && !notificationLyricsEnabled) {
+            if (currentLiveLyric.isNotEmpty()) {
+                currentLiveLyric = ""
+                currentMetadata?.let { applyMetadataToActiveItem(it, currentArtworkBytes) }
+            }
+        } else if (isPlayerReady() && desktopLyricTimeline.isNotEmpty()) {
+            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            syncDesktopLyricFromTimeline(pos, forceNotify = true)
+        } else {
+            currentMetadata?.let { applyMetadataToActiveItem(it, currentArtworkBytes) }
+        }
+    }
+
+    private fun publishStatusBarLyrics(meta: TrackMetadataPayload) {
+        val mode = statusBarLyricMode
+        if (mode == "auto" || mode == "coloros") {
+            val effectiveDur = if (isPlayerReady() && exoPlayer.duration > 0L) {
+                exoPlayer.duration
+            } else {
+                meta.durationMs
+            }
+            colorOsLyricsPublisher?.updateLyrics(
+                title = meta.title,
+                artist = meta.artist,
+                album = meta.album,
+                lines = desktopLyricTimeline,
+                durationMs = effectiveDur,
+                songId = currentTrackSeq.toString(),
+            )
+        }
+        if (mode == "auto" || mode == "superlyric") {
+            val activeSongId = queuedTracks.firstOrNull()?.songId
+                ?.takeIf { it.isNotBlank() } ?: currentTrackSeq.toString()
+            val effectiveDur = if (isPlayerReady() && exoPlayer.duration > 0L) {
+                exoPlayer.duration
+            } else {
+                meta.durationMs
+            }
+            externalLyricsBridge?.onLyricsTimelineUpdated(
+                songId = activeSongId,
+                title = meta.title,
+                artist = meta.artist,
+                album = meta.album,
+                durationMs = effectiveDur,
+                lines = desktopLyricTimeline,
+                offsetMs = desktopLyricOffsetMs,
+            )
         }
     }
 
@@ -5268,23 +5746,7 @@ class EchoPlaybackService : MediaLibraryService() {
             val effectiveDur = if (isPlayerReady() && exoPlayer.duration > 0L) exoPlayer.duration else meta.durationMs
             val activeSongId = queuedTracks.firstOrNull()?.songId?.takeIf { it.isNotBlank() } ?: currentTrackSeq.toString()
             applyMetadataToActiveItem(meta, currentArtworkBytes)
-            colorOsLyricsPublisher?.updateLyrics(
-                title = meta.title,
-                artist = meta.artist,
-                album = meta.album,
-                lines = desktopLyricTimeline,
-                durationMs = effectiveDur,
-                songId = currentTrackSeq.toString(),
-            )
-            externalLyricsBridge?.onLyricsTimelineUpdated(
-                songId = activeSongId,
-                title = meta.title,
-                artist = meta.artist,
-                album = meta.album,
-                durationMs = effectiveDur,
-                lines = desktopLyricTimeline,
-                offsetMs = desktopLyricOffsetMs,
-            )
+            publishStatusBarLyrics(meta)
         }
     }
 
@@ -5315,12 +5777,16 @@ class EchoPlaybackService : MediaLibraryService() {
             positionMs = posMs,
             offsetMs = desktopLyricOffsetMs,
         )
-        externalLyricsBridge?.onActiveLyricLineChanged(
-            lineText = c,
-            lineDurationMs = activeLineDurationMs,
-            isPlaying = effectiveIsPlaying(),
-        )
-        if (lockScreenLyricsEnabled && c.isNotBlank() && c != currentLiveLyric) {
+        if (statusBarLyricMode == "auto" || statusBarLyricMode == "superlyric") {
+            externalLyricsBridge?.onActiveLyricLineChanged(
+                lineText = c,
+                lineDurationMs = activeLineDurationMs,
+                isPlaying = effectiveIsPlaying(),
+            )
+        }
+        if ((carBluetoothLyricsEnabled || notificationLyricsEnabled) &&
+            c.isNotBlank() && c != currentLiveLyric
+        ) {
             val now = System.currentTimeMillis()
             if (forceNotify || (now - lastTrackChangedAt >= 1400L && now - lastLiveLyricUpdatedAt >= 1500L)) {
                 lastLiveLyricUpdatedAt = now
@@ -5580,7 +6046,7 @@ class EchoPlaybackService : MediaLibraryService() {
 
         isExplicitLoading = true
         try {
-            val item = buildMediaItem(restoredEntry.mediaId, restoredEntry.url, restoredEntry.metadata, cachedBytes, restoredEntry.cacheKey)
+            val item = buildMediaItem(restoredEntry.mediaId, restoredEntry.url, restoredEntry.metadata, cachedBytes, restoredEntry.cacheKey, restoredEntry.cueStartMs, restoredEntry.cueEndMs)
             setActiveDeckRawVolume(0f)
             exoPlayer.playbackParameters = PlaybackParameters(currentBaseSpeed)
             exoPlayer.repeatMode = if (currentPlayMode == "repeat-one") Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -5697,17 +6163,25 @@ class EchoPlaybackService : MediaLibraryService() {
     }
 
     private fun buildMediaMetadata(meta: TrackMetadataPayload, artworkBytes: ByteArray?): MediaMetadata {
-        val artistSubtitle = if (currentLiveLyric.isNotBlank()) {
+        val showNotificationLyric = notificationLyricsEnabled &&
+            currentLiveLyric.isNotBlank()
+        val artistSubtitle = if (showNotificationLyric) {
             currentLiveLyric
         } else {
             meta.artist
         }
-        val lrcWhole = formatTimelineToLrc(desktopLyricTimeline, desktopLyricOffsetMs)
+        val lrcWhole = if (carBluetoothLyricsEnabled ||
+            statusBarLyricMode == "auto" || statusBarLyricMode == "coloros"
+        ) {
+            formatTimelineToLrc(desktopLyricTimeline, desktopLyricOffsetMs)
+        } else {
+            ""
+        }
         return MediaMetadata.Builder()
             .setTitle(meta.title)
             .setDisplayTitle(meta.title)
             .setArtist(artistSubtitle)
-            .setSubtitle(if (currentLiveLyric.isNotBlank()) meta.artist else meta.album)
+            .setSubtitle(if (showNotificationLyric) meta.artist else meta.album)
             .setAlbumTitle(meta.album)
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
             .setUserRating(HeartRating(isCurrentFavorite))
@@ -5718,9 +6192,11 @@ class EchoPlaybackService : MediaLibraryService() {
                 if (artworkBytes != null && artworkBytes.isNotEmpty()) {
                     setArtworkData(artworkBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
                 }
-                if (lrcWhole.isNotBlank() || currentLiveLyric.isNotBlank()) {
+                if (lrcWhole.isNotBlank() ||
+                    (carBluetoothLyricsEnabled && currentLiveLyric.isNotBlank())
+                ) {
                     val extras = Bundle().apply {
-                        if (currentLiveLyric.isNotBlank()) {
+                        if (carBluetoothLyricsEnabled && currentLiveLyric.isNotBlank()) {
                             putString("ucar.media.metadata.LYRIC_LINE", currentLiveLyric)
                             putString("com.android.bluetooth.avrcp.LYRIC", currentLiveLyric)
                         }
@@ -5750,6 +6226,8 @@ class EchoPlaybackService : MediaLibraryService() {
         meta: TrackMetadataPayload,
         artworkBytes: ByteArray?,
         cacheKey: String?,
+        cueStartMs: Long = -1L,
+        cueEndMs: Long = -1L,
     ): MediaItem {
         return MediaItem.Builder()
             .setMediaId(mediaId)
@@ -5758,6 +6236,18 @@ class EchoPlaybackService : MediaLibraryService() {
             .apply {
                 if (!cacheKey.isNullOrBlank()) {
                     setCustomCacheKey(cacheKey)
+                }
+                // CUE virtual track: clip the whole-album file to this
+                // track's window. Player position/duration/seek are then
+                // relative to the virtual track, and the next queue item
+                // (the following CUE track) starts at its own window.
+                if (cueStartMs >= 0L) {
+                    val clipping = MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(cueStartMs)
+                    if (cueEndMs > cueStartMs) {
+                        clipping.setEndPositionMs(cueEndMs)
+                    }
+                    setClippingConfiguration(clipping.build())
                 }
             }
             .build()

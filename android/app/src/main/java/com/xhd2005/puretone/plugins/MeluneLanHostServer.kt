@@ -128,6 +128,13 @@ class MeluneLanHostServer(
     private val nasTracks = ConcurrentHashMap<String, LocalNasTrack>()
     @Volatile private var nasOrder: List<String> = emptyList()
 
+    // DLNA cast streams (v2.6): token -> track, only while casting.
+    // The token is unguessable and the route dies with unregister/stop,
+    // so a renderer can fetch the file without pairing credentials while
+    // nothing is exposed outside an active cast session.
+    private val dlnaTracks = ConcurrentHashMap<String, LocalNasTrack>()
+    private val broadcastStarted = AtomicBoolean(false)
+
     private val acceptExecutor = Executors.newSingleThreadExecutor()
     private val workerExecutor = Executors.newCachedThreadPool()
     private val broadcastExecutor = Executors.newSingleThreadExecutor()
@@ -159,18 +166,70 @@ class MeluneLanHostServer(
 
     fun start(): JSONObject {
         discoveryEnabled.set(true)
+        ensureSocketBound()
+        if (running.get() && broadcastStarted.compareAndSet(false, true)) {
+            broadcastExecutor.execute { runBroadcastLoop() }
+        }
+        return getInfoJson()
+    }
+
+    private fun ensureSocketBound(): Boolean {
+        if (running.get() && serverSocket != null) return true
         if (running.compareAndSet(false, true)) {
             val bound = bindServerSocketSync()
             if (bound != null) {
                 serverSocket = bound
                 listenPort.set(bound.localPort)
                 acceptExecutor.execute { runAcceptLoop(bound) }
-                broadcastExecutor.execute { runBroadcastLoop() }
-            } else {
-                running.set(false)
+                return true
             }
+            running.set(false)
+            return false
         }
-        return getInfoJson()
+        return serverSocket != null
+    }
+
+    /**
+     * Registers a local file for DLNA casting and returns its LAN URL, or
+     * null when the socket cannot bind / no LAN address exists. Does not
+     * enable relay discovery: casting alone never advertises the device.
+     */
+    fun registerDlnaTrack(
+        path: String,
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long,
+        mimeType: String,
+    ): String? {
+        if (!ensureSocketBound()) return null
+        val ip = detectLocalLanIpv4()
+        val port = listenPort.get()
+        if (ip.isBlank() || ip == "127.0.0.1" || port <= 0) return null
+        val token = randomHex(24)
+        dlnaTracks[token] = LocalNasTrack(
+            id = "dlna-$token",
+            path = path,
+            title = title,
+            artist = artist,
+            album = album,
+            duration = durationMs / 1000L,
+            sizeBytes = 0L,
+            format = path.substringAfterLast('.', "").uppercase(),
+            mimeType = mimeType,
+            folder = "",
+            coverDataUrl = null,
+        )
+        return "http://$ip:$port/api/v1/dlna/stream/$token"
+    }
+
+    fun unregisterDlnaTrack(urlOrToken: String) {
+        val token = urlOrToken.substringAfterLast('/').substringBefore('?')
+        dlnaTracks.remove(token)
+    }
+
+    fun clearDlnaTracks() {
+        dlnaTracks.clear()
     }
 
     private fun bindServerSocketSync(): ServerSocket? {
@@ -187,6 +246,7 @@ class MeluneLanHostServer(
 
     fun stop(): JSONObject {
         discoveryEnabled.set(false)
+        clearDlnaTracks()
         running.set(false)
         try {
             serverSocket?.close()
@@ -475,6 +535,24 @@ class MeluneLanHostServer(
 
             if (method == "OPTIONS") {
                 sendRaw(out, 204, "text/plain", ByteArray(0))
+                return
+            }
+
+            // DLNA cast stream: token-gated, only while a cast is active.
+            // Checked before the relay discovery gate so casting works
+            // without enabling device advertisement.
+            if ((method == "GET" || method == "HEAD") &&
+                path.startsWith("/api/v1/dlna/stream/")
+            ) {
+                val token = path.removePrefix("/api/v1/dlna/stream/")
+                    .substringBefore('/')
+                val entry = dlnaTracks[token]
+                if (entry == null) {
+                    sendJson(out, 404, JSONObject().put("ok", false).put("error", "投放串流不存在或已結束"))
+                    return
+                }
+                socket.soTimeout = 60_000
+                streamLocalTrack(out, entry, headers["range"], method == "HEAD", dlnaHeaders = true)
                 return
             }
 
@@ -1001,6 +1079,7 @@ class MeluneLanHostServer(
         entry: LocalNasTrack,
         rangeHeader: String?,
         headOnly: Boolean,
+        dlnaHeaders: Boolean = false,
     ) {
         try {
             val totalLen: Long
@@ -1044,6 +1123,13 @@ class MeluneLanHostServer(
                 hdr.append("Content-Range: bytes $start-$end/$totalLen\r\n")
             }
             hdr.append("Access-Control-Allow-Origin: *\r\n")
+            if (dlnaHeaders) {
+                hdr.append("transferMode.dlna.org: Streaming\r\n")
+                hdr.append(
+                    "contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;" +
+                        "DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n",
+                )
+            }
             hdr.append("Connection: close\r\n\r\n")
             out.write(hdr.toString().toByteArray(StandardCharsets.ISO_8859_1))
 

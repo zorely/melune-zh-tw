@@ -47,7 +47,7 @@ jobs:
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724" "cmake;3.22.1"
       - name: Install frontend dependencies
         run: pnpm install --no-frozen-lockfile
       - name: Frontend typecheck and tests
@@ -82,13 +82,13 @@ jobs:
       - name: Package APK
         run: |
           mkdir -p dist-zh-tw
-          cp android/app/build/outputs/apk/release/app-release.apk dist-zh-tw/Miyin-zh-TW-Android-ARM64-v2.5.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist-zh-tw/Miyin-zh-TW-Android-ARM64-v2.6.apk
           ls -la dist-zh-tw
           sha256sum dist-zh-tw/*
       - uses: actions/upload-artifact@v4
         with:
-          name: Miyin-zh-TW-Android-ARM64-v2.5
-          path: dist-zh-tw/Miyin-zh-TW-Android-ARM64-v2.5.apk
+          name: Miyin-zh-TW-Android-ARM64-v2.6
+          path: dist-zh-tw/Miyin-zh-TW-Android-ARM64-v2.6.apk
           retention-days: 30
 
   macos-arm64:

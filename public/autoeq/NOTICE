@@ -1,0 +1,64 @@
+AutoEq offline catalog — attribution and format notice
+======================================================
+
+Source
+------
+This catalog (`autoeq-catalog.tsv`) is derived data generated from the
+parametric EQ result files (`*ParametricEQ.txt`) in the AutoEq project:
+
+  Project:  AutoEq by Jaakko Pasanen
+  Upstream: https://github.com/jaakkopasanen/AutoEq
+  Commit:   7ae0f56d53074872b028649617a22bbb4232feb7
+
+License
+-------
+AutoEq is distributed under the MIT License. The full license text,
+including the copyright notice (Copyright (c) 2018-2022 Jaakko Pasanen),
+is reproduced verbatim in the accompanying `LICENSE` file in this
+directory. This derived catalog is redistributed under the same MIT terms;
+the measurement source of each entry is retained in the `source` column.
+
+Deduplication
+-------------
+The upstream snapshot contains 8,850 parametric EQ entries across all
+measurement sources and rigs. This catalog keeps exactly one entry per
+(headphone name, type) pair — 6,033 entries in total (2,059 over-ear,
+3,863 in-ear, 111 earbud) — choosing the preferred measurement source in
+this priority order:
+
+  oratory1990 > crinacle > Innerfidelity > Headphone.com Legacy >
+  Super Review > Rtings > HypetheSonics > Kuulokenurkka > ToneDeafMonk >
+  RikudouGoku > Jaytiss > Hi End Portable > Harpo > Regan Cipher >
+  kr0mka > Filk > Fahryst > Kazi > DHRME > Auriculares Argentina >
+  freeryder05 > Bakkwatan > Ted's Squig Hoard
+
+Within the same source, the measurement rig breaks the tie, preferring
+GRAS 43AG-7 / Bruel & Kjaer 4620 / Bruel & Kjaer 5128 rigs, then
+711 / GRAS RA0045 / HMS II.3 rigs, then EARS + 711. Entries are sorted by
+headphone name, then type. The brand/model split is heuristic: known
+multi-word brands are matched first, otherwise the first word is the brand
+and the remainder is the model.
+
+File format (autoeq-catalog v1)
+-------------------------------
+UTF-8 TSV. The first line is a `#` comment recording the format version,
+source commit, and band encoding. The second line is the column header:
+
+  brand <TAB> model <TAB> type <TAB> source <TAB> preamp <TAB> bands
+
+- brand / model: headphone brand and model (see split heuristic above).
+- type: one of `over-ear`, `in-ear`, `earbud`.
+- source: measurement source name as in the upstream results tree.
+- preamp: preamp gain in dB (decimal, at most 2 decimal places).
+- bands: 10 filters in upstream Filter 1..10 order, separated by `;`,
+  using a compact encoding:
+    * `L<gain>` — low-shelf (LSC) at Fc 105 Hz, Q 0.70 (always filter 1);
+      only the gain in dB is stored.
+    * `H<gain>` — high-shelf (HSC) at Fc 10000 Hz, Q 0.70 (always
+      filter 6); only the gain in dB is stored.
+    * `<fc>,<gain>,<q>` — peaking (PK) filter with centre frequency in
+      integer Hz, gain in dB, and Q (gain/Q at most 2 decimal places).
+
+Example row:
+
+  Sennheiser	HD 600	over-ear	oratory1990	-6.3	L6.5;…;H-8.6;…

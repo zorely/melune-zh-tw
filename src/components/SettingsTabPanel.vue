@@ -49,7 +49,7 @@ import {
 import { useStatsStore } from '@/stores/stats';
 import { usePluginsStore } from '@/stores/plugins';
 import { useUiStore } from '@/stores/ui';
-import { useI18n } from '@/i18n';
+import { useI18n, type I18nKey } from '@/i18n';
 import { needsFormFactorSwitchConfirmation, type UiFormFactorOverride } from '@/platform/runtime';
 import {
   echoSystem,
@@ -72,6 +72,7 @@ import SegmentedControl from './SegmentedControl.vue';
 import AudioSourcePriorityCard from './AudioSourcePriorityCard.vue';
 import ChangelogCardView from './ChangelogCardView.vue';
 import SmoothCollapse from './SmoothCollapse.vue';
+import LibraryManagementPanel from './LibraryManagementPanel.vue';
 import { getSongEffectLabel } from '@/constants/songEffects';
 
 const props = defineProps<{
@@ -88,7 +89,19 @@ const plugins = usePluginsStore();
 const ui = useUiStore();
 const { t } = useI18n();
 
+/** libraryV26.* keys with a zh-TW fallback until messages.ts carries them. */
+function tt(key: string, fallback: string, params?: Record<string, string | number>): string {
+  const text = t(key as I18nKey, params);
+  if (text !== key) return text;
+  let out = fallback;
+  for (const [k, v] of Object.entries(params ?? {})) {
+    out = out.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+  }
+  return out;
+}
+
 const showLanguagePanel = ref(false);
+const showLibraryPanel = ref(false);
 const showLyricsDisplayPanel = ref(false);
 const showSystemPermPanel = ref(false);
 const showBgDiagPanel = ref(false);
@@ -1329,6 +1342,61 @@ async function handleCopyDiagnostics() {
               <SegmentedControl v-model="settings.desktopLyricsColor" :options="desktopLyricsColorOptions" />
             </div>
           </div>
+        </SmoothCollapse>
+      </div>
+    </div>
+  </section>
+
+  <!-- Group: 曲庫管理 (v2.6 Local Library Management & Annual Report) -->
+  <section class="space-y-2" data-settings-library>
+    <div class="st-group-head">
+      <span class="st-group-dot st-tone-teal">
+        <Icon :icon="iconFolder" class="w-3.5 h-3.5" />
+      </span>
+      <span class="st-group-title">{{ tt('libraryV26.title', '曲庫管理') }}</span>
+    </div>
+
+    <div class="st-card">
+      <div data-library-fold>
+        <button
+          type="button"
+          class="w-full px-4 py-3 bg-transparent border-0 flex items-center justify-between gap-2.5 text-left am-row-press"
+          :aria-expanded="showLibraryPanel"
+          @click="echoSystem.haptic('selection'); showLibraryPanel = !showLibraryPanel"
+        >
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="st-badge st-tone-teal">
+              <Icon :icon="iconFolder" class="w-4 h-4" />
+            </span>
+            <div class="min-w-0">
+              <div class="text-[14px] font-medium text-[var(--text-primary)] truncate">
+                {{ tt('libraryV26.title', '曲庫管理') }}
+              </div>
+              <div class="text-[11px] text-[var(--text-secondary)] leading-snug truncate mt-0.5">
+                {{ tt('libraryV26.sub', '隱藏歌曲或資料夾、過濾短曲目、M3U8 匯出入與年度報告') }}
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 text-[12.5px] text-[var(--text-secondary)] shrink-0">
+            <span
+              v-if="settings.hiddenSongKeys.length + settings.hiddenFolders.length > 0"
+              class="font-medium tabular-nums"
+            >
+              {{
+                tt('libraryV26.hiddenCount', '已隱藏 {count} 項', {
+                  count: settings.hiddenSongKeys.length + settings.hiddenFolders.length,
+                })
+              }}
+            </span>
+            <Icon
+              :icon="iconChevronDown"
+              class="w-3.5 h-3.5 opacity-70 transition-transform duration-200"
+              :class="{ 'rotate-180': showLibraryPanel }"
+            />
+          </div>
+        </button>
+        <SmoothCollapse :open="showLibraryPanel">
+          <LibraryManagementPanel v-if="showLibraryPanel" />
         </SmoothCollapse>
       </div>
     </div>

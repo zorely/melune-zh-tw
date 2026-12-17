@@ -16,14 +16,22 @@ def hasPermanentSigning = hasCiSigning || hasLocalSigning
 android {
     namespace "com.xhd2005.puretone"
     compileSdk rootProject.ext.compileSdkVersion
+    // Pinned to the CI runner's preinstalled NDK (AGP 8.7 generation).
+    ndkVersion "27.3.13750724"
 
     defaultConfig {
         applicationId "tw.zorely.miyin"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 88
-        versionName "2.8.3-miyin.2.5"
+        versionCode 89
+        versionName "2.8.3-miyin.2.6"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        externalNativeBuild {
+            cmake {
+                cppFlags "-std=c++17"
+                arguments "-DANDROID_STL=c++_static"
+            }
+        }
         aaptOptions {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
@@ -31,6 +39,13 @@ android {
 
     buildFeatures {
         buildConfig true
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file("src/main/cpp/CMakeLists.txt")
+            version "3.22.1"
+        }
     }
 
     compileOptions {

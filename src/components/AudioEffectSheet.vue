@@ -42,6 +42,7 @@ import {
 import SegmentedControl from './SegmentedControl.vue';
 import { useApplePaneTransition } from '@/composables/useApplePaneTransition';
 import AudioEngineSettingsPanel from './AudioEngineSettingsPanel.vue';
+import V26AudioPanels from './V26AudioPanels.vue';
 
 const settings = useSettingsStore();
 const player = usePlayerStore();
@@ -76,8 +77,29 @@ const hasAnyAudioEffectActive = computed(
     settings.songEffectId !== 'off' ||
     player.activeSongEffectId !== 'off' ||
     Boolean(settings.spatialEffectId) ||
-    settings.eqPreset !== 'flat',
+    settings.eqPreset !== 'flat' ||
+    (settings as unknown as { eqMode?: string }).eqMode === 'parametric',
 );
+
+// v2.6 EQ mode (graphic 10-band vs parametric). Contract landed by the
+// settings work; guard so a missing method degrades to a field write.
+type V26EqMode = 'graphic' | 'parametric';
+const v26Settings = settings as unknown as {
+  eqMode?: V26EqMode;
+  setEqMode?: (mode: V26EqMode) => void;
+};
+const eqModeModel = computed<V26EqMode>({
+  get: () => (v26Settings.eqMode === 'parametric' ? 'parametric' : 'graphic'),
+  set: (mode) => {
+    echoSystem.haptic('selection');
+    if (typeof v26Settings.setEqMode === 'function') v26Settings.setEqMode(mode);
+    else v26Settings.eqMode = mode;
+  },
+});
+const eqModeOptions = computed<Array<{ id: V26EqMode; label: string }>>(() => [
+  { id: 'graphic', label: t('audioV26.eqModeGraphic' as never) },
+  { id: 'parametric', label: t('audioV26.eqModeParametric' as never) },
+]);
 
 const displayedQuality = computed<AudioQuality>(() => {
   if (player.currentSong && player.activeStreamQuality) {
@@ -733,7 +755,7 @@ watch(
               data-audio-tab-engine
             >
               <div class="rounded-[20px] bg-[var(--bg-card)] overflow-hidden shadow-xs">
-                <AudioEngineSettingsPanel />
+                <AudioEngineSettingsPanel show-v26 />
               </div>
               <div class="rounded-[16px] bg-[var(--bg-card)] px-3.5 py-2.5 text-[11px] text-[var(--text-secondary)] leading-relaxed shadow-xs">
                 DSP 防干擾已自動啟用：均衡器 512 點精確淨空防削波、幹聲側鏈防響度抽吸，夜聽護耳模式下自動旁路額外響度增益。
@@ -747,7 +769,12 @@ watch(
               :aria-hidden="activeTabIndex !== 3"
               data-audio-tab-eq
             >
+            <div class="rounded-[20px] bg-[var(--bg-card)] px-4 py-3 shadow-xs" data-eq-mode-switch>
+              <SegmentedControl v-model="eqModeModel" :options="eqModeOptions" />
+            </div>
+            <V26AudioPanels v-if="eqModeModel === 'parametric'" section="eq" />
             <div
+              v-else
               class="rounded-[20px] bg-[var(--bg-card)] px-4 py-4 space-y-3.5 shadow-xs"
             >
               <div class="flex items-center justify-between gap-2">

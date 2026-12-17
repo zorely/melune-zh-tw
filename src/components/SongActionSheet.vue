@@ -23,6 +23,9 @@ import iconClock from '@iconify/icons-tabler/clock';
 import iconSun from '@iconify/icons-tabler/sun';
 import iconChevronRight from '@iconify/icons-tabler/chevron-right';
 import iconDevices from '@iconify/icons-tabler/devices';
+import iconEyeOff from '@iconify/icons-tabler/eye-off';
+import iconFolderOff from '@iconify/icons-tabler/folder-off';
+import iconTag from '@iconify/icons-tabler/tag';
 import type { SleepTimerMode } from '@/types/music';
 import { usePlayerStore } from '@/stores/player';
 import { usePlaylistsStore } from '@/stores/playlists';
@@ -30,7 +33,9 @@ import { usePluginsStore } from '@/stores/plugins';
 import { useSettingsStore, type KeepScreenOnMode } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
 import { useConnectStore } from '@/services/sync/meluneConnectService';
-import { useI18n } from '@/i18n';
+import { useI18n, type I18nKey } from '@/i18n';
+import { getLocalFileUri, isLocalSong } from '@/services/playback/localOfflineGuard';
+import { folderOfPath, isHiddenTrack, normalizeLibraryPath, songKeyOf } from '@/utils/libraryManagement';
 import { useDraggableSheet } from '@/composables/useDraggableSheet';
 import { openAlbumFromSong, openArtistProfileFromSong } from '@/services/playback/artistNavigation';
 import { echoSystem } from '@/native/echoSystem';
@@ -43,6 +48,17 @@ const settings = useSettingsStore();
 const ui = useUiStore();
 const connect = useConnectStore();
 const { t } = useI18n();
+
+/** libraryV26.* keys with a zh-TW fallback until messages.ts carries them. */
+function tt(key: string, fallback: string, params?: Record<string, string | number>): string {
+  const text = t(key as I18nKey, params);
+  if (text !== key) return text;
+  let out = fallback;
+  for (const [k, v] of Object.entries(params ?? {})) {
+    out = out.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+  }
+  return out;
+}
 
 const canPushNextToRemote = computed(
   () => Boolean(plugins.hasDeviceConnectCapability && connect.isHostOnline && connect.activeRemoteHost),
@@ -234,6 +250,115 @@ async function copyTitle() {
   await echoSystem.copyToClipboard(`${song.value.title} - ${song.value.artist}`);
   close();
   ui.showToast(t('song.copiedMeta'));
+}
+
+// ---- v2.6 local library actions (hide song/folder, external tag editor) ----
+const isLocal = computed(() => isLocalSong(song.value));
+const localUri = computed(() => getLocalFileUri(song.value));
+
+/**
+ * Folder identity for hiding: the relative folder path attached when the
+ * song was queued from the library panel, else the folder of a real file
+ * path. A MediaStore content:// URI carries no folder, so hiding by folder
+ * is unavailable for those songs (hiding the song itself still works).
+ */
+const localFolderKey = computed(() => {
+  const s = song.value;
+  if (!s) return '';
+  const rel = normalizeLibraryPath(String((s as { relativePath?: string }).relativePath ?? ''));
+  if (rel) return rel;
+  const uri = localUri.value;
+  if (uri.startsWith('/') || /^file:/i.test(uri) || /^[a-zA-Z]:[\\/]/.test(uri)) {
+    return folderOfPath(uri);
+  }
+  return '';
+});
+
+function queueKeysForSong(): Set<string> {
+  const s = song.value;
+  const keys = new Set<string>();
+  if (!s) return keys;
+  for (const candidate of [songKeyOf(s), s.id, s.hash?.toLowerCase(), s.localFilePath, s.resolvedUrl]) {
+    const clean = String(candidate ?? '').trim();
+    if (clean) keys.add(clean);
+  }
+  return keys;
+}
+
+function hideCurrentSong() {
+  const s = song.value;
+  if (!s || !isLocal.value) return;
+  const key = songKeyOf(s);
+  if (!key) return;
+  echoSystem.haptic('medium');
+  settings.hideSong(key);
+  player.removeSongsFromQueueByKeys(queueKeysForSong());
+  close();
+  ui.showToast(tt('libraryV26.hiddenSongToast', '已隱藏《{title}》', { title: s.title }));
+}
+
+function hideCurrentFolder() {
+  const s = song.value;
+  const folder = localFolderKey.value;
+  if (!s || !isLocal.value || !folder) return;
+  echoSystem.haptic('medium');
+  settings.hideFolder(folder);
+  const keys = queueKeysForSong();
+  for (const queued of player.queue) {
+    const rel = normalizeLibraryPath(
+      String((queued as { relativePath?: string }).relativePath ?? ''),
+    ).toLowerCase();
+    const target = normalizeLibraryPath(folder).toLowerCase();
+    if (
+      (rel && (rel === target || rel.startsWith(`${target}/`))) ||
+      isHiddenTrack(queued, { folders: [folder] })
+    ) {
+      keys.add(songKeyOf(queued));
+      if (queued.id) keys.add(queued.id);
+      if (queued.localFilePath) keys.add(queued.localFilePath);
+    }
+  }
+  player.removeSongsFromQueueByKeys(keys);
+  close();
+  ui.showToast(tt('libraryV26.hiddenFolderToast', '已隱藏資料夾「{folder}」', { folder }));
+}
+
+const MIME_BY_EXT: Record<string, string> = {
+  mp3: 'audio/mpeg',
+  flac: 'audio/flac',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  ogg: 'audio/ogg',
+  opus: 'audio/opus',
+  wav: 'audio/wav',
+  aiff: 'audio/aiff',
+  aif: 'audio/aiff',
+  alac: 'audio/mp4',
+  dsf: 'audio/x-dsf',
+  dff: 'audio/x-dff',
+};
+
+async function openExternalTagEditor() {
+  const s = song.value;
+  const uri = localUri.value;
+  if (!s || !isLocal.value || !uri) return;
+  echoSystem.haptic('light');
+  close();
+  const ext = String(s.localFileName ?? uri)
+    .split('.')
+    .pop()
+    ?.toLowerCase() ?? '';
+  try {
+    const res = await echoSystem.openExternalTagEditor(uri, MIME_BY_EXT[ext]);
+    if (!res?.ok) {
+      ui.showToast(
+        res?.error || tt('libraryV26.tagEditorFailed', '無法開啟外部標籤編輯器'),
+        3600,
+      );
+    }
+  } catch (e: any) {
+    ui.showToast(e?.message || tt('libraryV26.tagEditorFailed', '無法開啟外部標籤編輯器'), 3600);
+  }
 }
 </script>
 
@@ -500,6 +625,80 @@ async function copyTitle() {
                 </span>
                 <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
               </button>
+            </div>
+
+            <!-- v2.6 Local Library Actions (local tracks only) -->
+            <div
+              v-if="isLocal"
+              class="rounded-[20px] bg-[var(--bg-card)] border border-[var(--hairline)] overflow-hidden divide-y divide-[var(--hairline)] shadow-xs"
+              data-song-action-library
+            >
+              <button type="button" class="sheet-item am-tap" data-song-action-hide-song @click="hideCurrentSong">
+                <span class="flex items-center gap-2.5 min-w-0">
+                  <span class="sas-row-icon bg-[#64748b]/12 text-[#64748b]">
+                    <Icon :icon="iconEyeOff" class="w-4 h-4" />
+                  </span>
+                  <span class="truncate">{{ tt('libraryV26.hideSong', '隱藏歌曲') }}</span>
+                </span>
+                <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
+              </button>
+              <button
+                type="button"
+                class="sheet-item am-tap disabled:opacity-45"
+                :disabled="!localFolderKey"
+                data-song-action-hide-folder
+                @click="hideCurrentFolder"
+              >
+                <span class="flex items-center gap-2.5 min-w-0">
+                  <span class="sas-row-icon bg-[#64748b]/12 text-[#64748b]">
+                    <Icon :icon="iconFolderOff" class="w-4 h-4" />
+                  </span>
+                  <span class="min-w-0">
+                    <span class="block truncate">{{ tt('libraryV26.hideFolder', '隱藏資料夾') }}</span>
+                    <span v-if="localFolderKey" class="block truncate text-[11px] text-[var(--text-secondary)]">
+                      {{ localFolderKey }}
+                    </span>
+                    <span v-else class="block truncate text-[11px] text-[var(--text-secondary)]">
+                      {{ tt('libraryV26.hideFolderUnavailable', '此歌曲沒有可辨識的資料夾路徑') }}
+                    </span>
+                  </span>
+                </span>
+                <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
+              </button>
+              <button
+                type="button"
+                class="sheet-item am-tap disabled:opacity-45"
+                :disabled="!localUri"
+                data-song-action-tag-editor
+                @click="openExternalTagEditor"
+              >
+                <span class="flex items-center gap-2.5 min-w-0">
+                  <span class="sas-row-icon bg-[#0d9488]/12 text-[#0d9488]">
+                    <Icon :icon="iconTag" class="w-4 h-4" />
+                  </span>
+                  <span class="truncate">{{ tt('libraryV26.externalTagEditor', '外部標籤編輯器') }}</span>
+                </span>
+                <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
+              </button>
+            </div>
+            <div
+              v-else
+              class="rounded-[20px] bg-[var(--bg-card)] border border-[var(--hairline)] px-4 py-3 shadow-xs"
+              data-song-action-library-disabled
+            >
+              <div class="flex items-center gap-2.5 opacity-55">
+                <span class="sas-row-icon bg-[#64748b]/12 text-[#64748b]">
+                  <Icon :icon="iconEyeOff" class="w-4 h-4" />
+                </span>
+                <span class="text-[13px] text-[var(--text-secondary)] leading-snug">
+                  {{
+                    tt(
+                      'libraryV26.localOnlyActions',
+                      '隱藏歌曲、隱藏資料夾與外部標籤編輯器僅適用於本地檔案。',
+                    )
+                  }}
+                </span>
+              </div>
             </div>
 
             <!-- Context-Aware Remove From Current Self-Created Playlist -->

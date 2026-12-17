@@ -197,7 +197,7 @@ describe('MELUNE v2.8.1-beta.3 — Dual-Platform Android & PC Full Polish Regres
     const cargo = read('src-tauri/Cargo.toml');
 
     expect(pkg.version).toBe('2.8.3');
-    expect(gradle).toContain('versionCode 92');
+    expect(gradle).toContain('versionCode 93');
     expect(gradle).toContain('versionName "2.8.3-miyin.2.7"');
     expect(tauriConf.version).toBe('2.8.3');
     expect(cargo).toContain('version = "2.8.3"');

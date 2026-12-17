@@ -35,9 +35,9 @@ import {
 const read = (path: string) => readFileSync(path, 'utf8');
 
 describe('v2.7 version', () => {
-  it('versionCode 92 / 2.7 everywhere', () => {
+  it('versionCode 93 / 2.7 everywhere', () => {
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 92');
+    expect(gradle).toContain('versionCode 93');
     expect(gradle).toContain('versionName "2.8.3-miyin.2.7"');
     expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v2.7');
   });
@@ -273,5 +273,44 @@ describe('v2.7 wiring', () => {
     const tw = read('src/i18n/messages.ts');
     expect(tw).toContain("'v27.bitPerfect': 'Bit-perfect 模式'");
     expect(tw).toContain('一律啟動');
+  });
+});
+
+describe('v2.7 detail polish', () => {
+  it('every v27 setting has a description and empty/error states are localized', async () => {
+    const { zhTW, enUS } = await import('@/i18n/messages');
+    const descKeys = [
+      'v27.usbBufferDesc', 'v27.sampleRateLimitDesc', 'v27.volumeCurveDesc',
+      'v27.volumeStepsDesc', 'v27.separateVolumeDesc', 'v27.releaseOnHomeDesc',
+      'v27.releaseOnFocusLossDesc', 'v27.releaseOnTransientFocusLossDesc',
+      'v27.autoStartOnInsertDesc', 'v27.feedbackDesc', 'v27.force16BitDesc',
+      'v27.crossfeedStrengthDesc', 'v27.crossfeedCutoffDesc', 'v27.balanceDesc',
+      'v27.monoDesc', 'v27.ignoreTheDesc', 'v27.ignoreADesc',
+      'v27.fileNumericSortDesc', 'v27.lastFmEnabledDesc', 'v27.lastFmWifiOnlyDesc',
+      'v27.ttsDesc', 'v27.ttsDelayDesc', 'v27.ttsVolumeDesc', 'v27.ttsVoiceDesc',
+      'v27.ttsDuckingDesc', 'v27.radioDesc', 'v27.settingsDesc',
+      'v27.streamRateDesc', 'v27.networkBufferDesc', 'v27.networkChunkDesc',
+    ] as const;
+    for (const key of descKeys) {
+      expect(zhTW[key], key).toBeTruthy();
+      expect(enUS[key], key).toBeTruthy();
+      expect(enUS[key], key).not.toBe(key);
+    }
+    // No enUS v27 value may be a raw key placeholder.
+    for (const [key, value] of Object.entries(enUS)) {
+      if (key.startsWith('v27.')) expect(value, key).not.toBe(key);
+    }
+    const panel = read('src/components/V27Panels.vue');
+    for (const key of [
+      'v27.radioUrlInvalid', 'v27.radioImportEmpty', 'v27.webdavNotConfigured',
+      'v27.webdavEmpty', 'v27.webdavAuthFailed', 'v27.webdavConnectFailed',
+      'v27.webdavUnsupportedFile', 'v27.upnpEmpty', 'v27.upnpNoResults',
+      'v27.upnpConnectFailed', 'v27.lastFmConnectFailed', 'v27.streamRateRefresh',
+    ]) {
+      expect(panel, key).toContain(key);
+    }
+    // Raw (possibly English) error messages must not reach toasts.
+    expect(panel).not.toContain('showToast(e?.message');
+    expect(panel).not.toContain('showToast(res.error');
   });
 });

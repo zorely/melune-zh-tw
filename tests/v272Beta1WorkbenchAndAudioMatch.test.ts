@@ -277,7 +277,7 @@ describe('v2.7.2-beta.1 Cloud Magic Track Fix, Footer Plugin Actions, 10-Band EQ
     const pkg = JSON.parse(read('package.json')) as { version: string };
     expect(pkg.version).toBe('2.8.3');
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 92');
+    expect(gradle).toContain('versionCode 93');
     expect(gradle).toContain('versionName "2.8.3-miyin.2.7"');
 
     const notes = extractVersionChangelog(read('CHANGELOG.md'), '2.7.2-beta.1');

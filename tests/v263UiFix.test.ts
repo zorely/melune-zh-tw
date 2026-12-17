@@ -152,11 +152,11 @@ describe('v2.6.3 immersive bottom block raised', () => {
   });
 });
 
-describe('v2.6.3 version', () => {
-  it('versionCode 92 / 2.6.3 everywhere', () => {
+describe('v2.7 version (v2.6.3 UI fix retained)', () => {
+  it('versionCode 93 / 2.7 everywhere', () => {
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 92');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.6.3"');
-    expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v2.6.3');
+    expect(gradle).toContain('versionCode 93');
+    expect(gradle).toContain('versionName "2.8.3-miyin.2.7"');
+    expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v2.7');
   });
 });

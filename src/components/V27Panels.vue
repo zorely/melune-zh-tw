@@ -102,7 +102,7 @@ async function connectLastFm() {
     patch({ lastFm: { ...lf, sessionKey, enabled: true } });
     ui.showToast(t('v27.lastFmConnected'));
   } catch (e: any) {
-    ui.showToast(e?.message || t('v27.lastFmNotReady'), 3200);
+    ui.showToast(t('v27.lastFmConnectFailed'), 3200);
   } finally {
     lastFmBusy.value = false;
   }
@@ -110,9 +110,11 @@ async function connectLastFm() {
 
 // ---- TTS ----
 const ttsVoices = ref<string[]>([]);
+const ttsVoicesLoaded = ref(false);
 async function loadTtsVoices() {
   const res = await echoPlayer.listTtsVoices();
   ttsVoices.value = res.voices || [];
+  ttsVoicesLoaded.value = true;
 }
 
 // ---- 電台 ----
@@ -121,7 +123,10 @@ const radioUrl = ref('');
 const radioFileInput = ref<HTMLInputElement | null>(null);
 function addRadio() {
   const url = radioUrl.value.trim();
-  if (!/^https?:\/\//i.test(url)) return;
+  if (!/^https?:\/\//i.test(url)) {
+    ui.showToast(t('v27.radioUrlInvalid'), 3200);
+    return;
+  }
   const station: RadioStation = {
     id: `radio-${Date.now()}`,
     name: radioName.value.trim() || url,
@@ -130,6 +135,7 @@ function addRadio() {
   patch({ radioStations: [...v27.value.radioStations, station] });
   radioName.value = '';
   radioUrl.value = '';
+  ui.showToast(t('v27.radioAdded'));
 }
 function removeRadio(id: string) {
   patch({ radioStations: v27.value.radioStations.filter((s) => s.id !== id) });
@@ -164,6 +170,10 @@ function downloadText(fileName: string, text: string, type: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function exportRadioXml() {
+  if (v27.value.radioStations.length === 0) {
+    ui.showToast(t('v27.radioExportEmpty'), 3200);
+    return;
+  }
   downloadText('miyin-radio.xml', radioStationsToXml(v27.value.radioStations), 'application/xml');
 }
 async function importRadioXml(event: Event) {
@@ -171,8 +181,13 @@ async function importRadioXml(event: Event) {
   const file = input.files?.[0];
   input.value = '';
   if (!file) return;
-  const stations = parseRadioStationsXml(await file.text());
-  if (stations.length) patch({ radioStations: stations });
+  const stations = parseRadioStationsXml(await file.text().catch(() => ''));
+  if (stations.length === 0) {
+    ui.showToast(t('v27.radioImportEmpty'), 3200);
+    return;
+  }
+  patch({ radioStations: stations });
+  ui.showToast(t('v27.radioImported', { count: stations.length }));
 }
 
 // ---- WebDAV ----
@@ -183,9 +198,13 @@ const webDavPath = ref('');
 const webDavEntries = ref<WebDavEntry[]>([]);
 const webDavBusy = ref(false);
 const webDavStack = ref<string[]>([]);
+const webDavBrowsed = ref(false);
 async function browseWebDav(url?: string) {
   const target = url || webDavPath.value || webDavBaseUrl.value;
-  if (!target) return;
+  if (!target.trim()) {
+    ui.showToast(t('v27.webdavNotConfigured'), 3200);
+    return;
+  }
   webDavBusy.value = true;
   try {
     webDavEntries.value = await webDavBrowse(
@@ -193,8 +212,13 @@ async function browseWebDav(url?: string) {
       target,
     );
     webDavPath.value = target;
+    webDavBrowsed.value = true;
   } catch (e: any) {
-    ui.showToast(e?.message || 'WebDAV', 3200);
+    const msg = String(e?.message || '');
+    ui.showToast(
+      /認證|401|403/.test(msg) ? t('v27.webdavAuthFailed') : t('v27.webdavConnectFailed'),
+      3200,
+    );
   } finally {
     webDavBusy.value = false;
   }
@@ -203,7 +227,9 @@ function openWebDavEntry(entry: WebDavEntry) {
   if (entry.isDirectory) {
     webDavStack.value.push(webDavPath.value);
     void browseWebDav(entry.href);
-  } else if (isAudioFileName(entry.name)) {
+  } else if (!isAudioFileName(entry.name)) {
+    ui.showToast(t('v27.webdavUnsupportedFile'), 3200);
+  } else {
     playStream(
       entry.name.replace(/\.[^.]+$/, ''),
       'WebDAV',
@@ -229,13 +255,15 @@ const upnpEntries = ref<UpnpEntry[]>([]);
 const upnpStack = ref<string[]>([]);
 const upnpKeyword = ref('');
 const upnpBusy = ref(false);
+const upnpBrowsed = ref(false);
+const upnpSearched = ref(false);
 async function discoverUpnp() {
   upnpBusy.value = true;
   try {
     const res = await echoPlayer.discoverUpnpServers(4000);
     upnpServers.value = res.servers || [];
     if (!res.ok || upnpServers.value.length === 0) {
-      ui.showToast(res.error || t('v27.upnpNoServers'), 3200);
+      ui.showToast(t('v27.upnpNoServers'), 3200);
     }
   } finally {
     upnpBusy.value = false;
@@ -246,8 +274,10 @@ async function browseUpnp(server: UpnpServerInfo, objectId = '0') {
   upnpBusy.value = true;
   try {
     upnpEntries.value = await upnpBrowse(server.contentDirectoryControlUrl, objectId);
-  } catch (e: any) {
-    ui.showToast(e?.message || 'UPnP', 3200);
+    upnpBrowsed.value = true;
+    upnpSearched.value = false;
+  } catch {
+    ui.showToast(t('v27.upnpConnectFailed'), 3200);
   } finally {
     upnpBusy.value = false;
   }
@@ -269,12 +299,18 @@ function upnpUp() {
 }
 async function searchUpnp() {
   const server = upnpActiveServer.value;
-  if (!server || !upnpKeyword.value.trim()) return;
+  if (!server) return;
+  if (!upnpKeyword.value.trim()) {
+    ui.showToast(t('v27.upnpSearchKeywordEmpty'), 3200);
+    return;
+  }
   upnpBusy.value = true;
   try {
     upnpEntries.value = await upnpSearch(server.contentDirectoryControlUrl, '0', upnpKeyword.value.trim());
-  } catch (e: any) {
-    ui.showToast(e?.message || 'UPnP', 3200);
+    upnpBrowsed.value = true;
+    upnpSearched.value = true;
+  } catch {
+    ui.showToast(t('v27.upnpConnectFailed'), 3200);
   } finally {
     upnpBusy.value = false;
   }
@@ -285,6 +321,7 @@ const settingsFileInput = ref<HTMLInputElement | null>(null);
 function exportSettings() {
   const envelope = buildSettingsExport(settings.exportSnapshot());
   downloadText('miyin-settings.json', JSON.stringify(envelope, null, 2), 'application/json');
+  ui.showToast(t('v27.settingsExported'));
 }
 async function importSettings(event: Event) {
   const input = event.target as HTMLInputElement;
@@ -326,11 +363,18 @@ onMounted(async () => {
   }
 });
 
+const balanceLabel = computed(() => {
+  const b = v27.value.dsp.balance;
+  if (Math.abs(b) < 0.005) return t('v27.balanceCenter');
+  return `${b < 0 ? t('v27.balanceLeft') : t('v27.balanceRight')} ${Math.abs(b).toFixed(2)}`;
+});
+const volumeCurveLabel = (c: number) => (c === 1 ? t('v27.volumeCurveLinear') : c.toFixed(2));
+
 const selectClass =
   'w-full rounded-lg bg-[var(--bg-subtle)] px-3 py-2 text-[13px] text-[var(--text-primary)] outline-none';
 const inputClass = selectClass;
 const labelClass = 'block text-[14px] font-medium text-[var(--text-primary)]';
-const hintClass = 'text-[11px] text-[var(--text-secondary)] leading-relaxed mt-0.5';
+const hintClass = 'block text-[11px] text-[var(--text-secondary)] leading-relaxed mt-0.5';
 const sectionClass = 'px-4 py-3 space-y-3';
 const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
 </script>
@@ -355,7 +399,7 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
           :value="v27.usb.warmupSilenceMs"
           @change="patch({ usb: { ...v27.usb, warmupSilenceMs: Number(($event.target as HTMLSelectElement).value) } })"
         >
-          <option v-for="ms in USB_WARMUP_MS_OPTIONS" :key="ms" :value="ms">{{ ms }} {{ t('v27.ms') }}</option>
+          <option v-for="ms in USB_WARMUP_MS_OPTIONS" :key="ms" :value="ms">{{ ms === 0 ? t('v27.bitPerfectOff') : `${ms} ${t('v27.ms')}` }}</option>
         </select>
         <span :class="hintClass">{{ t('v27.warmupDesc') }}</span>
       </label>
@@ -368,6 +412,7 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
         >
           <option v-for="ms in USB_BUFFER_MS_OPTIONS" :key="ms" :value="ms">{{ ms }} {{ t('v27.ms') }}</option>
         </select>
+        <span :class="hintClass">{{ t('v27.usbBufferDesc') }}</span>
       </label>
       <label class="block">
         <span :class="labelClass">{{ t('v27.sampleRateLimit') }}</span>
@@ -380,6 +425,7 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
             {{ hz === 0 ? t('v27.noLimit') : `${hz / 1000} kHz` }}
           </option>
         </select>
+        <span :class="hintClass">{{ t('v27.sampleRateLimitDesc') }}</span>
       </label>
       <label class="block">
         <span :class="labelClass">{{ t('v27.volumeCurve') }}</span>
@@ -388,8 +434,9 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
           :value="v27.usb.hardwareVolumeCurve"
           @change="patch({ usb: { ...v27.usb, hardwareVolumeCurve: Number(($event.target as HTMLSelectElement).value) } })"
         >
-          <option v-for="c in USB_VOLUME_CURVE_OPTIONS" :key="c" :value="c">{{ c }}</option>
+          <option v-for="c in USB_VOLUME_CURVE_OPTIONS" :key="c" :value="c">{{ volumeCurveLabel(c) }}</option>
         </select>
+        <span :class="hintClass">{{ t('v27.volumeCurveDesc') }}</span>
       </label>
       <label class="block">
         <span :class="labelClass">{{ t('v27.volumeSteps') }}</span>
@@ -400,9 +447,13 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
         >
           <option v-for="s in USB_VOLUME_STEP_OPTIONS" :key="s" :value="s">{{ s }} {{ t('v27.stepsUnit') }}</option>
         </select>
+        <span :class="hintClass">{{ t('v27.volumeStepsDesc') }}</span>
       </label>
       <label class="flex items-center justify-between gap-3 cursor-pointer">
-        <span :class="labelClass">{{ t('v27.separateVolume') }}</span>
+        <span class="min-w-0">
+          <span :class="labelClass">{{ t('v27.separateVolume') }}</span>
+          <span :class="hintClass">{{ t('v27.separateVolumeDesc') }}</span>
+        </span>
         <input
           type="checkbox"
           class="ios-switch shrink-0"
@@ -430,17 +481,20 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
       </template>
       <label
         v-for="item in [
-          { key: 'releaseOnHome', label: t('v27.releaseOnHome') },
-          { key: 'releaseOnAudioFocusLoss', label: t('v27.releaseOnFocusLoss') },
-          { key: 'releaseOnTransientFocusLoss', label: t('v27.releaseOnTransientFocusLoss') },
-          { key: 'autoStartOnInsert', label: t('v27.autoStartOnInsert') },
-          { key: 'feedbackEnabled', label: t('v27.feedback') },
-          { key: 'force16Bit', label: t('v27.force16Bit') },
+          { key: 'releaseOnHome', label: t('v27.releaseOnHome'), desc: t('v27.releaseOnHomeDesc') },
+          { key: 'releaseOnAudioFocusLoss', label: t('v27.releaseOnFocusLoss'), desc: t('v27.releaseOnFocusLossDesc') },
+          { key: 'releaseOnTransientFocusLoss', label: t('v27.releaseOnTransientFocusLoss'), desc: t('v27.releaseOnTransientFocusLossDesc') },
+          { key: 'autoStartOnInsert', label: t('v27.autoStartOnInsert'), desc: t('v27.autoStartOnInsertDesc') },
+          { key: 'feedbackEnabled', label: t('v27.feedback'), desc: t('v27.feedbackDesc') },
+          { key: 'force16Bit', label: t('v27.force16Bit'), desc: t('v27.force16BitDesc') },
         ] as const"
         :key="item.key"
         class="flex items-center justify-between gap-3 cursor-pointer"
       >
-        <span :class="labelClass">{{ item.label }}</span>
+        <span class="min-w-0">
+          <span :class="labelClass">{{ item.label }}</span>
+          <span :class="hintClass">{{ item.desc }}</span>
+        </span>
         <input
           type="checkbox"
           class="ios-switch shrink-0"
@@ -480,29 +534,37 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
       <label class="block">
         <span :class="labelClass">{{ t('v27.crossfeedStrength') }} {{ v27.dsp.crossfeedStrengthDb.toFixed(1) }} dB</span>
         <input
-          type="range" min="1" max="15" step="0.1" class="w-full"
+          type="range" min="1" max="15" step="0.1" class="w-full disabled:opacity-40"
+          :disabled="!v27.dsp.crossfeedEnabled"
           :value="v27.dsp.crossfeedStrengthDb"
           @input="patch({ dsp: { ...v27.dsp, crossfeedStrengthDb: Number(($event.target as HTMLInputElement).value) } })"
         />
+        <span :class="hintClass">{{ t('v27.crossfeedStrengthDesc') }}</span>
       </label>
       <label class="block">
         <span :class="labelClass">{{ t('v27.crossfeedCutoff') }} {{ v27.dsp.crossfeedCutoffHz }} Hz</span>
         <input
-          type="range" min="300" max="2000" step="10" class="w-full"
+          type="range" min="300" max="2000" step="10" class="w-full disabled:opacity-40"
+          :disabled="!v27.dsp.crossfeedEnabled"
           :value="v27.dsp.crossfeedCutoffHz"
           @input="patch({ dsp: { ...v27.dsp, crossfeedCutoffHz: Number(($event.target as HTMLInputElement).value) } })"
         />
+        <span :class="hintClass">{{ t('v27.crossfeedCutoffDesc') }}</span>
       </label>
       <label class="block">
-        <span :class="labelClass">{{ t('v27.balance') }} {{ v27.dsp.balance.toFixed(2) }}</span>
+        <span :class="labelClass">{{ t('v27.balance') }}：{{ balanceLabel }}</span>
         <input
           type="range" min="-1" max="1" step="0.01" class="w-full"
           :value="v27.dsp.balance"
           @input="patch({ dsp: { ...v27.dsp, balance: Number(($event.target as HTMLInputElement).value) } })"
         />
+        <span :class="hintClass">{{ t('v27.balanceDesc') }}</span>
       </label>
       <label class="flex items-center justify-between gap-3 cursor-pointer">
-        <span :class="labelClass">{{ t('v27.mono') }}</span>
+        <span class="min-w-0">
+          <span :class="labelClass">{{ t('v27.mono') }}</span>
+          <span :class="hintClass">{{ t('v27.monoDesc') }}</span>
+        </span>
         <input
           type="checkbox" class="ios-switch shrink-0"
           :checked="v27.dsp.monoEnabled"
@@ -526,7 +588,8 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
       <label class="block">
         <span :class="labelClass">{{ t('v27.replayGainOffset') }} {{ v27.replayGain.offsetDb.toFixed(1) }} dB</span>
         <input
-          type="range" min="-12" max="12" step="0.5" class="w-full"
+          type="range" min="-12" max="12" step="0.5" class="w-full disabled:opacity-40"
+          :disabled="v27.replayGain.mode === 'off'"
           :value="v27.replayGain.offsetDb"
           @input="patch({ replayGain: { ...v27.replayGain, offsetDb: Number(($event.target as HTMLInputElement).value) } })"
         />
@@ -538,7 +601,10 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
     <div :class="sectionClass">
       <div :class="titleClass">{{ t('v27.libraryTitle') }}</div>
       <label class="flex items-center justify-between gap-3 cursor-pointer">
-        <span :class="labelClass">{{ t('v27.ignoreThe') }}</span>
+        <span class="min-w-0">
+          <span :class="labelClass">{{ t('v27.ignoreThe') }}</span>
+          <span :class="hintClass">{{ t('v27.ignoreTheDesc') }}</span>
+        </span>
         <input
           type="checkbox" class="ios-switch shrink-0"
           :checked="v27.library.ignoreTheForArtist"
@@ -546,7 +612,10 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
         />
       </label>
       <label class="flex items-center justify-between gap-3 cursor-pointer">
-        <span :class="labelClass">{{ t('v27.ignoreA') }}</span>
+        <span class="min-w-0">
+          <span :class="labelClass">{{ t('v27.ignoreA') }}</span>
+          <span :class="hintClass">{{ t('v27.ignoreADesc') }}</span>
+        </span>
         <input
           type="checkbox" class="ios-switch shrink-0"
           :checked="v27.library.ignoreAForAlbum"
@@ -564,6 +633,7 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
           <option value="firstNumber">{{ t('v27.fileNumericFirst') }}</option>
           <option value="firstThreeNumbers">{{ t('v27.fileNumericFirstThree') }}</option>
         </select>
+        <span :class="hintClass">{{ t('v27.fileNumericSortDesc') }}</span>
       </label>
       <label class="block">
         <span :class="labelClass">{{ t('v27.metadataEncoding') }}</span>
@@ -589,7 +659,10 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
       <div :class="titleClass">{{ t('v27.lastFmTitle') }}</div>
       <p :class="hintClass">{{ t('v27.lastFmDesc') }}</p>
       <label class="flex items-center justify-between gap-3 cursor-pointer">
-        <span :class="labelClass">{{ t('v27.lastFmEnabled') }}</span>
+        <span class="min-w-0">
+          <span :class="labelClass">{{ t('v27.lastFmEnabled') }}</span>
+          <span :class="hintClass">{{ t('v27.lastFmEnabledDesc') }}</span>
+        </span>
         <input
           type="checkbox" class="ios-switch shrink-0"
           :checked="v27.lastFm.enabled"
@@ -620,12 +693,15 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
         :disabled="lastFmBusy"
         @click="connectLastFm"
       >
-        {{ t('v27.lastFmConnect') }}
+        {{ lastFmBusy ? t('v27.browsing') : t('v27.lastFmConnect') }}
       </button>
       <p v-if="lastFmReady(v27.lastFm)" :class="hintClass">{{ t('v27.lastFmConnected') }}：{{ v27.lastFm.username }}</p>
       <p v-else :class="hintClass">{{ t('v27.lastFmNotReady') }}</p>
       <label class="flex items-center justify-between gap-3 cursor-pointer">
-        <span :class="labelClass">{{ t('v27.lastFmWifiOnly') }}</span>
+        <span class="min-w-0">
+          <span :class="labelClass">{{ t('v27.lastFmWifiOnly') }}</span>
+          <span :class="hintClass">{{ t('v27.lastFmWifiOnlyDesc') }}</span>
+        </span>
         <input
           type="checkbox" class="ios-switch shrink-0"
           :checked="v27.lastFm.wifiOnly"
@@ -637,6 +713,7 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
     <!-- TTS -->
     <div :class="sectionClass">
       <div :class="titleClass">{{ t('v27.ttsTitle') }}</div>
+      <p :class="hintClass">{{ t('v27.ttsDesc') }}</p>
       <label class="block">
         <span :class="labelClass">{{ t('v27.ttsMode') }}</span>
         <select
@@ -651,20 +728,24 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
         </select>
       </label>
       <label class="block">
-        <span :class="labelClass">{{ t('v27.ttsDelay') }} {{ v27.tts.delaySec }}</span>
+        <span :class="labelClass">{{ t('v27.ttsDelay') }} {{ v27.tts.delaySec }} {{ t('v27.secondsUnit') }}</span>
         <input
-          type="range" min="0" max="15" step="0.5" class="w-full"
+          type="range" min="0" max="15" step="0.5" class="w-full disabled:opacity-40"
+          :disabled="v27.tts.mode === 'off'"
           :value="v27.tts.delaySec"
           @input="patch({ tts: { ...v27.tts, delaySec: Number(($event.target as HTMLInputElement).value) } })"
         />
+        <span :class="hintClass">{{ t('v27.ttsDelayDesc') }}</span>
       </label>
       <label class="block">
         <span :class="labelClass">{{ t('v27.ttsVolume') }} {{ v27.tts.volumePercent }}%</span>
         <input
-          type="range" min="0" max="100" step="1" class="w-full"
+          type="range" min="0" max="100" step="1" class="w-full disabled:opacity-40"
+          :disabled="v27.tts.mode === 'off'"
           :value="v27.tts.volumePercent"
           @input="patch({ tts: { ...v27.tts, volumePercent: Number(($event.target as HTMLInputElement).value) } })"
         />
+        <span :class="hintClass">{{ t('v27.ttsVolumeDesc') }}</span>
       </label>
       <label class="block">
         <span :class="labelClass">{{ t('v27.ttsVoice') }}</span>
@@ -677,9 +758,13 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
           <option value="">{{ t('v27.ttsVoiceDefault') }}</option>
           <option v-for="voice in ttsVoices" :key="voice" :value="voice">{{ voice }}</option>
         </select>
+        <span :class="hintClass">{{ ttsVoicesLoaded && ttsVoices.length === 0 ? t('v27.ttsVoiceEmpty') : t('v27.ttsVoiceDesc') }}</span>
       </label>
       <label class="flex items-center justify-between gap-3 cursor-pointer">
-        <span :class="labelClass">{{ t('v27.ttsDucking') }}</span>
+        <span class="min-w-0">
+          <span :class="labelClass">{{ t('v27.ttsDucking') }}</span>
+          <span :class="hintClass">{{ t('v27.ttsDuckingDesc') }}</span>
+        </span>
         <input
           type="checkbox" class="ios-switch shrink-0"
           :checked="v27.tts.ducking"
@@ -691,6 +776,7 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
     <!-- 電台 -->
     <div :class="sectionClass">
       <div :class="titleClass">{{ t('v27.radioTitle') }}</div>
+      <p :class="hintClass">{{ t('v27.radioDesc') }}</p>
       <p v-if="streamStats?.icyTitle" :class="hintClass">
         {{ t('v27.radioNowPlaying') }}：{{ streamStats.icyTitle }}
       </p>
@@ -722,16 +808,17 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
     <div :class="sectionClass">
       <div :class="titleClass">{{ t('v27.webdavTitle') }}</div>
       <p :class="hintClass">{{ t('v27.webdavDesc') }}</p>
-      <input v-model="webDavBaseUrl" :class="inputClass" placeholder="https://dav.example.com/music/" />
-      <input v-model="webDavUsername" :class="inputClass" :placeholder="t('v27.lastFmUsername')" autocomplete="username" />
-      <input v-model="webDavPassword" :class="inputClass" type="password" autocomplete="current-password" placeholder="••••••••" />
+      <input v-model="webDavBaseUrl" :class="inputClass" :placeholder="t('v27.webdavAddress')" inputmode="url" autocomplete="url" />
+      <input v-model="webDavUsername" :class="inputClass" :placeholder="t('v27.webdavUsername')" autocomplete="username" />
+      <input v-model="webDavPassword" :class="inputClass" type="password" autocomplete="current-password" :placeholder="t('v27.webdavPassword')" />
+      <p v-if="!webDavBaseUrl.trim()" :class="hintClass">{{ t('v27.webdavNotConfigured') }}</p>
       <div class="flex gap-2">
         <button
           class="rounded-full bg-[var(--accent)] px-4 py-1.5 text-[13px] font-semibold text-white disabled:opacity-50"
           :disabled="webDavBusy"
           @click="webDavStack = []; browseWebDav(webDavBaseUrl)"
         >
-          {{ t('v27.webdavBrowse') }}
+          {{ webDavBusy ? t('v27.browsing') : t('v27.webdavBrowse') }}
         </button>
         <button v-if="webDavStack.length" class="rounded-full bg-[var(--bg-subtle)] px-4 py-1.5 text-[13px]" @click="webDavUp">
           {{ t('v27.webdavUp') }}
@@ -745,6 +832,9 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
       >
         {{ entry.isDirectory ? '📁' : '♪' }} {{ entry.name }}
       </button>
+      <p v-if="webDavBrowsed && !webDavBusy && webDavEntries.length === 0" :class="hintClass">
+        {{ t('v27.webdavEmpty') }}
+      </p>
     </div>
 
     <!-- UPnP -->
@@ -756,7 +846,7 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
         :disabled="upnpBusy"
         @click="discoverUpnp"
       >
-        {{ t('v27.upnpSearchServers') }}
+        {{ upnpBusy ? t('v27.browsing') : t('v27.upnpSearchServers') }}
       </button>
       <button
         v-for="server in upnpServers"
@@ -785,11 +875,15 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
         {{ entry.isContainer ? '📁' : '♪' }} {{ entry.title }}
         <span v-if="entry.artist" class="text-[11px] text-[var(--text-secondary)]"> — {{ entry.artist }}</span>
       </button>
+      <p v-if="upnpBrowsed && !upnpBusy && upnpEntries.length === 0" :class="hintClass">
+        {{ upnpSearched ? t('v27.upnpNoResults') : t('v27.upnpEmpty') }}
+      </p>
     </div>
 
     <!-- 設定 / 串流 / MQA / 網路 -->
     <div :class="sectionClass">
       <div :class="titleClass">{{ t('v27.settingsTitle') }}</div>
+      <p :class="hintClass">{{ t('v27.settingsDesc') }}</p>
       <div class="flex flex-wrap gap-2">
         <button class="rounded-full bg-[var(--bg-subtle)] px-4 py-1.5 text-[13px]" @click="exportSettings">
           {{ t('v27.settingsExport') }}
@@ -804,11 +898,12 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
       </div>
       <div>
         <span :class="labelClass">{{ t('v27.streamRate') }}</span>
-        <p :class="hintClass">
-          {{ streamStats ? `${streamStats.downloadRateMbps} Mbps · ${t('v27.wifiLinkSpeed')} ${streamStats.wifiLinkSpeedMbps} Mbps` : '—' }}
+        <p :class="hintClass">{{ t('v27.streamRateDesc') }}</p>
+        <p class="text-[13px] text-[var(--text-primary)] tabular-nums mt-0.5">
+          {{ streamStats ? `${streamStats.downloadRateMbps} Mbps · ${t('v27.wifiLinkSpeed')} ${streamStats.wifiLinkSpeedMbps} Mbps` : t('v27.streamRateEmpty') }}
         </p>
         <button class="mt-1 rounded-full bg-[var(--bg-subtle)] px-4 py-1.5 text-[13px]" @click="refreshStreamStats">
-          {{ t('v27.browse') }}
+          {{ t('v27.streamRateRefresh') }}
         </button>
       </div>
       <div>
@@ -820,12 +915,13 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
     <div :class="sectionClass">
       <div :class="titleClass">{{ t('v27.networkTitle') }}</div>
       <label class="block">
-        <span :class="labelClass">{{ t('v27.networkBuffer') }} {{ v27.network.bufferSec }}</span>
+        <span :class="labelClass">{{ t('v27.networkBuffer') }} {{ v27.network.bufferSec }} {{ t('v27.secondsUnit') }}</span>
         <input
           type="range" min="5" max="120" step="1" class="w-full"
           :value="v27.network.bufferSec"
           @input="patch({ network: { ...v27.network, bufferSec: Number(($event.target as HTMLInputElement).value) } })"
         />
+        <span :class="hintClass">{{ t('v27.networkBufferDesc') }}</span>
       </label>
       <label class="block">
         <span :class="labelClass">{{ t('v27.networkChunk') }}</span>
@@ -838,6 +934,7 @@ const titleClass = 'text-[15px] font-bold text-[var(--text-primary)]';
           <option :value="64">64 KB</option>
           <option :value="256">256 KB</option>
         </select>
+        <span :class="hintClass">{{ t('v27.networkChunkDesc') }}</span>
       </label>
       <label class="flex items-center justify-between gap-3 cursor-pointer">
         <span>

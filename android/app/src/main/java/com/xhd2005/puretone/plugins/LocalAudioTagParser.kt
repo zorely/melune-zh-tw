@@ -34,6 +34,19 @@ data class Mp4AudioProbe(
 )
 
 /**
+ * File spec probed from a local file's header (never the decoder output):
+ * actual codec, bit depth (lossless only), sample rate, and the stream
+ * bitrate when the header carries it (MP3 frame header). Zero/null means
+ * unknown — callers must not invent a value.
+ */
+data class LocalAudioSpec(
+    val codec: String? = null,
+    val bitDepth: Int = 0,
+    val sampleRate: Int = 0,
+    val bitrateKbps: Int = 0,
+)
+
+/**
  * Outcome of a direct embedded-cover parse. The three states matter for the
  * cover cache: only [NotPresent] (the container was read cleanly end to end
  * and holds no picture) may be cached as a permanent ".none" miss.
@@ -812,10 +825,15 @@ object LocalAudioTagParser {
         dolbyAtmosSpec = a.dolbyAtmosSpec ?: b.dolbyAtmosSpec,
     )
 
+    /** ALAC bit depths that actually occur in files; anything else is a misparse. */
+    private val VALID_ALAC_BIT_DEPTHS = setOf(16, 20, 24, 32)
+
     private fun parseMp4SampleEntry(bytes: ByteArray, type: String, bodyStart: Int, atomEnd: Int): Mp4AudioProbe {
         // AudioSampleEntry fixed part: reserved6 dataRef2 version2 revision2
         // vendor4 channels2 sampleSize2 compression2 packetSize2 rate4 (16.16).
         if (bodyStart + 28 > atomEnd) return Mp4AudioProbe()
+        val version = ((bytes[bodyStart + 8].toInt() and 0xFF) shl 8) or
+            (bytes[bodyStart + 9].toInt() and 0xFF)
         val sampleSize = ((bytes[bodyStart + 18].toInt() and 0xFF) shl 8) or
             (bytes[bodyStart + 19].toInt() and 0xFF)
         val rateFixed = readBigEndianInt(bytes, bodyStart + 24).toLong() and 0xFFFFFFFFL
@@ -829,8 +847,27 @@ object LocalAudioTagParser {
             "ec-3" -> "E-AC-3"
             else -> "AC-3"
         }
-        if (type == "alac") bitDepth = sampleSize
+        // The stsd sampleSize is only a fallback: encoders routinely write
+        // 16 there for 24-bit ALAC. The 'alac' cookie below is authoritative
+        // and overrides it whenever present.
+        if (type == "alac" && sampleSize in VALID_ALAC_BIT_DEPTHS) bitDepth = sampleSize
+        // QuickTime sound description extensions sit between the fixed part
+        // and the child boxes: version 1 adds 16 bytes, version 2 adds 36
+        // (and pins sampleSize to 16, carrying the real bitsPerChannel in
+        // the extension). Skipping them is required to reach the cookie.
         var pos = bodyStart + 28
+        when (version) {
+            1 -> pos += 16
+            2 -> {
+                // v2 extension: sizeOfStructOnly4 sampleRate8(f64)
+                // numChannels4 always7F0000004 bitsPerChannel4 flags4 …
+                if (type == "alac" && pos + 28 <= atomEnd) {
+                    val bitsPerChannel = readBigEndianInt(bytes, pos + 24)
+                    if (bitsPerChannel in VALID_ALAC_BIT_DEPTHS) bitDepth = bitsPerChannel
+                }
+                pos += 36
+            }
+        }
         while (pos + 8 <= atomEnd) {
             val size32 = readBigEndianInt(bytes, pos).toLong() and 0xFFFFFFFFL
             val childType = String(bytes, pos + 4, 4, StandardCharsets.ISO_8859_1)
@@ -838,12 +875,18 @@ object LocalAudioTagParser {
             val childEnd = minOf(atomEnd.toLong(), pos + size32).toInt()
             val payloadStart = pos + 8
             when (childType) {
-                // 'alac' FullBox: version/flags, then ALACSpecificConfig
-                // cookie (bitDepth at +5, sampleRate last u32).
-                "alac" -> if (childEnd - payloadStart >= 28) {
-                    bitDepth = bytes[payloadStart + 4 + 5].toInt() and 0xFF
-                    val cookieRate = readBigEndianInt(bytes, payloadStart + 4 + 20)
-                    if (cookieRate in 1_000..768_000) sampleRate = cookieRate
+                "alac" -> {
+                    val cookie = parseAlacCookie(bytes, payloadStart, childEnd)
+                    if (cookie != null) {
+                        if (cookie.first in VALID_ALAC_BIT_DEPTHS) bitDepth = cookie.first
+                        if (cookie.second in 1_000..768_000) sampleRate = cookie.second
+                    }
+                }
+                // QuickTime wraps codec config boxes in a 'wave' container.
+                "wave" -> {
+                    val nested = parseMp4SampleEntryChildren(bytes, payloadStart, childEnd)
+                    if (nested.first in VALID_ALAC_BIT_DEPTHS) bitDepth = nested.first
+                    if (nested.second in 1_000..768_000) sampleRate = nested.second
                 }
                 "dec3" -> {
                     val dec3 = parseDec3(bytes, payloadStart, childEnd)
@@ -866,6 +909,49 @@ object LocalAudioTagParser {
             isDolbyAtmos = isAtmos,
             dolbyAtmosSpec = dolbySpec,
         )
+    }
+
+    /** Scans child boxes (e.g. inside 'wave') for an 'alac' cookie. */
+    private fun parseMp4SampleEntryChildren(
+        bytes: ByteArray,
+        start: Int,
+        end: Int,
+    ): Pair<Int, Int> {
+        var pos = start
+        while (pos + 8 <= end) {
+            val size32 = readBigEndianInt(bytes, pos).toLong() and 0xFFFFFFFFL
+            if (size32 < 8L) break
+            val childType = String(bytes, pos + 4, 4, StandardCharsets.ISO_8859_1)
+            val childEnd = minOf(end.toLong(), pos + size32).toInt()
+            if (childType == "alac") {
+                parseAlacCookie(bytes, pos + 8, childEnd)?.let { return it }
+            }
+            pos = (pos + size32).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
+        return 0 to 0
+    }
+
+    /**
+     * ALACSpecificConfig cookie → (bitDepth, sampleRate), or null.
+     * Two layouts occur in the wild: the ISO FullBox form (version/flags
+     * u32 = 0, then the 24-byte config) and a bare 24-byte config written
+     * by some encoders. The config starts with frameLength (typically
+     * 4096, never 0), which disambiguates the two.
+     * Config: frameLength4 compatibleVersion1 bitDepth1 pb1 mb1 kb1
+     * channels1 maxRun2 maxFrameBytes4 avgBitRate4 sampleRate4.
+     */
+    private fun parseAlacCookie(bytes: ByteArray, start: Int, end: Int): Pair<Int, Int>? {
+        val available = end - start
+        if (available < 24) return null
+        val configStart = when {
+            available >= 28 && readBigEndianInt(bytes, start) == 0 -> start + 4
+            readBigEndianInt(bytes, start) != 0 -> start
+            else -> return null
+        }
+        if (configStart + 24 > end) return null
+        val bitDepth = bytes[configStart + 5].toInt() and 0xFF
+        val sampleRate = readBigEndianInt(bytes, configStart + 20)
+        return bitDepth to sampleRate
     }
 
     /** Returns (layout, jocComplexityIndex?) for an EC3SpecificBox payload. */
@@ -1124,6 +1210,210 @@ object LocalAudioTagParser {
     // the authority for those, exactly as before this fallback existed.
     // ---------------------------------------------------------------------
 
+    // ---------------------------------------------------------------------
+    // Local file spec probe (pure / JVM-testable)
+    //
+    // The scan must hand the frontend the file's true spec before
+    // playback: actual codec, bit depth and sample rate. MP4/M4A is
+    // covered by probeMp4Audio above; this covers the header-cheap
+    // formats from the first bytes of the file. Anything not provable
+    // from the header stays 0/null.
+    // ---------------------------------------------------------------------
+
+    /**
+     * Probes [head] (first bytes of the file, 128 KB is plenty) for the
+     * file spec. [formatHint] is the scanner's format label (FLAC, MP3…);
+     * magic bytes win over the hint when they disagree.
+     */
+    fun probeAudioSpecHead(head: ByteArray, formatHint: String): LocalAudioSpec {
+        if (head.size < 16) return LocalAudioSpec()
+        return runCatching {
+            when {
+                head.startsWithAscii("fLaC") -> probeFlacSpec(head)
+                head.startsWithAscii("RIFF") && head.asciiAt(8, 4) == "WAVE" ->
+                    probeWavSpec(head)
+                head.startsWithAscii("FORM") &&
+                    (head.asciiAt(8, 4) == "AIFF" || head.asciiAt(8, 4) == "AIFC") ->
+                    probeAiffSpec(head)
+                head.startsWithAscii("OggS") -> probeOggSpec(head)
+                formatHint == "MP3" || head.startsWithAscii("ID3") -> probeMp3Spec(head)
+                else -> LocalAudioSpec()
+            }
+        }.getOrDefault(LocalAudioSpec())
+    }
+
+    private fun ByteArray.startsWithAscii(prefix: String): Boolean =
+        size >= prefix.length && asciiAt(0, prefix.length) == prefix
+
+    private fun ByteArray.asciiAt(offset: Int, length: Int): String =
+        if (offset + length <= size) {
+            String(this, offset, length, StandardCharsets.ISO_8859_1)
+        } else {
+            ""
+        }
+
+    /** FLAC STREAMINFO: sampleRate 20 bits, channels-1 3, bps-1 5. */
+    private fun probeFlacSpec(head: ByteArray): LocalAudioSpec {
+        // "fLaC" + metadata block header (4) + STREAMINFO (34). The packed
+        // rate/channels/bps field starts at STREAMINFO offset 10.
+        if (head.size < 4 + 4 + 18) return LocalAudioSpec(codec = "FLAC")
+        val blockType = head[4].toInt() and 0x7F
+        if (blockType != 0) return LocalAudioSpec(codec = "FLAC")
+        val p = 4 + 4 + 10
+        val sampleRate = ((head[p].toInt() and 0xFF) shl 12) or
+            ((head[p + 1].toInt() and 0xFF) shl 4) or
+            ((head[p + 2].toInt() and 0xFF) shr 4)
+        val bitDepth = (((head[p + 2].toInt() and 0x01) shl 4) or
+            ((head[p + 3].toInt() and 0xFF) shr 4)) + 1
+        return LocalAudioSpec(
+            codec = "FLAC",
+            bitDepth = if (bitDepth in 4..32) bitDepth else 0,
+            sampleRate = if (sampleRate in 1_000..768_000) sampleRate else 0,
+        )
+    }
+
+    /** WAV 'fmt ' chunk: channels, sampleRate, bitsPerSample. */
+    private fun probeWavSpec(head: ByteArray): LocalAudioSpec {
+        var pos = 12
+        while (pos + 8 <= head.size) {
+            val chunkId = head.asciiAt(pos, 4)
+            val chunkSize = readLittleEndianInt(head, pos + 4).toLong() and 0xFFFFFFFFL
+            val body = pos + 8
+            if (chunkId == "fmt " && body + 16 <= head.size) {
+                val sampleRate = readLittleEndianInt(head, body + 4)
+                val bitDepth = ((head[body + 15].toInt() and 0xFF) shl 8) or
+                    (head[body + 14].toInt() and 0xFF)
+                return LocalAudioSpec(
+                    codec = "WAV",
+                    bitDepth = if (bitDepth in setOf(8, 16, 24, 32, 64)) bitDepth else 0,
+                    sampleRate = if (sampleRate in 1_000..768_000) sampleRate else 0,
+                )
+            }
+            if (chunkSize <= 0L) break
+            pos = (body + chunkSize + (chunkSize and 1L)).toInt()
+            if (pos <= body) break
+        }
+        return LocalAudioSpec(codec = "WAV")
+    }
+
+    /** AIFF COMM chunk: channels, frames, bitsPerSample, rate (80-bit float). */
+    private fun probeAiffSpec(head: ByteArray): LocalAudioSpec {
+        var pos = 12
+        while (pos + 8 <= head.size) {
+            val chunkId = head.asciiAt(pos, 4)
+            val chunkSize = readBigEndianInt(head, pos + 4).toLong() and 0xFFFFFFFFL
+            val body = pos + 8
+            if (chunkId == "COMM" && body + 18 <= head.size) {
+                val bitDepth = ((head[body + 6].toInt() and 0xFF) shl 8) or
+                    (head[body + 7].toInt() and 0xFF)
+                val sampleRate = parseExtendedFloat80(head, body + 8)
+                return LocalAudioSpec(
+                    codec = "AIFF",
+                    bitDepth = if (bitDepth in setOf(8, 16, 24, 32, 64)) bitDepth else 0,
+                    sampleRate = if (sampleRate in 1_000..768_000) sampleRate else 0,
+                )
+            }
+            if (chunkSize <= 0L) break
+            pos = (body + chunkSize + (chunkSize and 1L)).toInt()
+            if (pos <= body) break
+        }
+        return LocalAudioSpec(codec = "AIFF")
+    }
+
+    /** IEEE 754 80-bit extended float (AIFF sample rate) → rounded Int. */
+    private fun parseExtendedFloat80(bytes: ByteArray, offset: Int): Int {
+        if (offset + 10 > bytes.size) return 0
+        val exponent = (((bytes[offset].toInt() and 0x7F) shl 8) or
+            (bytes[offset + 1].toInt() and 0xFF)) - 16383
+        if (exponent < 0 || exponent > 30) return 0
+        var mantissa = 0L
+        for (i in 0 until 8) {
+            mantissa = (mantissa shl 8) or (bytes[offset + 2 + i].toLong() and 0xFF)
+        }
+        // value = mantissa / 2^63 * 2^exponent
+        val shift = 63 - exponent
+        return if (shift in 0..63) (mantissa shr shift).toInt() else 0
+    }
+
+    /** Ogg Vorbis id header / OpusHead: codec + sample rate. */
+    private fun probeOggSpec(head: ByteArray): LocalAudioSpec {
+        val text = String(head, 0, minOf(head.size, 256), StandardCharsets.ISO_8859_1)
+        val vorbisIdx = text.indexOf("\u0001vorbis")
+        if (vorbisIdx >= 0) {
+            // version4 channels1 sampleRate4 (little-endian)
+            val p = vorbisIdx + 7 + 4 + 1
+            if (p + 4 <= head.size) {
+                val sampleRate = readLittleEndianInt(head, p)
+                return LocalAudioSpec(
+                    codec = "OGG",
+                    sampleRate = if (sampleRate in 1_000..768_000) sampleRate else 0,
+                )
+            }
+            return LocalAudioSpec(codec = "OGG")
+        }
+        if (text.contains("OpusHead")) {
+            // Opus always decodes at 48 kHz; the header's input rate is
+            // informational only, so report the real output rate.
+            return LocalAudioSpec(codec = "OPUS", sampleRate = 48_000)
+        }
+        if (text.contains("fLaC") || text.contains("\u007F" + "FLAC")) {
+            return LocalAudioSpec(codec = "FLAC")
+        }
+        return LocalAudioSpec(codec = "OGG")
+    }
+
+    /**
+     * MP3: skip ID3v2, then read the first MPEG audio frame header for
+     * sample rate and bitrate. Xing/Info VBR headers still carry a valid
+     * first-frame header; the scanner's size/duration average is the
+     * fallback when this finds nothing.
+     */
+    private fun probeMp3Spec(head: ByteArray): LocalAudioSpec {
+        var pos = 0
+        if (head.startsWithAscii("ID3") && head.size >= 10) {
+            val tagSize = ((head[6].toInt() and 0x7F) shl 21) or
+                ((head[7].toInt() and 0x7F) shl 14) or
+                ((head[8].toInt() and 0x7F) shl 7) or
+                (head[9].toInt() and 0x7F)
+            pos = 10 + tagSize
+            if (pos >= head.size) return LocalAudioSpec(codec = "MP3")
+        }
+        val limit = minOf(head.size - 4, pos + 64 * 1024)
+        var i = pos
+        while (i <= limit) {
+            val spec = parseMpegFrameHeader(head, i)
+            if (spec != null) return spec
+            i += 1
+        }
+        return LocalAudioSpec(codec = "MP3")
+    }
+
+    private fun parseMpegFrameHeader(head: ByteArray, offset: Int): LocalAudioSpec? {
+        if (offset + 4 > head.size) return null
+        val b0 = head[offset].toInt() and 0xFF
+        val b1 = head[offset + 1].toInt() and 0xFF
+        if (b0 != 0xFF || (b1 and 0xE0) != 0xE0) return null
+        val versionBits = (b1 shr 3) and 0x03 // 3=MPEG1, 2=MPEG2, 0=MPEG2.5
+        val layerBits = (b1 shr 1) and 0x03 // 1=Layer III
+        if (versionBits == 1 || layerBits != 1) return null
+        val b2 = head[offset + 2].toInt() and 0xFF
+        val bitrateIndex = (b2 shr 4) and 0x0F
+        val rateIndex = (b2 shr 2) and 0x03
+        if (bitrateIndex == 0 || bitrateIndex == 15 || rateIndex == 3) return null
+        val bitrateKbps = if (versionBits == 3) {
+            intArrayOf(0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)[bitrateIndex]
+        } else {
+            intArrayOf(0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)[bitrateIndex]
+        }
+        val baseRate = intArrayOf(44_100, 48_000, 32_000)[rateIndex]
+        val sampleRate = when (versionBits) {
+            3 -> baseRate
+            2 -> baseRate / 2
+            else -> baseRate / 4
+        }
+        return LocalAudioSpec(codec = "MP3", sampleRate = sampleRate, bitrateKbps = bitrateKbps)
+    }
+
     /**
      * Cover-cache key version. Bumped to v2 when direct cover parsing
      * landed so ".none" misses cached by the old retriever-only path
@@ -1134,11 +1424,19 @@ object LocalAudioTagParser {
     // container atoms the v2 walk did not recurse into (trak/udta/meta
     // variants in Apple Atmos m4a); bump so cached ".none" misses from the
     // narrower walk are invalidated and re-checked once.
-    const val COVER_CACHE_KEY_VERSION = "v3"
+    // v4 (v2.3): covers were cached as a single 320px JPEG q82 (sampled
+    // decode capped at 480px), which the player page upscaled into a blur.
+    // The cache is now tiered (full-resolution large + 320px thumb); bump
+    // so every blurry v3 image is re-extracted once at full resolution.
+    const val COVER_CACHE_KEY_VERSION = "v4"
 
-    fun coverCacheKey(contentUri: String, sizeBytes: Long): String {
+    fun coverCacheKey(
+        contentUri: String,
+        sizeBytes: Long,
+        version: String = COVER_CACHE_KEY_VERSION,
+    ): String {
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest("$COVER_CACHE_KEY_VERSION|${contentUri}_$sizeBytes".toByteArray(StandardCharsets.UTF_8))
+            .digest("$version|${contentUri}_$sizeBytes".toByteArray(StandardCharsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }.take(20)
     }
 

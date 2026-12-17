@@ -2,6 +2,7 @@ import type { LocalAudioTrackInfo } from '@/native/echoSystem';
 import { echoSystem } from '@/native/echoSystem';
 import { isDesktopRuntime, tauriConvertFileSrc } from '@/platform/runtime';
 import type { AudioQuality, Song } from '@/types/music';
+import { formatQualityPillLabel } from '@/services/playback/hiResBadge';
 
 export const LOCAL_AUDIO_EXTENSIONS = ['flac', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'alac', 'aiff', 'aif', 'ac3', 'eac3', 'mp4', 'dsf', 'dff', 'dsd'] as const;
 const AUDIO_EXT_SET = new Set<string>(LOCAL_AUDIO_EXTENSIONS);
@@ -55,12 +56,22 @@ export function localTrackToSong(track: LocalAudioTrackInfo): Song {
     coverUrl,
     resolvedUrl: track.contentUri,
     resolvedQuality: quality,
-    sourceTag: isLossless ? `本地無損 ${fmt}` : `本地音訊 ${fmt}`,
+    // Actual encoding/spec label when the probe knows it ("ALAC 24位元/48kHz");
+    // generic local tag only as a fallback.
+    sourceTag:
+      formatQualityPillLabel({
+        codec: track.codec || undefined,
+        bitDepth: track.bitDepth || undefined,
+        sampleRate: track.sampleRate || undefined,
+        bitrateKbps: track.bitrateKbps || undefined,
+      }) || (isLossless ? `本地無損 ${fmt}` : `本地音訊 ${fmt}`),
     localFilePath: track.contentUri || undefined,
     localFileName: track.fileName || undefined,
     codec: track.codec || undefined,
     bitDepth: track.bitDepth || undefined,
     sampleRate: track.sampleRate || undefined,
+    bitrateKbps: track.bitrateKbps || undefined,
+    motionCover: track.motionCover || undefined,
     isItunesPurchase: track.isItunesPurchase || undefined,
     isAppleDigitalMaster: track.isAppleDigitalMaster || undefined,
     isDolbyAtmos: track.isDolbyAtmos || undefined,

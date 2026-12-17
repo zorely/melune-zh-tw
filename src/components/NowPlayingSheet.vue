@@ -63,6 +63,7 @@ import { usePluginsStore } from '@/stores/plugins';
 import { useSettingsStore } from '@/stores/settings';
 import { isLocalSong, isRemoteStreamUri } from '@/services/playback/localOfflineGuard';
 import AudioBadges from './AudioBadges.vue';
+import MotionCover from './MotionCover.vue';
 import AlbumMetaLine from './AlbumMetaLine.vue';
 import { useUiStore } from '@/stores/ui';
 import { useNetworkStore } from '@/stores/network';
@@ -107,17 +108,22 @@ function visibleCoverUrl(song: typeof player.currentSong): string {
   return song.coverUrl || '';
 }
 
-// Hi-Res / purchase badges use the actual decoded spec when available,
-// otherwise the local file spec carried on the song (zero network).
-const currentBadgeSpec = computed(() => {
-  const spec = player.activeAudioSpec;
-  if (spec?.codec) return spec;
+// Hi-Res / purchase badges use the actual file spec first (scanner/probe
+// metadata on the song); the decoded-stream spec only fills gaps, since
+// its bit depth is decoder output depth (often 16-bit for a 24-bit file).
+const currentBadgeSpec = computed(() => player.displayAudioSpec);
+
+// Local motion cover: only for the current local track, only when the
+// setting is on. Remote URLs are rejected inside resolveMotionCoverSrc
+// (local zero-network); load failure falls back to the static cover.
+const motionCoverSrc = computed(() => {
   const song = player.currentSong;
-  if (song && (song.codec || song.bitDepth)) {
-    return { codec: song.codec, bitDepth: song.bitDepth, sampleRate: song.sampleRate };
-  }
-  return null;
+  if (!settings.motionCoverEnabled || !song?.motionCover || !isLocalSong(song)) return '';
+  return song.motionCover;
 });
+const motionCoverActive = computed(
+  () => ui.nowPlayingOpen && ui.nowPlayingMode === 'cover' && player.isPlaying,
+);
 
 // Double-buffered pre-decoded cover URL: zero empty gray flash on track switch!
 const { displayedCoverUrl } = useDecodedCover(() => visibleCoverUrl(player.currentSong));
@@ -1903,6 +1909,12 @@ onUnmounted(() => {
                 <Icon :icon="iconMusic" class="w-20 h-20" />
               </div>
 
+              <MotionCover
+                v-if="slotId === centerSlotId && motionCoverSrc"
+                :src="motionCoverSrc"
+                :active="motionCoverActive"
+              />
+
               <div
                 v-if="slotId === centerSlotId"
                 class="np-cover-badges"
@@ -2305,7 +2317,7 @@ onUnmounted(() => {
                   @click.stop="openAudioEffectSheet"
                 >
                   <Icon :icon="iconAdjustments" class="w-3 h-3 shrink-0 opacity-85" />
-                  <span class="truncate">{{ player.sourceTag || t('audio.sheetTitle') }}</span>
+                  <span class="truncate">{{ player.displaySourceTag || t('audio.sheetTitle') }}</span>
                 </button>
                 <span
                   v-if="
@@ -2494,6 +2506,11 @@ onUnmounted(() => {
                   >
                     <Icon :icon="iconMusic" class="w-16 h-16" />
                   </div>
+                  <MotionCover
+                    v-if="motionCoverSrc"
+                    :src="motionCoverSrc"
+                    :active="ui.nowPlayingOpen && player.isPlaying"
+                  />
                   <Transition name="heart-pop">
                     <div v-if="heartBurst" class="heart-burst-overlay">
                       <Icon :icon="iconHeartFilled" class="w-16 h-16 text-[#ff375f] drop-shadow-2xl" />
@@ -2589,12 +2606,12 @@ onUnmounted(() => {
                   <span>{{ fmtTime(displayElapsedMs) }}</span>
                   <div class="flex items-center justify-center gap-1.5 min-w-0">
                     <button
-                      v-if="player.sourceTag"
+                      v-if="player.displaySourceTag"
                       type="button"
                       class="px-2 py-0.5 rounded-[6px] bg-white/14 text-white/90 text-[10px] font-semibold tracking-wide border-0 truncate am-tap"
                       @click.stop="openAudioEffectSheet"
                     >
-                      {{ player.sourceTag }}
+                      {{ player.displaySourceTag }}
                     </button>
                     <button
                       v-if="showChorusJump"

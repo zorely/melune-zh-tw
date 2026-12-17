@@ -1,4 +1,4 @@
-import { convertToTraditional, ensureZhConvertLoaded, isZhConvertReady } from './zhConvert';
+import { convertDomText, ensureZhConvertLoaded, isZhConvertReady } from './zhConvert';
 
 /**
  * Display-layer safety net for the Taiwan Traditional build: remote text the
@@ -23,7 +23,7 @@ function enabled(): boolean {
 function convertCached(text: string): string {
   const hit = cache.get(text);
   if (hit !== undefined) return hit;
-  const out = convertToTraditional(text);
+  const out = convertDomText(text);
   if (cache.size > 4000) cache.clear();
   cache.set(text, out);
   return out;

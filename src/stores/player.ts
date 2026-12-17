@@ -50,10 +50,15 @@ import {
   mayEnrichOnline,
   shouldPrefetchUpcoming,
 } from '@/services/playback/localOfflineGuard';
-import { isHiResSpec } from '@/services/playback/hiResBadge';
+import {
+  formatQualityPillLabel,
+  isGenericQualityTag,
+  isHiResSpec,
+  resolveDisplayAudioSpec,
+} from '@/services/playback/hiResBadge';
 import { resolveEffectiveLocale, translateKey, type I18nKey } from '@/i18n';
 import { fetchLyricsForSong } from '@/services/playback/krcParser';
-import { convertDisplayText, convertToTraditional, ensureZhConvertLoaded, isZhConvertReady, zhConvertVersion } from '@/utils/zhConvert';
+import { convertNameText, convertToTraditional, ensureZhConvertLoaded, isZhConvertReady, zhConvertVersion } from '@/utils/zhConvert';
 import { DEFAULT_APPLE_PALETTE, extractPaletteFromCoverUrl, resolveAccentForeground } from '@/services/playback/coverPalette';
 import { getTrackKey } from '@/services/playback/trackUtils';
 import { pluginRuntime } from '@/services/plugins/pluginRuntime';
@@ -387,16 +392,41 @@ export const usePlayerStore = defineStore('player', () => {
     return queue.value[currentIndex.value] || null;
   });
 
-  // Display-layer title/artist/album (v2.2): Simplified Chinese tags render
-  // as Taiwan Traditional in zh-TW UI (e.g. 无答案/林家谦 -> 無答案/林家謙);
-  // English and other locales pass through. Stored song/tag never mutated.
+  // Display-layer title/artist/album: Simplified Chinese tags render as
+  // Traditional character shapes only (s2t, no phrase conversion) in zh-TW
+  // UI (无答案/林家谦 -> 無答案/林家謙, but 曾比特 stays 曾比特); English
+  // and other locales pass through. Stored song/tag never mutated.
   const displayTextOf = (text: string | undefined): string => {
     void zhConvertVersion.value;
-    return convertDisplayText(text || '', resolveEffectiveLocale(settingsStore.locale));
+    return convertNameText(text || '', resolveEffectiveLocale(settingsStore.locale));
   };
   const currentDisplayTitle = computed(() => displayTextOf(currentSong.value?.title));
   const currentDisplayArtist = computed(() => displayTextOf(currentSong.value?.artist));
   const currentDisplayAlbum = computed(() => displayTextOf(currentSong.value?.album));
+
+  // Actual-spec display: file metadata (song.codec/bitDepth/sampleRate/
+  // bitrateKbps from the scanner/probe) wins over the decoded-stream spec,
+  // whose bit depth is decoder output depth (often 16-bit) and must not
+  // overwrite a 24-bit file. See resolveDisplayAudioSpec.
+  const displayAudioSpec = computed(() =>
+    resolveDisplayAudioSpec(currentSong.value, activeAudioSpec.value, {
+      isLocal: isLocalSong(currentSong.value),
+    }),
+  );
+
+  // Playback-page quality pill: generic tags ("本地無損 ALAC", "無損 FLAC",
+  // "Hi-Res"…) become the actual encoding/spec ("ALAC 24位元/48kHz",
+  // "AAC 48kHz · 256kbps") once a real spec is known. Special tags (song
+  // effects, trial clips, unblock sources) pass through unchanged.
+  const displaySourceTag = computed(() => {
+    const tag = sourceTag.value;
+    if (!isGenericQualityTag(tag)) return tag;
+    const label = formatQualityPillLabel(
+      displayAudioSpec.value,
+      resolveEffectiveLocale(settingsStore.locale),
+    );
+    return label || tag;
+  });
 
   /** Exact next track that `next()` will advance to (honors Shuffle cache, Repeat-One, and Sequence). */
   const upcomingNextSong = computed<Song | null>(() => {
@@ -3313,6 +3343,8 @@ export const usePlayerStore = defineStore('player', () => {
     audioSpectrum,
     playbackSpeed,
     sourceTag,
+    displaySourceTag,
+    displayAudioSpec,
     availableQualities,
     activeStreamQuality,
     qualityCapReason,

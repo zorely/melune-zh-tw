@@ -267,7 +267,7 @@ async function copyTitle() {
               </div>
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5">
-                  <span class="text-[16px] font-bold truncate text-[var(--text-primary)]">{{ song.title }}</span>
+                  <span class="text-[16px] font-bold truncate text-[var(--text-primary)]">{{ player.displayTextOf(song.title) }}</span>
                   <span
                     v-if="song.hashFlac"
                     class="px-1.5 py-0.5 rounded-[5px] bg-[var(--bg-subtle)] text-[9px] font-bold text-[var(--text-secondary)] shrink-0"
@@ -276,7 +276,7 @@ async function copyTitle() {
                   </span>
                 </div>
                 <div class="text-[13px] truncate text-[var(--text-secondary)] mt-0.5">
-                  {{ song.artist }}<template v-if="song.album"> · {{ song.album }}</template>
+                  {{ player.displayTextOf(song.artist) }}<template v-if="song.album"> · {{ player.displayTextOf(song.album) }}</template>
                 </div>
               </div>
               <button

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { convertToTraditional, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
+import { convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 
 export interface AlbumStackItem {
   id: string;
@@ -122,8 +122,8 @@ function sampleSpineColor(item: AlbumStackItem) {
 
 function spineText(item: AlbumStackItem): string {
   void zhConvertVersion.value;
-  const name = convertToTraditional(item.name || '');
-  const artist = convertToTraditional(item.artist || '');
+  const name = convertToTraditionalChars(item.name || '');
+  const artist = convertToTraditionalChars(item.artist || '');
   return artist ? `${name} · ${artist}` : name;
 }
 

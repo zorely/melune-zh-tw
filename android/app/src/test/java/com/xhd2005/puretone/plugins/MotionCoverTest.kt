@@ -1,0 +1,68 @@
+package com.xhd2005.puretone.plugins
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** Album-folder motion-cover candidate selection (v2.3). */
+class MotionCoverTest {
+
+    private fun candidate(name: String, size: Long = 5_000_000L) =
+        MotionCover.Candidate(name, "content://tree/$name", size, 1234L)
+
+    @Test
+    fun coverNamedVideoWinsOverOthers() {
+        val chosen = MotionCover.choose(
+            listOf(candidate("aaa.mp4"), candidate("cover.webm"), candidate("zzz.mp4")),
+        )
+        assertEquals("cover.webm", chosen?.displayName)
+    }
+
+    @Test
+    fun coverNameIsCaseInsensitiveAndMp4Preferred() {
+        val chosen = MotionCover.choose(
+            listOf(candidate("Cover.mov"), candidate("COVER.mp4")),
+        )
+        assertEquals("COVER.mp4", chosen?.displayName)
+    }
+
+    @Test
+    fun otherwiseFirstByExtensionRankThenName() {
+        val chosen = MotionCover.choose(
+            listOf(candidate("b.mov"), candidate("a.webm"), candidate("c.mp4")),
+        )
+        assertEquals("c.mp4", chosen?.displayName)
+        val byName = MotionCover.choose(listOf(candidate("b.mp4"), candidate("a.mp4")))
+        assertEquals("a.mp4", byName?.displayName)
+    }
+
+    @Test
+    fun nonVideosHiddenAndOversizedAreRejected() {
+        assertNull(
+            MotionCover.choose(
+                listOf(
+                    candidate("song.m4a"),
+                    candidate(".hidden.mp4"),
+                    candidate("huge.mp4", MotionCover.MAX_MOTION_COVER_BYTES + 1),
+                    candidate("empty.mp4", 0L),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun cacheFileNameIsStableAndSourceSensitive() {
+        val a = candidate("cover.mp4")
+        assertEquals(MotionCover.cacheFileName(a), MotionCover.cacheFileName(a))
+        assertEquals(true, MotionCover.cacheFileName(a).endsWith(".mp4"))
+        assertNotEquals(
+            MotionCover.cacheFileName(a),
+            MotionCover.cacheFileName(a.copy(sizeBytes = a.sizeBytes + 1)),
+        )
+        assertNotEquals(
+            MotionCover.cacheFileName(a),
+            MotionCover.cacheFileName(a.copy(uri = "content://tree/other")),
+        )
+    }
+}

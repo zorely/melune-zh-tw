@@ -146,6 +146,8 @@ export interface PersistedSettings {
   autoSkipUnplayableEnabled?: boolean;
   /** Local playback zero-network: no online lyrics/cover/matching. Default on. */
   localOfflineModeEnabled?: boolean;
+  /** Local motion cover video on the playing page. Default on. */
+  motionCoverEnabled?: boolean;
 }
 
 const STORAGE_KEY = 'settings.v1';
@@ -221,6 +223,7 @@ const DEFAULTS: PersistedSettings = {
   audioSourcePriority: ['kugou'],
   autoSkipUnplayableEnabled: true,
   localOfflineModeEnabled: true,
+  motionCoverEnabled: true,
 };
 
 export function sanitizeAudioSourcePriority(raw: unknown): string[] {
@@ -461,6 +464,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const audioSourcePriority = ref<string[]>(['kugou']);
   const autoSkipUnplayableEnabled = ref<boolean>(true);
   const localOfflineModeEnabled = ref<boolean>(true);
+  const motionCoverEnabled = ref<boolean>(true);
 
   function getEffectiveAudioSourceOrder(activePluginIds: string[]): string[] {
     const activeSet = new Set(activePluginIds.map((x) => String(x || '').trim()).filter(Boolean));
@@ -859,6 +863,8 @@ export const useSettingsStore = defineStore('settings', () => {
       typeof saved.autoSkipUnplayableEnabled === 'boolean' ? saved.autoSkipUnplayableEnabled : true;
     localOfflineModeEnabled.value =
       typeof saved.localOfflineModeEnabled === 'boolean' ? saved.localOfflineModeEnabled : true;
+    motionCoverEnabled.value =
+      typeof saved.motionCoverEnabled === 'boolean' ? saved.motionCoverEnabled : true;
     if (isDesktopRuntime()) {
       void tauriSystemBridge.setCloseToTray(desktopCloseToTray.value).catch(() => {});
     }
@@ -972,6 +978,7 @@ export const useSettingsStore = defineStore('settings', () => {
       audioSourcePriority,
       autoSkipUnplayableEnabled,
       localOfflineModeEnabled,
+      motionCoverEnabled,
     ],
     () => {
       applyDesktopVisualPrefs();
@@ -1092,6 +1099,7 @@ export const useSettingsStore = defineStore('settings', () => {
       audioSourcePriority: sanitizeAudioSourcePriority(audioSourcePriority.value),
       autoSkipUnplayableEnabled: autoSkipUnplayableEnabled.value,
       localOfflineModeEnabled: localOfflineModeEnabled.value,
+      motionCoverEnabled: motionCoverEnabled.value,
     };
   }
 
@@ -1263,6 +1271,9 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     if (typeof saved.localOfflineModeEnabled === 'boolean') {
       localOfflineModeEnabled.value = saved.localOfflineModeEnabled;
+    }
+    if (typeof saved.motionCoverEnabled === 'boolean') {
+      motionCoverEnabled.value = saved.motionCoverEnabled;
     }
     mobileHiddenTabs.value = [];
     applyThemeClass();
@@ -1497,6 +1508,7 @@ export const useSettingsStore = defineStore('settings', () => {
     audioSourcePriority,
     autoSkipUnplayableEnabled,
     localOfflineModeEnabled,
+    motionCoverEnabled,
     pushPlaybackPolicyToNative,
     getEffectiveAudioSourceOrder,
     moveAudioSourcePriority,

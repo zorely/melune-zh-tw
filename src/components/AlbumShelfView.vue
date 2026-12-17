@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from '@/i18n';
-import { convertToTraditional, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
+import { convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 
 export interface AlbumShelfItem {
   id: string;
@@ -59,11 +59,11 @@ const totalWidth = computed(
 
 const centerName = computed(() => {
   void zhConvertVersion.value;
-  return centerItem.value ? convertToTraditional(centerItem.value.name || '') : '';
+  return centerItem.value ? convertToTraditionalChars(centerItem.value.name || '') : '';
 });
 const centerSub = computed(() => {
   void zhConvertVersion.value;
-  return centerItem.value ? convertToTraditional(subtitleOf(centerItem.value)) : '';
+  return centerItem.value ? convertToTraditionalChars(subtitleOf(centerItem.value)) : '';
 });
 
 function subtitleOf(item: AlbumShelfItem): string {
@@ -72,8 +72,8 @@ function subtitleOf(item: AlbumShelfItem): string {
 
 function spineText(item: AlbumShelfItem): string {
   void zhConvertVersion.value;
-  const name = convertToTraditional(item.name || '');
-  const sub = convertToTraditional(subtitleOf(item));
+  const name = convertToTraditionalChars(item.name || '');
+  const sub = convertToTraditionalChars(subtitleOf(item));
   return sub ? `${name} · ${sub}` : name;
 }
 

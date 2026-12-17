@@ -30,11 +30,19 @@ class Mp4AudioProbeTest {
         byteArrayOf((v shr 24).toByte(), (v shr 16).toByte(), (v shr 8).toByte(), v.toByte())
 
     /** AudioSampleEntry fixed part (28 bytes) + child boxes. */
-    private fun sampleEntry(type: String, channels: Int, sampleSize: Int, rate: Int, children: ByteArray): ByteArray {
+    private fun sampleEntry(
+        type: String,
+        channels: Int,
+        sampleSize: Int,
+        rate: Int,
+        children: ByteArray,
+        version: Int = 0,
+        extension: ByteArray = ByteArray(0),
+    ): ByteArray {
         val body = ByteArrayOutputStream()
         body.write(ByteArray(6)) // reserved
         body.write(u16(1)) // data reference index
-        body.write(u16(0)) // version
+        body.write(u16(version))
         body.write(u16(0)) // revision
         body.write(u32(0)) // vendor
         body.write(u16(channels))
@@ -42,8 +50,23 @@ class Mp4AudioProbeTest {
         body.write(u16(0)) // compression
         body.write(u16(0)) // packet size
         body.write(u32(rate shl 16)) // 16.16 fixed point
+        body.write(extension)
         body.write(children)
         return atom(type, body.toByteArray())
+    }
+
+    /** Bare 24-byte ALACSpecificConfig (no FullBox version/flags). */
+    private fun alacCookie(bitDepth: Int, sampleRate: Int): ByteArray {
+        val cookie = ByteArrayOutputStream()
+        cookie.write(u32(4096)) // frameLength
+        cookie.write(0) // compatible version
+        cookie.write(bitDepth)
+        cookie.write(byteArrayOf(40, 10, 14, 2)) // pb, mb, kb, channels
+        cookie.write(u16(255)) // max run
+        cookie.write(u32(0)) // max frame bytes
+        cookie.write(u32(0)) // avg bit rate
+        cookie.write(u32(sampleRate))
+        return cookie.toByteArray()
     }
 
     private fun mp4(entry: ByteArray, ilstAtoms: ByteArray = ByteArray(0)): ByteArray {
@@ -92,6 +115,73 @@ class Mp4AudioProbeTest {
         assertEquals(96_000, probe.sampleRate)
         assertFalse(probe.isItunesPurchase)
         assertFalse(probe.isDolbyAtmos)
+    }
+
+    @Test
+    fun alacCookieWinsOverStsdSampleSize16() {
+        // The reported bug: 24-bit/48kHz ALAC whose stsd sampleSize says
+        // 16 (common encoder behaviour). The cookie is authoritative.
+        val entry = sampleEntry(
+            "alac", 2, 16, 48_000,
+            atom("alac", u32(0) + alacCookie(24, 48_000)),
+        )
+        val probe = LocalAudioTagParser.probeMp4Audio(mp4(entry))
+        assertEquals("ALAC", probe.codec)
+        assertEquals(24, probe.bitDepth)
+        assertEquals(48_000, probe.sampleRate)
+    }
+
+    @Test
+    fun alacBareCookieWithoutFullBoxHeader() {
+        val entry = sampleEntry(
+            "alac", 2, 16, 48_000,
+            atom("alac", alacCookie(24, 48_000)),
+        )
+        val probe = LocalAudioTagParser.probeMp4Audio(mp4(entry))
+        assertEquals(24, probe.bitDepth)
+        assertEquals(48_000, probe.sampleRate)
+    }
+
+    @Test
+    fun alacQuickTimeVersion1And2SampleEntries() {
+        // Version 1: 16-byte extension before the child boxes.
+        val v1 = sampleEntry(
+            "alac", 2, 16, 48_000,
+            atom("alac", u32(0) + alacCookie(24, 48_000)),
+            version = 1,
+            extension = ByteArray(16),
+        )
+        assertEquals(24, LocalAudioTagParser.probeMp4Audio(mp4(v1)).bitDepth)
+
+        // Version 2: 36-byte extension, sampleSize pinned to 16, real
+        // bitsPerChannel at extension offset 24; cookie still present.
+        val ext = ByteArrayOutputStream()
+        ext.write(u32(72)) // sizeOfStructOnly
+        ext.write(ByteArray(8)) // sampleRate f64
+        ext.write(u32(2)) // numChannels
+        ext.write(u32(0x7F000000)) // always7F000000
+        ext.write(u32(24)) // bitsPerChannel
+        ext.write(u32(0)) // formatSpecificFlags
+        ext.write(u32(0)) // constBytesPerAudioPacket
+        ext.write(u32(0)) // constLPCMFramesPerAudioPacket
+        val v2 = sampleEntry(
+            "alac", 2, 16, 48_000,
+            atom("alac", u32(0) + alacCookie(24, 48_000)),
+            version = 2,
+            extension = ext.toByteArray(),
+        )
+        val probe2 = LocalAudioTagParser.probeMp4Audio(mp4(v2))
+        assertEquals(24, probe2.bitDepth)
+        assertEquals(48_000, probe2.sampleRate)
+    }
+
+    @Test
+    fun alacCookieInsideWaveContainer() {
+        val wave = atom("wave", atom("alac", u32(0) + alacCookie(24, 96_000)))
+        val entry = sampleEntry("alac", 2, 16, 48_000, wave)
+        val probe = LocalAudioTagParser.probeMp4Audio(mp4(entry))
+        assertEquals(24, probe.bitDepth)
+        assertEquals(96_000, probe.sampleRate)
     }
 
     @Test

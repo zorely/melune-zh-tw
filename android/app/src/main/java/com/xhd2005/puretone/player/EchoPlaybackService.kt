@@ -86,6 +86,8 @@ import com.xhd2005.puretone.BuildConfig
 import com.xhd2005.puretone.MainActivity
 import com.xhd2005.puretone.R
 import com.xhd2005.puretone.overlay.DesktopLyricsOverlayManager
+import com.xhd2005.puretone.plugins.LocalAudioTagParser
+import com.xhd2005.puretone.plugins.Mp4AudioProbe
 import com.xhd2005.puretone.widget.PureToneWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,6 +99,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.nio.ByteBuffer
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.cos
@@ -572,13 +576,100 @@ class EchoPlaybackService : MediaLibraryService() {
         }
     }
 
-    private fun mapPcmEncodingToBitDepth(pcmEncoding: Int, codec: String): Int {
+    private fun mapPcmEncodingToBitDepth(pcmEncoding: Int): Int {
         return when (pcmEncoding) {
             C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN -> 24
             C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN, C.ENCODING_PCM_FLOAT -> 32
             C.ENCODING_PCM_16BIT, C.ENCODING_PCM_16BIT_BIG_ENDIAN -> 16
             C.ENCODING_PCM_8BIT -> 8
-            else -> if (codec == "FLAC" || codec == "ALAC" || codec == "WAV" || codec == "PCM") 16 else 0
+            // Unknown is reported as unknown. The old fallback hardcoded
+            // 16 for ALAC/FLAC/WAV, which is exactly how a 24-bit ALAC
+            // file showed "16-bit" in the panel: the MP4 extractor leaves
+            // pcmEncoding unset for ALAC, so every ALAC track hit it.
+            else -> 0
+        }
+    }
+
+    // True file spec for local ALAC tracks, probed from the moov 'alac'
+    // cookie (the extractor Format carries neither bit depth nor, above
+    // 65 535 Hz, a trustworthy sample rate). Keyed by track URL.
+    private val alacProbeCache = ConcurrentHashMap<String, Mp4AudioProbe>()
+    private val alacProbeInFlight = ConcurrentHashMap.newKeySet<String>()
+
+    private fun isLocalTrackUrl(url: String): Boolean =
+        url.startsWith("content://") || url.startsWith("file://") ||
+            (url.startsWith("/") && !url.startsWith("//"))
+
+    /**
+     * Returns the cached ALAC probe for [url], kicking off an async probe
+     * (and a spec re-emit) on first sight. Local files only — a remote
+     * stream must never trigger extra fetches for telemetry.
+     */
+    private fun alacProbeForUrl(url: String, player: ExoPlayer): Mp4AudioProbe? {
+        alacProbeCache[url]?.let { return it }
+        if (!alacProbeInFlight.add(url)) return null
+        val seqAtStart = currentTrackSeq
+        serviceScope.launch {
+            val probe = runCatching { probeLocalMp4(url) }.getOrNull()
+            alacProbeInFlight.remove(url)
+            if (probe != null && (probe.bitDepth > 0 || probe.sampleRate > 0)) {
+                alacProbeCache[url] = probe
+                mainHandler.post {
+                    // Only re-emit if this track is still the active one.
+                    if (currentTrackSeq == seqAtStart &&
+                        decks.getOrNull(activeDeckIndex)?.currentEntry?.url == url
+                    ) {
+                        emitActiveAudioSpecFromPlayer(player)
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    /** Random-access moov probe of a local content:// or file track. */
+    private fun probeLocalMp4(url: String): Mp4AudioProbe {
+        val uri = Uri.parse(url)
+        val pfd = when (uri.scheme?.lowercase()) {
+            "content" -> contentResolver.openFileDescriptor(uri, "r")
+            "file" -> uri.path?.let { path ->
+                runCatching {
+                    android.os.ParcelFileDescriptor.open(
+                        File(path),
+                        android.os.ParcelFileDescriptor.MODE_READ_ONLY,
+                    )
+                }.getOrNull()
+            }
+            else -> runCatching {
+                android.os.ParcelFileDescriptor.open(
+                    File(url),
+                    android.os.ParcelFileDescriptor.MODE_READ_ONLY,
+                )
+            }.getOrNull()
+        } ?: return Mp4AudioProbe()
+        return pfd.use {
+            FileInputStream(it.fileDescriptor).use { fis ->
+                val channel = fis.channel
+                val fileSize = runCatching { channel.size() }.getOrDefault(0L)
+                LocalAudioTagParser.probeMp4Audio(fileSize) { offset, length ->
+                    runCatching {
+                        channel.position(offset)
+                        val buf = ByteArray(length)
+                        val bb = ByteBuffer.wrap(buf)
+                        var total = 0
+                        while (total < length) {
+                            val n = channel.read(bb)
+                            if (n <= 0) break
+                            total += n
+                        }
+                        when {
+                            total <= 0 -> null
+                            total < length -> buf.copyOf(total)
+                            else -> buf
+                        }
+                    }.getOrNull()
+                }
+            }
         }
     }
 
@@ -599,7 +690,7 @@ class EchoPlaybackService : MediaLibraryService() {
             val fmt = chosen ?: player.audioFormat ?: return
             val codec = mapFormatToCodec(fmt)
             if (codec.isBlank()) return
-            val sampleRate = if (fmt.sampleRate != Format.NO_VALUE && fmt.sampleRate > 0) fmt.sampleRate else 0
+            var sampleRate = if (fmt.sampleRate != Format.NO_VALUE && fmt.sampleRate > 0) fmt.sampleRate else 0
             val channels = if (fmt.channelCount != Format.NO_VALUE && fmt.channelCount > 0) fmt.channelCount else 2
             val rawBr = when {
                 fmt.bitrate != Format.NO_VALUE && fmt.bitrate > 0 -> fmt.bitrate
@@ -607,7 +698,23 @@ class EchoPlaybackService : MediaLibraryService() {
                 else -> 0
             }
             val bitrateKbps = if (rawBr > 0) (rawBr + 500) / 1000 else 0
-            val bitDepth = mapPcmEncodingToBitDepth(fmt.pcmEncoding, codec)
+            var bitDepth = mapPcmEncodingToBitDepth(fmt.pcmEncoding)
+            if (codec == "ALAC") {
+                // The panel spec must be the file's true spec: extractor
+                // pcmEncoding is unset for ALAC and the FFmpeg renderer
+                // outputs PCM16/float only (no 24-bit mode exists in the
+                // Jellyfin build; float output would bypass the DSP chain
+                // in DefaultAudioSink), so neither says "24-bit". The
+                // 'alac' cookie does. Probe local files only.
+                val url = decks.getOrNull(activeDeckIndex)?.currentEntry?.url.orEmpty()
+                if (url.isNotEmpty() && isLocalTrackUrl(url)) {
+                    val probe = alacProbeForUrl(url, player)
+                    if (probe != null) {
+                        if (probe.bitDepth > 0) bitDepth = probe.bitDepth
+                        if (probe.sampleRate > 0) sampleRate = probe.sampleRate
+                    }
+                }
+            }
             val snap = AudioSpecSnapshot(
                 codec = codec,
                 sampleRate = sampleRate,

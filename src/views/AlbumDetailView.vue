@@ -19,7 +19,7 @@ import { isDesktopUiMode } from '@/platform/runtime';
 import SongRow from '@/components/SongRow.vue';
 import AlbumMetaLine from '@/components/AlbumMetaLine.vue';
 import { useCoverTheme } from '@/composables/useCoverTheme';
-import { convertToTraditional, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
+import { convertToTraditional, convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 const DesktopPlaylistHero = defineAsyncComponent(() => import('@/desktop/DesktopPlaylistHero.vue'));
 const DesktopSongTable = defineAsyncComponent(() => import('@/desktop/DesktopSongTable.vue'));
 
@@ -45,12 +45,12 @@ const scrollTop = ref(0);
 // exactly as-is, Simplified characters become Taiwan Traditional.
 const displayTitle = computed(() => {
   void zhConvertVersion.value;
-  return convertToTraditional(album.value?.name || fallbackName.value || 'Album');
+  return convertToTraditionalChars(album.value?.name || fallbackName.value || 'Album');
 });
 const displayCover = computed(() => album.value?.coverUrl || fallbackCover.value || '');
 const displayArtist = computed(() => {
   void zhConvertVersion.value;
-  return convertToTraditional(album.value?.artist || fallbackArtist.value || '');
+  return convertToTraditionalChars(album.value?.artist || fallbackArtist.value || '');
 });
 const displayIntro = computed(() => {
   void zhConvertVersion.value;

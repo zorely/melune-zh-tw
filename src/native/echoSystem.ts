@@ -100,6 +100,9 @@ export interface LocalAudioTrackInfo {
   codec?: string;
   bitDepth?: number;
   sampleRate?: number;
+  bitrateKbps?: number;
+  /** Motion-cover video URI (content:// or file path) from the album folder. */
+  motionCover?: string;
   isItunesPurchase?: boolean;
   isAppleDigitalMaster?: boolean;
   isDolbyAtmos?: boolean;

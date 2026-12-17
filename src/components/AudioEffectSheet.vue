@@ -30,7 +30,8 @@ import { useSettingsStore } from '@/stores/settings';
 import { usePlayerStore } from '@/stores/player';
 import { useUiStore } from '@/stores/ui';
 import { useNetworkStore } from '@/stores/network';
-import { useI18n } from '@/i18n';
+import { resolveEffectiveLocale, useI18n } from '@/i18n';
+import { formatQualityPillLabel } from '@/services/playback/hiResBadge';
 import { useDraggableSheet } from '@/composables/useDraggableSheet';
 import { echoSystem } from '@/native/echoSystem';
 import {
@@ -85,14 +86,11 @@ const displayedQuality = computed<AudioQuality>(() => {
   return settings.quality;
 });
 
-const activeDecodedSpecText = computed(() => {
-  const sp = player.activeAudioSpec;
-  if (!sp || !sp.codec) return '';
-  const sr = sp.sampleRate ? `${(sp.sampleRate / 1000).toFixed(sp.sampleRate % 1000 === 0 ? 0 : 1)} kHz` : '';
-  const bits = sp.bitDepth ? `${sp.bitDepth}-bit` : '';
-  const kbps = sp.bitrateKbps ? `${sp.bitrateKbps} kbps` : '';
-  return [sp.codec, [sr, bits].filter(Boolean).join(' / '), kbps].filter(Boolean).join(' · ');
-});
+// Actual file spec first (scanner/probe metadata); decoded-stream spec
+// only fills gaps — its bit depth is decoder output depth, not the file's.
+const activeDecodedSpecText = computed(() =>
+  formatQualityPillLabel(player.displayAudioSpec, resolveEffectiveLocale(settings.locale)),
+);
 
 function isQualityAvailableForCurrentSong(q: AudioQuality): boolean {
   if (!player.currentSong) return true;

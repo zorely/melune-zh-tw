@@ -44,10 +44,17 @@ export interface Song {
   resolvedHeaders?: Record<string, string>;
   /** Desktop local filesystem path for wireless LAN transfer */
   localFilePath?: string;
-  /** Actual file/decoded spec when known (local scan or probe); badge use only. */
+  /** Actual file spec when known (local scan/probe metadata, not decoder output). */
   codec?: string;
   bitDepth?: number;
   sampleRate?: number;
+  bitrateKbps?: number;
+  /**
+   * Local motion cover: playable URI (content:// or file path) of a video
+   * found next to the album files by the Android scanner. Local only —
+   * never a remote URL (local playback stays zero-network).
+   */
+  motionCover?: string;
   /** iTunes purchase-atom evidence in the file (codec layer detection). */
   isItunesPurchase?: boolean;
   /** Apple Digital Master file-atom evidence; never inferred from purchase alone. */

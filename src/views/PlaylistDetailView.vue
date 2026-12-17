@@ -45,7 +45,7 @@ import { echoSystem } from '@/native/echoSystem';
 import SongRow from '@/components/SongRow.vue';
 import PlaylistCover from '@/components/PlaylistCover.vue';
 import { useCoverTheme } from '@/composables/useCoverTheme';
-import { convertToTraditional, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
+import { convertToTraditional, convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 
 const route = useRoute();
 const router = useRouter();
@@ -245,7 +245,7 @@ const themeCover = computed(
 const { themeStyle } = useCoverTheme(themeCover);
 const displayName = computed(() => {
   void zhConvertVersion.value;
-  return convertToTraditional(name.value);
+  return convertToTraditionalChars(name.value);
 });
 const displayIntro = computed(() => {
   void zhConvertVersion.value;
@@ -253,7 +253,7 @@ const displayIntro = computed(() => {
 });
 const displayCreator = computed(() => {
   void zhConvertVersion.value;
-  return storePlaylist.value?.creator ? convertToTraditional(storePlaylist.value.creator) : '';
+  return storePlaylist.value?.creator ? convertToTraditionalChars(storePlaylist.value.creator) : '';
 });
 
 watch(

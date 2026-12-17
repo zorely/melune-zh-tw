@@ -1041,6 +1041,24 @@ async function handleCopyDiagnostics() {
         />
       </label>
 
+      <!-- Local motion cover video on the playing page -->
+      <label class="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer" data-motion-cover-setting>
+        <div class="min-w-0">
+          <div class="text-[14px] font-medium text-[var(--text-primary)] leading-snug">
+            {{ t('settings.motionCoverTitle') }}
+          </div>
+          <div class="text-[11px] text-[var(--text-secondary)] leading-snug mt-0.5">
+            {{ t('settings.motionCoverSub') }}
+          </div>
+        </div>
+        <input
+          v-model="settings.motionCoverEnabled"
+          type="checkbox"
+          class="ios-switch shrink-0"
+          data-motion-cover-toggle
+        />
+      </label>
+
       <!-- Default Landscape Stage Mode -->
       <div
         v-if="landscapeDefaultModeOptions.length > 0"

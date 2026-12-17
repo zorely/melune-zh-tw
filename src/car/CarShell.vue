@@ -734,6 +734,11 @@ async function loadLocalMusic() {
     coverUrl: t.coverUrl || '',
     resolvedUrl: t.contentUri,
     sourceTag: t.format ? `本地 ${t.format}` : '本地音訊',
+    codec: t.codec || undefined,
+    bitDepth: t.bitDepth || undefined,
+    sampleRate: t.sampleRate || undefined,
+    bitrateKbps: t.bitrateKbps || undefined,
+    motionCover: t.motionCover || undefined,
   }));
 }
 

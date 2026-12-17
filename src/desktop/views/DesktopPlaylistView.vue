@@ -37,7 +37,7 @@ import { useDesktopDownloadStore } from '../desktopDownloadStore';
 import { useDesktopStore } from '../desktopState';
 import { findPlaylistDuplicates } from '../playlistUtils';
 import { useCoverTheme } from '@/composables/useCoverTheme';
-import { convertToTraditional, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
+import { convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 
 defineOptions({ name: 'DesktopPlaylistView' });
 
@@ -175,7 +175,7 @@ const themeCover = computed(() => heroCover.value || fallbackCovers.value[0] || 
 const { themeStyle } = useCoverTheme(themeCover);
 const displayName = computed(() => {
   void zhConvertVersion.value;
-  return convertToTraditional(name.value);
+  return convertToTraditionalChars(name.value);
 });
 
 const sortLabel = computed(() => {

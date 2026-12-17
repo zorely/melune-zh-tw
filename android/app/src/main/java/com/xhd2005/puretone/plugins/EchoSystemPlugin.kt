@@ -207,7 +207,14 @@ private object SensitiveKvCipher {
     name = "EchoSystem",
     permissions = [
         Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
-        Permission(strings = [Manifest.permission.READ_MEDIA_AUDIO], alias = "audioMedia"),
+        // READ_MEDIA_VIDEO rides along so the local scan can find album
+        // motion-cover videos in the same folders; audio alone still
+        // grants the scan (video denial only disables motion covers).
+        Permission(
+            strings = [Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO],
+            alias = "audioMedia",
+        ),
+        Permission(strings = [Manifest.permission.READ_MEDIA_VIDEO], alias = "videoMedia"),
         Permission(strings = [Manifest.permission.READ_EXTERNAL_STORAGE], alias = "legacyStorage"),
         Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"),
         Permission(strings = [Manifest.permission.CAMERA], alias = "camera"),
@@ -957,11 +964,23 @@ class EchoSystemPlugin : Plugin() {
         return ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
     }
 
+    /** Video read access for album motion covers; legacy storage covers it pre-33. */
+    private fun isLocalVideoPermissionGranted(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return isLocalAudioPermissionGranted()
+        }
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_MEDIA_VIDEO,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     @PluginMethod
     fun checkLocalAudioPermission(call: PluginCall) {
         call.resolve(
             JSObject()
                 .put("granted", isLocalAudioPermissionGranted())
+                .put("videoGranted", isLocalVideoPermissionGranted())
                 .put("apiLevel", Build.VERSION.SDK_INT),
         )
     }
@@ -969,6 +988,15 @@ class EchoSystemPlugin : Plugin() {
     @PluginMethod
     fun requestLocalAudioPermission(call: PluginCall) {
         if (isLocalAudioPermissionGranted()) {
+            // Existing installs granted audio before motion covers existed:
+            // ask for video once here. Denial is fine — the scan proceeds
+            // without motion covers and SAF folders still provide them.
+            if (!isLocalVideoPermissionGranted() &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            ) {
+                requestPermissionForAlias("videoMedia", call, "localAudioPermissionCallback")
+                return
+            }
             call.resolve(JSObject().put("granted", true))
             return
         }
@@ -1623,6 +1651,83 @@ class EchoSystemPlugin : Plugin() {
         probe.dolbyAtmosSpec?.let { trackObj.put("dolbyAtmosSpec", it) }
     }
 
+    /**
+     * Writes the file's true spec into a scan track object: actual codec
+     * (never the M4A/MP4 container label), bit depth, sample rate and
+     * bitrateKbps, so lossy/lossless labels are right before playback.
+     * MP4-family spec comes from [applyMp4Probe]; other formats from a
+     * bounded header probe. bitrateKbps is the size/duration average
+     * (embedded cover bytes excluded when known), which is the honest
+     * figure for VBR and close enough for CBR labelling.
+     */
+    private fun applyLocalAudioSpec(
+        trackObj: JSObject,
+        contentUri: String,
+        sizeBytes: Long,
+        format: String,
+        durationSec: Int,
+        coverFilePath: String,
+    ) {
+        if (!trackObj.has("codec")) {
+            val spec = probeAudioSpecForUri(contentUri, format)
+            if (spec.codec != null) trackObj.put("codec", spec.codec)
+            if (spec.bitDepth > 0 && !trackObj.has("bitDepth")) {
+                trackObj.put("bitDepth", spec.bitDepth)
+            }
+            if (spec.sampleRate > 0 && !trackObj.has("sampleRate")) {
+                trackObj.put("sampleRate", spec.sampleRate)
+            }
+            if (spec.bitrateKbps > 0) trackObj.put("bitrateKbps", spec.bitrateKbps)
+            // Format labels that already name a codec (FLAC/MP3/AAC/…)
+            // are the codec; M4A/MP4 are containers and stay unclaimed
+            // when the moov probe could not identify the stream.
+            if (!trackObj.has("codec") && format != "M4A" && format != "MP4") {
+                trackObj.put("codec", format)
+            }
+        }
+        if (!trackObj.has("bitrateKbps") && durationSec > 0 && sizeBytes > 0L) {
+            var audioBytes = sizeBytes
+            if (coverFilePath.isNotEmpty()) {
+                val coverBytes = runCatching { File(coverFilePath).length() }.getOrDefault(0L)
+                // Embedded art inflates the average (a 1 MB cover on a
+                // 320 kbps track reads as ~364 kbps); subtract it when it
+                // is a plausible fraction of the file.
+                if (coverBytes in 1 until sizeBytes / 2) audioBytes -= coverBytes
+            }
+            val kbps = ((audioBytes * 8L) / (durationSec.toLong() * 1000L)).toInt()
+            if (kbps > 0) trackObj.put("bitrateKbps", kbps)
+        }
+    }
+
+    /** Bounded header probe (first 128 KB) for non-MP4 local formats. */
+    private fun probeAudioSpecForUri(contentUri: String, format: String): LocalAudioSpec {
+        if (format == "M4A" || format == "MP4" || format == "ALAC" || format == "AAC") {
+            return LocalAudioSpec()
+        }
+        return runCatching {
+            val uri = Uri.parse(contentUri)
+            val input = context.contentResolver.openInputStream(uri)
+                ?: return LocalAudioSpec()
+            input.use { ins ->
+                val head = ByteArray(128 * 1024)
+                var total = 0
+                while (total < head.size) {
+                    val n = ins.read(head, total, head.size - total)
+                    if (n <= 0) break
+                    total += n
+                }
+                if (total <= 0) {
+                    LocalAudioSpec()
+                } else {
+                    LocalAudioTagParser.probeAudioSpecHead(
+                        if (total == head.size) head else head.copyOf(total),
+                        format,
+                    )
+                }
+            }
+        }.getOrDefault(LocalAudioSpec())
+    }
+
     private data class MediaStoreAudioInfo(
         val dataPath: String,
         val relativePath: String,
@@ -1923,6 +2028,11 @@ class EchoSystemPlugin : Plugin() {
             val folderStats = LinkedHashMap<String, LocalFolderStat>()
             val seenDedupeKeys = HashSet<String>()
             val coverBackfillPending = ArrayList<CoverBackfillItem>()
+            // Album motion covers: one shared copy budget for the whole
+            // scan (MediaStore + SAF), and the MediaStore tracks grouped
+            // by folder so a folder video can be attached after the walk.
+            val motionCopyBudget = MotionCopyBudget()
+            val mediaStoreTrackFolders = ArrayList<Pair<JSObject, String>>()
             var count = 0
             if (mediaGranted) {
                 try {
@@ -2119,13 +2229,29 @@ class EchoSystemPlugin : Plugin() {
                             if (coverFilePath.isNotEmpty()) {
                                 trackObj.put("coverFilePath", coverFilePath)
                             }
+                            if (coverResolution.coverThumbFilePath.isNotEmpty()) {
+                                trackObj.put("coverThumbFilePath", coverResolution.coverThumbFilePath)
+                            }
                             applyMp4Probe(trackObj, format, probeMp4AudioForUri(contentUri, sizeBytes, format))
+                            applyLocalAudioSpec(
+                                trackObj, contentUri, sizeBytes, format,
+                                resolvedDurationSec, coverFilePath,
+                            )
                             tracks.put(trackObj)
+                            mediaStoreTrackFolders.add(trackObj to relPath)
                             count += 1
                         }
                     }
                 } catch (_: Exception) {
                     // Return partial/empty gracefully on OEM MediaStore quirks
+                }
+                // Attach album-folder motion-cover videos (MediaStore
+                // video index). Best-effort: no video permission or no
+                // video in the folder simply leaves tracks without one.
+                if (mediaStoreTrackFolders.isNotEmpty()) {
+                    runCatching {
+                        applyMediaStoreMotionCovers(mediaStoreTrackFolders, motionCopyBudget)
+                    }
                 }
             }
 
@@ -2156,6 +2282,7 @@ class EchoSystemPlugin : Plugin() {
                     excludeRecordings = excludeRecordings,
                     excludeFolders = excludeFolders,
                     coverBackfillPending = coverBackfillPending,
+                    motionCopyBudget = motionCopyBudget,
                 )
             }
 
@@ -2198,6 +2325,7 @@ class EchoSystemPlugin : Plugin() {
         excludeRecordings: Boolean,
         excludeFolders: List<String>,
         coverBackfillPending: MutableList<CoverBackfillItem>,
+        motionCopyBudget: MotionCopyBudget,
     ): Int {
         var count = currentCount
         var safAdded = 0
@@ -2233,6 +2361,13 @@ class EchoSystemPlugin : Plugin() {
                 if (android.os.SystemClock.elapsedRealtime() > deadlineMs) break
                 val (docId, curRelPath, depth) = queue.removeFirst()
                 val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+                // Motion cover for this folder: candidates and the tracks
+                // they will attach to, resolved once the folder is listed.
+                // The persisted tree grant already covers the video file;
+                // only its URI is recorded here, content is copied once
+                // into the app cache by resolveMotionCoverPath.
+                val dirMotionCandidates = ArrayList<MotionCover.Candidate>()
+                val dirTrackObjs = ArrayList<JSObject>()
                 try {
                     context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
                         val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
@@ -2268,6 +2403,20 @@ class EchoSystemPlugin : Plugin() {
                                     }
                                     queue.addLast(Triple(childDocId, subRel, depth + 1))
                                 }
+                                continue
+                            }
+
+                            if (MotionCover.isMotionCoverCandidate(displayName, sizeBytes)) {
+                                dirMotionCandidates.add(
+                                    MotionCover.Candidate(
+                                        displayName = displayName,
+                                        uri = DocumentsContract
+                                            .buildDocumentUriUsingTree(treeUri, childDocId)
+                                            .toString(),
+                                        sizeBytes = sizeBytes,
+                                        lastModifiedMs = lastMod,
+                                    ),
+                                )
                                 continue
                             }
 
@@ -2345,10 +2494,27 @@ class EchoSystemPlugin : Plugin() {
                             if (safCoverPath.isNotEmpty()) {
                                 safTrackObj.put("coverFilePath", safCoverPath)
                             }
+                            if (safResolution.coverThumbFilePath.isNotEmpty()) {
+                                safTrackObj.put("coverThumbFilePath", safResolution.coverThumbFilePath)
+                            }
                             applyMp4Probe(safTrackObj, format, probeMp4AudioForUri(docUri, sizeBytes, format))
+                            applyLocalAudioSpec(
+                                safTrackObj, docUri, sizeBytes, format,
+                                (safMerged.durationMs / 1000L).toInt(), safCoverPath,
+                            )
                             tracks.put(safTrackObj)
+                            dirTrackObjs.add(safTrackObj)
                             count += 1
                             safAdded += 1
+                        }
+                    }
+                    if (dirTrackObjs.isNotEmpty() && dirMotionCandidates.isNotEmpty()) {
+                        val chosen = MotionCover.choose(dirMotionCandidates)
+                        if (chosen != null) {
+                            val motionPath = resolveMotionCoverPath(chosen, motionCopyBudget)
+                            if (motionPath.isNotEmpty()) {
+                                for (obj in dirTrackObjs) obj.put("motionCover", motionPath)
+                            }
                         }
                     }
                 } catch (_: Exception) {
@@ -2356,6 +2522,184 @@ class EchoSystemPlugin : Plugin() {
             }
         }
         return count
+    }
+
+    /** Per-scan motion-cover copy budget (shared MediaStore + SAF). */
+    private class MotionCopyBudget {
+        var copiedBytes: Long = 0L
+        fun tryReserve(bytes: Long): Boolean {
+            if (copiedBytes + bytes > MotionCover.MAX_SCAN_COPY_BYTES) return false
+            copiedBytes += bytes
+            return true
+        }
+    }
+
+    /**
+     * Resolves a motion-cover candidate to a playable local file path,
+     * copying it into cacheDir/motion_covers on first sight. The WebView
+     * cannot play content:// (the SAF/MediaStore grant never reaches the
+     * renderer), so the frontend receives a bare file path and plays it
+     * through Capacitor.convertFileSrc, same as coverFilePath. Cache hits
+     * read no file content; copies are size-capped per file and per scan.
+     * Returns "" when unavailable (denied, oversized, budget exhausted).
+     */
+    private fun resolveMotionCoverPath(
+        candidate: MotionCover.Candidate,
+        budget: MotionCopyBudget,
+    ): String {
+        if (!MotionCover.isMotionCoverCandidate(candidate.displayName, candidate.sizeBytes)) {
+            return ""
+        }
+        val dir = File(context.applicationContext.cacheDir, "motion_covers").apply { mkdirs() }
+        val target = File(dir, MotionCover.cacheFileName(candidate))
+        if (target.isFile && target.length() == candidate.sizeBytes) {
+            return target.absolutePath
+        }
+        if (!budget.tryReserve(candidate.sizeBytes)) return ""
+        return runCatching {
+            pruneMotionCoverCache(dir)
+            val tmp = File(dir, target.name + ".tmp")
+            val input = context.contentResolver.openInputStream(Uri.parse(candidate.uri))
+                ?: return ""
+            input.use { ins ->
+                FileOutputStream(tmp).use { out ->
+                    val buf = ByteArray(256 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = ins.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > MotionCover.MAX_MOTION_COVER_BYTES) {
+                            tmp.delete()
+                            return ""
+                        }
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
+            if (tmp.length() <= 0L) {
+                tmp.delete()
+                return ""
+            }
+            moveIntoPlace(tmp, target)
+            target.absolutePath
+        }.getOrDefault("")
+    }
+
+    /** Keeps the motion-cover cache from growing without bound. */
+    private fun pruneMotionCoverCache(dir: File) {
+        runCatching {
+            val files = dir.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") }
+                ?: return
+            var total = files.sumOf { it.length() }
+            if (total <= 1024L * 1024L * 1024L) return
+            for (file in files.sortedBy { it.lastModified() }) {
+                if (total <= 768L * 1024L * 1024L) break
+                total -= file.length()
+                file.delete()
+            }
+        }
+    }
+
+    /**
+     * Attaches motionCover to MediaStore tracks whose folder contains a
+     * video. Queries only the folders that produced tracks (chunked IN
+     * selection on RELATIVE_PATH), never reads video content beyond the
+     * one cache copy per folder. Requires READ_MEDIA_VIDEO on API 33+;
+     * without it this is a no-op and SAF folders still provide covers.
+     */
+    private fun applyMediaStoreMotionCovers(
+        trackFolders: List<Pair<JSObject, String>>,
+        budget: MotionCopyBudget,
+    ) {
+        if (!isLocalVideoPermissionGranted()) return
+        val folders = trackFolders.map { it.second }.distinct()
+            .filter { it.isNotBlank() && it != "根目錄" }
+        if (folders.isEmpty()) return
+        val candidatesByFolder = HashMap<String, MutableList<MotionCover.Candidate>>()
+        val useRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        val cols = mutableListOf(
+            MediaStore.Video.Media._ID,
+            MediaStore.Video.Media.DISPLAY_NAME,
+            MediaStore.Video.Media.SIZE,
+            MediaStore.Video.Media.DATE_MODIFIED,
+        )
+        if (useRelativePath) {
+            cols.add(MediaStore.Video.Media.RELATIVE_PATH)
+        } else {
+            @Suppress("DEPRECATION")
+            cols.add(MediaStore.Video.Media.DATA)
+        }
+        // Chunked to stay well under SQLite variable limits.
+        for (chunk in folders.chunked(100)) {
+            val selection: String?
+            val selectionArgs: Array<String>?
+            if (useRelativePath) {
+                // MediaStore stores RELATIVE_PATH with a trailing slash;
+                // match both spellings.
+                val variants = chunk.flatMap { listOf(it, "$it/") }
+                selection = "${MediaStore.Video.Media.RELATIVE_PATH} IN " +
+                    variants.joinToString(",", "(", ")") { "?" }
+                selectionArgs = variants.toTypedArray()
+            } else {
+                selection = null
+                selectionArgs = null
+            }
+            context.contentResolver.query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                cols.toTypedArray(),
+                selection,
+                selectionArgs,
+                null,
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(MediaStore.Video.Media._ID)
+                val nameIdx = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
+                val sizeIdx = cursor.getColumnIndex(MediaStore.Video.Media.SIZE)
+                val modIdx = cursor.getColumnIndex(MediaStore.Video.Media.DATE_MODIFIED)
+                val pathIdx = cursor.getColumnIndex(
+                    if (useRelativePath) {
+                        MediaStore.Video.Media.RELATIVE_PATH
+                    } else {
+                        @Suppress("DEPRECATION")
+                        MediaStore.Video.Media.DATA
+                    },
+                )
+                var rows = 0
+                while (cursor.moveToNext() && rows < 5000) {
+                    rows += 1
+                    val name = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
+                    val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx).coerceAtLeast(0L) else 0L
+                    if (!MotionCover.isMotionCoverCandidate(name, size)) continue
+                    val rawPath = if (pathIdx >= 0) cursor.getString(pathIdx).orEmpty() else ""
+                    val folder = extractRelativeAudioFolderPath(rawPath, useRelativePath)
+                    if (folder !in chunk) continue
+                    val id = if (idIdx >= 0) cursor.getLong(idIdx) else continue
+                    val modifiedSec = if (modIdx >= 0) cursor.getLong(modIdx).coerceAtLeast(0L) else 0L
+                    candidatesByFolder.getOrPut(folder) { ArrayList() }.add(
+                        MotionCover.Candidate(
+                            displayName = name,
+                            uri = ContentUris.withAppendedId(
+                                MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id,
+                            ).toString(),
+                            sizeBytes = size,
+                            lastModifiedMs = modifiedSec * 1000L,
+                        ),
+                    )
+                }
+            }
+            if (!useRelativePath) break // legacy path scanned the whole index once
+        }
+        if (candidatesByFolder.isEmpty()) return
+        val pathByFolder = HashMap<String, String>()
+        for ((folder, candidates) in candidatesByFolder) {
+            val chosen = MotionCover.choose(candidates) ?: continue
+            val path = resolveMotionCoverPath(chosen, budget)
+            if (path.isNotEmpty()) pathByFolder[folder] = path
+        }
+        if (pathByFolder.isEmpty()) return
+        for ((trackObj, folder) in trackFolders) {
+            pathByFolder[folder]?.let { trackObj.put("motionCover", it) }
+        }
     }
 
     private fun readCachedAudioTags(tagsFile: File): ExtractedAudioTags? {
@@ -2383,11 +2727,14 @@ class EchoSystemPlugin : Plugin() {
     }
 
     private data class LocalCoverResolution(
+        /** Full-resolution cover for the player page. */
         val coverFilePath: String,
-        val tags: ExtractedAudioTags?,
-        val didExtractFresh: Boolean,
+        /** 320px cover for lists; falls back to [coverFilePath] when absent. */
+        val coverThumbFilePath: String = "",
+        val tags: ExtractedAudioTags? = null,
+        val didExtractFresh: Boolean = false,
         /** True when the scan budget cut extraction off; queue for backfill. */
-        val coverPending: Boolean,
+        val coverPending: Boolean = false,
     )
 
     private fun resolveLocalAudioCoverAndTags(
@@ -2398,36 +2745,48 @@ class EchoSystemPlugin : Plugin() {
         needTags: Boolean,
         allowFreshExtract: Boolean,
     ): LocalCoverResolution {
-        if (contentUri.isBlank()) return LocalCoverResolution("", null, false, false)
-        // v2 key: invalidates ".none" misses cached by the retriever-only
-        // path, which permanently hid covers it failed to read.
+        if (contentUri.isBlank()) return LocalCoverResolution("")
+        // v4 key: tiered cache (full-resolution large + 320px thumb).
+        // Bumping from v3 invalidates the old single 320px JPEGs that the
+        // player page upscaled into a blur; they are re-extracted once.
+        // Tags keep their v3 key so the bump does not force a tag rescan.
         val key = LocalAudioTagParser.coverCacheKey(contentUri, sizeBytes)
         val imgFile = File(coverDir, "$key.jpg")
+        val thumbFile = File(coverDir, "$key.thumb.jpg")
         val missFile = File(coverDir, "$key.none")
-        val tagsFile = File(coverDir, "$key.tags.json")
+        val tagsKey = LocalAudioTagParser.coverCacheKey(contentUri, sizeBytes, version = "v3")
+        val tagsFile = File(coverDir, "$tagsKey.tags.json")
 
         val hasCachedCover = imgFile.isFile && imgFile.length() > 128L
         val coverKnown = hasCachedCover || missFile.isFile
         val cachedTags = readCachedAudioTags(tagsFile)
         val tagsKnown = !needTags || cachedTags != null
         val cachedCoverPath = if (hasCachedCover) imgFile.absolutePath else ""
+        val cachedThumbPath = when {
+            thumbFile.isFile && thumbFile.length() > 128L -> thumbFile.absolutePath
+            else -> cachedCoverPath
+        }
 
         if (coverKnown && tagsKnown) {
-            return LocalCoverResolution(cachedCoverPath, cachedTags, false, false)
+            return LocalCoverResolution(cachedCoverPath, cachedThumbPath, cachedTags)
         }
         if (!allowFreshExtract) {
             // Scan budget exhausted: caller queues this track for the
             // background backfill instead of dropping its cover forever.
-            return LocalCoverResolution(cachedCoverPath, cachedTags, false, coverPending = true)
+            return LocalCoverResolution(
+                cachedCoverPath, cachedThumbPath, cachedTags, coverPending = true,
+            )
         }
 
         val uri = try {
             Uri.parse(contentUri)
         } catch (_: Exception) {
-            return LocalCoverResolution(cachedCoverPath, cachedTags, false, false)
+            return LocalCoverResolution(cachedCoverPath, cachedThumbPath, cachedTags)
         }
 
-        var bmp: Bitmap? = null
+        // Original embedded picture bytes, kept undecoded so the large
+        // tier can store them at full resolution without a re-encode.
+        var coverBytes: ByteArray? = null
         var extractedTitle = ""
         var extractedArtist = ""
         var extractedAlbum = ""
@@ -2441,8 +2800,11 @@ class EchoSystemPlugin : Plugin() {
             if (!coverKnown) {
                 val embedded = retriever.embeddedPicture
                 if (embedded != null && embedded.size > 64) {
-                    bmp = decodeCoverBitmap(embedded)
-                    if (bmp == null) sawUndecodableCover = true
+                    if (coverImageBounds(embedded) != null) {
+                        coverBytes = embedded
+                    } else {
+                        sawUndecodableCover = true
+                    }
                 }
             }
             if (!tagsKnown || !coverKnown) {
@@ -2472,11 +2834,14 @@ class EchoSystemPlugin : Plugin() {
         // when the retriever found no picture: on real devices it misses
         // covers that are plainly in the file (notably ALAC/M4A).
         var directParse: EmbeddedCoverResult = EmbeddedCoverResult.Unreadable
-        if (!coverKnown && bmp == null) {
+        if (!coverKnown && coverBytes == null) {
             directParse = extractEmbeddedCoverForUri(uri, sizeBytes)
             if (directParse is EmbeddedCoverResult.Found) {
-                bmp = decodeCoverBitmap(directParse.bytes)
-                if (bmp == null) sawUndecodableCover = true
+                if (coverImageBounds(directParse.bytes) != null) {
+                    coverBytes = directParse.bytes
+                } else {
+                    sawUndecodableCover = true
+                }
             }
         }
 
@@ -2515,16 +2880,20 @@ class EchoSystemPlugin : Plugin() {
         writeCachedAudioTags(tagsFile, finalTags)
 
         var resolvedCoverPath = cachedCoverPath
+        var resolvedThumbPath = cachedThumbPath
         if (!coverKnown) {
-            if (bmp == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            var thumbBmp: Bitmap? = null
+            if (coverBytes == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 try {
-                    bmp = context.applicationContext.contentResolver.loadThumbnail(uri, Size(320, 320), null)
+                    // System thumbnail is only 320px: both tiers share it.
+                    thumbBmp = context.applicationContext.contentResolver
+                        .loadThumbnail(uri, Size(320, 320), null)
                 } catch (_: Exception) {
                     // No system thumbnail is not evidence the file is
                     // unreadable; it does not block the miss decision.
                 }
             }
-            if (bmp == null) {
+            if (coverBytes == null && thumbBmp == null) {
                 // Cache a permanent ".none" miss only when the direct
                 // parse cleanly determined there is no embedded picture.
                 // Read failures, truncation, malformed tags and
@@ -2541,42 +2910,124 @@ class EchoSystemPlugin : Plugin() {
                     }
                 }
             } else {
-                try {
-                    val scaled = if (bmp.width > 320 || bmp.height > 320) {
-                        val ratio = 320f / maxOf(bmp.width, bmp.height).toFloat()
-                        val w = (bmp.width * ratio).toInt().coerceAtLeast(1)
-                        val h = (bmp.height * ratio).toInt().coerceAtLeast(1)
-                        Bitmap.createScaledBitmap(bmp, w, h, true).also {
-                            if (it !== bmp) bmp.recycle()
-                        }
-                    } else {
-                        bmp
-                    }
-                    val tmpFile = File(coverDir, "$key.tmp")
-                    FileOutputStream(tmpFile).use { fos ->
-                        scaled.compress(Bitmap.CompressFormat.JPEG, 82, fos)
-                    }
-                    scaled.recycle()
-                    if (imgFile.exists()) imgFile.delete()
-                    if (!tmpFile.renameTo(imgFile)) {
-                        tmpFile.copyTo(imgFile, overwrite = true)
-                        tmpFile.delete()
-                    }
+                val written = writeTieredCoverCache(
+                    coverDir = coverDir,
+                    key = key,
+                    imgFile = imgFile,
+                    thumbFile = thumbFile,
+                    coverBytes = coverBytes,
+                    thumbBitmap = thumbBmp,
+                )
+                thumbBmp?.recycle()
+                if (written) {
                     if (missFile.exists()) missFile.delete()
                     resolvedCoverPath = imgFile.absolutePath
-                } catch (_: Exception) {
-                    try {
-                        bmp.recycle()
-                    } catch (_: Exception) {
-                    }
+                    resolvedThumbPath = thumbFile.absolutePath
                 }
             }
         }
-        return LocalCoverResolution(resolvedCoverPath, finalTags, true, false)
+        return LocalCoverResolution(
+            resolvedCoverPath, resolvedThumbPath, finalTags, didExtractFresh = true,
+        )
     }
 
-    /** Sampled decode of embedded cover bytes (max dimension ~480px). */
-    private fun decodeCoverBitmap(bytes: ByteArray): Bitmap? {
+    /** (width, height) of encoded image bytes without decoding pixels. */
+    private fun coverImageBounds(bytes: ByteArray): Pair<Int, Int>? {
+        if (bytes.isEmpty()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        return if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+            bounds.outWidth to bounds.outHeight
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Writes the tiered cover cache: [imgFile] at (near) original
+     * resolution for the player page, [thumbFile] at 320px for lists.
+     * A JPEG within sane bounds is stored byte-for-byte (no decode, no
+     * re-encode loss); oversized or non-JPEG art is sampled down to at
+     * most 1600px and re-encoded once at q90, which keeps scan memory
+     * bounded (~10 MB transient bitmap worst case) while staying sharp
+     * on a phone-sized player page.
+     */
+    private fun writeTieredCoverCache(
+        coverDir: File,
+        key: String,
+        imgFile: File,
+        thumbFile: File,
+        coverBytes: ByteArray?,
+        thumbBitmap: Bitmap?,
+    ): Boolean {
+        return runCatching {
+            val largeTmp = File(coverDir, "$key.tmp")
+            val thumbTmp = File(coverDir, "$key.thumb.tmp")
+            if (coverBytes != null) {
+                val bounds = coverImageBounds(coverBytes) ?: return false
+                val maxDim = maxOf(bounds.first, bounds.second)
+                val isJpeg = coverBytes.size > 3 &&
+                    coverBytes[0] == 0xFF.toByte() && coverBytes[1] == 0xD8.toByte()
+                if (isJpeg && maxDim <= 2048 && coverBytes.size <= 4 * 1024 * 1024) {
+                    largeTmp.writeBytes(coverBytes)
+                } else {
+                    val bmp = decodeCoverBitmap(coverBytes, maxDimension = 1600)
+                        ?: return false
+                    try {
+                        FileOutputStream(largeTmp).use { fos ->
+                            bmp.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+                        }
+                    } finally {
+                        bmp.recycle()
+                    }
+                }
+                val thumb = decodeCoverBitmap(coverBytes, maxDimension = 480)
+                    ?: return false
+                try {
+                    writeScaledJpeg(thumb, 320, 82, thumbTmp)
+                } finally {
+                    thumb.recycle()
+                }
+            } else if (thumbBitmap != null) {
+                writeScaledJpeg(thumbBitmap, 320, 82, largeTmp)
+                largeTmp.copyTo(thumbTmp, overwrite = true)
+            } else {
+                return false
+            }
+            moveIntoPlace(largeTmp, imgFile)
+            moveIntoPlace(thumbTmp, thumbFile)
+            imgFile.isFile && imgFile.length() > 128L
+        }.getOrDefault(false)
+    }
+
+    private fun writeScaledJpeg(source: Bitmap, maxDimension: Int, quality: Int, out: File) {
+        val scaled = if (source.width > maxDimension || source.height > maxDimension) {
+            val ratio = maxDimension.toFloat() / maxOf(source.width, source.height).toFloat()
+            val w = (source.width * ratio).toInt().coerceAtLeast(1)
+            val h = (source.height * ratio).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(source, w, h, true)
+        } else {
+            source
+        }
+        try {
+            FileOutputStream(out).use { fos ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, quality, fos)
+            }
+        } finally {
+            if (scaled !== source) scaled.recycle()
+        }
+    }
+
+    private fun moveIntoPlace(tmpFile: File, target: File) {
+        if (target.exists()) target.delete()
+        if (!tmpFile.renameTo(target)) {
+            tmpFile.copyTo(target, overwrite = true)
+            tmpFile.delete()
+        }
+    }
+
+    /** Sampled decode of embedded cover bytes (max dimension ~[maxDimension]px). */
+    private fun decodeCoverBitmap(bytes: ByteArray, maxDimension: Int): Bitmap? {
         if (bytes.isEmpty()) return null
         return runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -2584,7 +3035,7 @@ class EchoSystemPlugin : Plugin() {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             var sample = 1
             val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
-            while (maxDim / sample > 480) {
+            while (maxDim / sample > maxDimension) {
                 sample *= 2
             }
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }

@@ -21,6 +21,8 @@ export interface LyricPalette {
   subRgb: string;
   /** CSS colours for DOM lyric surfaces (live single-line lyric). */
   activeCss: string;
+  /** 封面主色的亮色變體：即時歌詞已唱段用，深底保持對比可讀。 */
+  highlightCss: string;
   upcomingCss: string;
   subCss: string;
 }
@@ -31,6 +33,7 @@ const FALLBACK: LyricPalette = {
   inactiveRgb: '255, 255, 255',
   subRgb: '255, 255, 255',
   activeCss: 'rgba(255, 255, 255, 0.96)',
+  highlightCss: 'rgba(255, 255, 255, 0.98)',
   upcomingCss: 'rgba(255, 255, 255, 0.42)',
   subCss: 'rgba(255, 255, 255, 0.62)',
 };
@@ -64,6 +67,9 @@ export function lyricPaletteFromCover(palette?: CoverPalette | null): LyricPalet
     inactiveRgb: rgbString(inactive),
     subRgb: rgbString(sub),
     activeCss: `rgba(${rgbString(active)}, 0.98)`,
+    // 主色亮色變體（L=0.78、彩度保留）：沉浸深底上仍有足夠對比，
+    // 顏色明顯跟著專輯主色走，不只是近白微 tint。
+    highlightCss: `rgba(${rgbString(highlight)}, 0.98)`,
     upcomingCss: `rgba(${rgbString(inactive)}, 0.45)`,
     subCss: `rgba(${rgbString(sub)}, 0.72)`,
   };

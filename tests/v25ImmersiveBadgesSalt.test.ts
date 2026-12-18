@@ -66,8 +66,8 @@ describe('v2.5 lyric palette (item 3)', () => {
 
 describe('v2.5 wiring', () => {
   const np = read('src/components/NowPlayingSheet.vue');
-  it('immersive: no drag pill, volume hidden in immersive cover, chrome auto-hide', () => {
-    expect(np).toContain('data-np-drag-pill');
+  it('immersive: no drag pill anywhere, chrome auto-hide', () => {
+    expect(np).not.toContain('data-np-drag-pill');
     expect(np).toContain('immersiveChromeHidden');
     expect(np).toContain('data-np-live-lyric-romanization');
     expect(np).toContain('data-np-live-lyric-translation');

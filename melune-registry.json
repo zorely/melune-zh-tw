@@ -4,7 +4,7 @@
   "name": "弥音 · MELUNE 官方社区扩展源",
   "maintainer": "Hayden Xue (@HaydenXue)",
   "description": "面向 MELUNE v2.5.0+（melune-ext/v1）的獨立開源擴充套件倉庫，全部外掛均附帶強制 SHA-256 校驗。",
-  "homepage": "https://github.com/zorely/melune-zh-tw/tree/plugins",
+  "homepage": "https://github.com/zorely/miyin/tree/plugins",
   "updatedAt": "2026-12-17",
   "plugins": [
     {
@@ -35,7 +35,7 @@
         "ui.panel",
         "player.control"
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/zorely/melune-zh-tw/plugins/plugins/melune-audio-match/index.js"
+      "downloadUrl": "https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-audio-match/index.js"
     },
     {
       "protocol": "melune-ext/v1",
@@ -67,7 +67,7 @@
         "device.connect",
         "player.control"
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/zorely/melune-zh-tw/plugins/plugins/melune-connect/index.js"
+      "downloadUrl": "https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-connect/index.js"
     },
     {
       "protocol": "melune-ext/v1",
@@ -97,7 +97,7 @@
         "ios",
         "desktop"
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/zorely/melune-zh-tw/plugins/plugins/melune-daily-checkin/index.js"
+      "downloadUrl": "https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-daily-checkin/index.js"
     },
     {
       "protocol": "melune-ext/v1",
@@ -126,7 +126,7 @@
         "ui.panel",
         "landscape.stage"
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/zorely/melune-zh-tw/plugins/plugins/melune-folia/index.js"
+      "downloadUrl": "https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-folia/index.js"
     },
     {
       "protocol": "melune-ext/v1",
@@ -160,7 +160,7 @@
         "media.local",
         "player.control"
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/zorely/melune-zh-tw/plugins/plugins/melune-local-music/index.js"
+      "downloadUrl": "https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-local-music/index.js"
     },
     {
       "protocol": "melune-ext/v1",
@@ -191,7 +191,7 @@
         "audio.resolver",
         "ui.panel"
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/zorely/melune-zh-tw/plugins/plugins/melune-lx-source-adapter/index.js"
+      "downloadUrl": "https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-lx-source-adapter/index.js"
     },
     {
       "protocol": "melune-ext/v1",
@@ -219,7 +219,7 @@
         "ios",
         "desktop"
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/zorely/melune-zh-tw/plugins/plugins/melune-lyric-cleaner/index.js"
+      "downloadUrl": "https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-lyric-cleaner/index.js"
     },
     {
       "protocol": "melune-ext/v1",
@@ -253,7 +253,7 @@
         "player.control",
         "ui.panel"
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/zorely/melune-zh-tw/plugins/plugins/melune-netease-cloud/index.js"
+      "downloadUrl": "https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-netease-cloud/index.js"
     },
     {
       "protocol": "melune-ext/v1",
@@ -287,7 +287,7 @@
         "ios",
         "desktop"
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/zorely/melune-zh-tw/plugins/plugins/melune-playlist-import/index.js"
+      "downloadUrl": "https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-playlist-import/index.js"
     },
     {
       "protocol": "melune-ext/v1",
@@ -321,7 +321,7 @@
         "player.control",
         "ui.panel"
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/zorely/melune-zh-tw/plugins/plugins/melune-qishui-music/index.js"
+      "downloadUrl": "https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-qishui-music/index.js"
     },
     {
       "protocol": "melune-ext/v1",
@@ -355,7 +355,7 @@
         "player.control",
         "ui.panel"
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/zorely/melune-zh-tw/plugins/plugins/melune-qq-music/index.js"
+      "downloadUrl": "https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-qq-music/index.js"
     },
     {
       "protocol": "melune-ext/v1",
@@ -386,7 +386,7 @@
         "audio.resolver",
         "ui.panel"
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/zorely/melune-zh-tw/plugins/plugins/melune-smart-unblock/index.js"
+      "downloadUrl": "https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-smart-unblock/index.js"
     },
     {
       "protocol": "melune-ext/v1",
@@ -422,7 +422,7 @@
         "media.download",
         "player.control"
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/zorely/melune-zh-tw/plugins/plugins/melune-song-download/index.js"
+      "downloadUrl": "https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-song-download/index.js"
     },
     {
       "protocol": "melune-ext/v1",
@@ -453,7 +453,7 @@
         "ios",
         "desktop"
       ],
-      "downloadUrl": "https://raw.githubusercontent.com/zorely/melune-zh-tw/plugins/plugins/melune-team-vip/index.js"
+      "downloadUrl": "https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-team-vip/index.js"
     }
   ]
 }

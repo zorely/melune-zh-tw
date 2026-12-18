@@ -1,0 +1,35 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-song-download",
+  "name": "歌曲下载",
+  "version": "1.2.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Hayden Xue (@HaydenXue)",
+  "license": "MIT",
+  "category": "utility",
+  "icon": "download",
+  "featured": true,
+  "presentation": "page",
+  "entrySurface": "library",
+  "tagline": "原声音质流式下载 · ID3v2/FLAC 封面歌词内嵌 · 双语 .lrc 与解灰联动",
+  "description": "移植自 EchoMusic 歌曲下载器核心能力：支持单曲、正在播放及歌单勾选多选下载（1–4 并发 FIFO 调度与随时暂停/恢复），原生端流式写入 MP3 (ID3v2.3) 与 FLAC 专辑封面及歌词标签、自动导出双语 .lrc 歌词、联动音源解灰，默认保存至公开目录 Music/MELUNE 并支持系统文件管理器（SAF）自选目录。",
+  "entry": "index.js",
+  "sha256": "c4fee13c96af08c26e27abf0428c70820b71e8f5dccb088775ea719c5b39b709",
+  "minAppVersion": "2.7.0-beta.4",
+  "homepage": "https://github.com/HaydenXue/melune-plugins/tree/main/plugins/melune-song-download",
+  "permissions": [
+    "storage",
+    "kugou.api",
+    "kugou.playlist",
+    "ui.panel"
+  ],
+  "hostPermissions": [
+    "media.local",
+    "media.download",
+    "player.control"
+  ]
+}

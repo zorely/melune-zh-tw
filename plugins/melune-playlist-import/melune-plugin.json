@@ -1,0 +1,33 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-playlist-import",
+  "name": "歌单导入",
+  "version": "2.0.1",
+  "author": "Hayden Xue (@HaydenXue)",
+  "license": "MIT",
+  "category": "utility",
+  "icon": "playlist-add",
+  "featured": false,
+  "presentation": "page",
+  "tagline": "纯文本 / 通用批量歌单导入工具 · 千首核对与单首替换",
+  "description": "通用纯文本与跨平台批量歌单迁入工具（网易云 / QQ / 汽水单平台也可直接使用对应独立音源插件内建导入）：支持文本粘贴或链接千首分页匹配，导入前可筛选勾选、低匹配单首替换及超限分卷写入。",
+  "entry": "index.js",
+  "sha256": "d6cab392cad0dd4accacb93efcbe9602c7c4b8025efe338080682a1caadd3e9e",
+  "minAppVersion": "2.6.2",
+  "homepage": "https://github.com/HaydenXue/melune-plugins/tree/main/plugins/melune-playlist-import",
+  "permissions": [
+    "storage",
+    "network",
+    "kugou.api",
+    "ui.panel"
+  ],
+  "hostPermissions": [
+    "kugou.playlist",
+    "player.control"
+  ],
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ]
+}

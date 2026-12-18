@@ -1,0 +1,33 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-netease-cloud",
+  "name": "网易云源",
+  "version": "1.6.1",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Hayden Xue (@HaydenXue)",
+  "license": "MIT",
+  "category": "audio",
+  "icon": "netease",
+  "featured": false,
+  "presentation": "page",
+  "entrySurface": "library",
+  "tagline": "官方网页安全登录（防 -462 风控）· 免登录热榜/链接直读 · 黑胶无损与 4 并发导入",
+  "description": "全新无边框 Apple Music 海报墙工作台：开箱免登录浏览网易云官方热榜与曲库直搜，支持粘贴歌单/个人主页链接或 UID 零风控直听及 4 并发迁入弥音；折叠收纳 PC type:3 扫码与 MUSIC_U Cookie 登录，并作为网易云无损音源通道服务解灰与换源。",
+  "entry": "index.js",
+  "sha256": "c5a115f5053e0bf4c00bb8c33d376cb2501b60b2964870b13c364c06b6477809",
+  "minAppVersion": "2.8.3-beta.1",
+  "homepage": "https://github.com/HaydenXue/melune-plugins/tree/main/plugins/melune-netease-cloud",
+  "permissions": [
+    "network",
+    "storage",
+    "kugou.api",
+    "kugou.playlist",
+    "audio.resolver",
+    "player.control",
+    "ui.panel"
+  ]
+}

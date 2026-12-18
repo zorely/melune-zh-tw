@@ -1,0 +1,30 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-smart-unblock",
+  "name": "音源解灰",
+  "version": "2.1.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Hayden Xue (@HaydenXue)",
+  "license": "MIT",
+  "category": "audio",
+  "icon": "sparkles",
+  "featured": true,
+  "presentation": "sheet",
+  "tagline": "直连多通道解灰 · 联动已装网易云/QQ 源 · 酷狗异版/酷我/咪咕/B站防试听校验",
+  "description": "v2.1 全面剔除已失效第三方中转，支持联动已安装的网易云/QQ 音源插件并内置酷狗异版、酷我、网易云、咪咕、B站原版直连 6 通道与可选自建 API；结合歌手词边界、时长与字节门槛校验自动拦截短试听与翻唱错歌。",
+  "entry": "index.js",
+  "sha256": "863b9ce42b34426a326e3d066cf6671f6264c25365fa8a895d814e089463b369",
+  "minAppVersion": "2.8.0",
+  "homepage": "https://github.com/HaydenXue/melune-plugins/tree/main/plugins/melune-smart-unblock",
+  "permissions": [
+    "network",
+    "kugou.api",
+    "storage",
+    "audio.resolver",
+    "ui.panel"
+  ]
+}

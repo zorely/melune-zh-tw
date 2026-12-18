@@ -1,0 +1,30 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-lx-source-adapter",
+  "name": "自定音源",
+  "version": "1.0.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Hayden Xue (@HaydenXue)",
+  "license": "MIT",
+  "category": "audio",
+  "icon": "code",
+  "featured": false,
+  "presentation": "page",
+  "entrySurface": "library",
+  "tagline": "纯空壳 LX 自定义源脚本协议兼容层 · 零内置源 · 需用户自行导入",
+  "description": "纯空壳自定义音源脚本运行时（兼容标准 globalThis.lx v2 协议）：不内置、不分发任何第三方音源脚本或音频接口。用户确认免责声明后，可自行导入本地或自定义 URL 的脚本参与弥音解灰与换源链路，支持多脚本启停与独立隔离运行。",
+  "entry": "index.js",
+  "sha256": "ad21f5f03e1ca1eedd6bd18eff1ef4b76525379630f09ca08b4d3aff0f116572",
+  "minAppVersion": "2.8.5-beta.2",
+  "homepage": "https://github.com/HaydenXue/melune-plugins/tree/main/plugins/melune-lx-source-adapter",
+  "permissions": [
+    "network",
+    "storage",
+    "audio.resolver",
+    "ui.panel"
+  ]
+}

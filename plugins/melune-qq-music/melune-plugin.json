@@ -1,0 +1,33 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-qq-music",
+  "name": "QQ音乐",
+  "version": "1.4.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Hayden Xue (@HaydenXue)",
+  "license": "MIT",
+  "category": "audio",
+  "icon": "qqmusic",
+  "featured": false,
+  "presentation": "page",
+  "entrySurface": "library",
+  "tagline": "微信 / QQ 扫码 + 官方网页安全登录 · 真实头像绿钻与红心/自建/收藏歌单 · 无损播流",
+  "description": "纯端侧直连 QQ 音乐 musicu.fcg 接口：统一 Apple Music 海报墙工作台，开箱免登录浏览 QQ 音乐热歌榜/飙升榜/新歌榜并直接搜歌试听，支持粘贴任意 QQ 音乐歌单分享链接 4 并发迁入弥音，亦可折叠导入浏览器 Cookie 解锁个人歌单与高音质播流。",
+  "entry": "index.js",
+  "sha256": "071659d56370d0e2e8a5afad01a2ab1f929bfbaf5504df5785bddf83e5ed020a",
+  "minAppVersion": "2.8.3-beta.1",
+  "homepage": "https://github.com/HaydenXue/melune-plugins/tree/main/plugins/melune-qq-music",
+  "permissions": [
+    "network",
+    "storage",
+    "kugou.api",
+    "kugou.playlist",
+    "audio.resolver",
+    "player.control",
+    "ui.panel"
+  ]
+}

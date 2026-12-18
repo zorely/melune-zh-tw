@@ -1,0 +1,31 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-connect",
+  "name": "弥音接力",
+  "version": "2.0.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Hayden Xue (@HaydenXue)",
+  "license": "MIT",
+  "category": "utility",
+  "icon": "devices",
+  "featured": true,
+  "presentation": "sheet",
+  "entrySurface": "none",
+  "tagline": "手机 / 平板 / 电脑三端对等自由接力 · 智能续播胶囊 · 隔空插播 · 本地曲库互享 NAS",
+  "description": "官方三端对等互联扩展 2.0：支持手机、平板与电脑自由开关「允许作为被控端」，同 Wi-Fi 扫码或同账号免密直连；自带智能续播提示胶囊、自动单端互斥防重音、隔空插播下一首、远端实时进度拖动与动态歌词卡片，以及三端本地无损 FLAC / Hi-Res / DSD 曲库互享串流（HTTP Range 秒拖）与 WebDAV 听歌档案跨网双向合并。",
+  "entry": "index.js",
+  "sha256": "5e5e515e5955f3907eaf74a5a39e432b6cd768911946be435802ced57b16b70b",
+  "minAppVersion": "2.8.0-beta.1",
+  "homepage": "https://github.com/HaydenXue/melune-plugins/tree/main/plugins/melune-connect",
+  "permissions": [
+    "storage",
+    "network",
+    "ui.panel",
+    "device.connect",
+    "player.control"
+  ]
+}

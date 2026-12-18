@@ -1,0 +1,30 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-team-vip",
+  "name": "自动组队",
+  "version": "1.2.1",
+  "author": "Hayden Xue (@HaydenXue) · adapted from oneday5799/auto-team-vip (MIT)",
+  "license": "MIT",
+  "category": "account",
+  "icon": "users-group",
+  "featured": false,
+  "tagline": "开箱全自动建队匹配 3 人车队，遇风控按号自动熔断冷却",
+  "description": "安装即可自动参加酷狗概念版组队瓜分 VIP 活动，自动建队、匹配入队与定时保活；若新号触发酷狗风控将按账号自动熔断冷却 12 小时，绝不重复弹窗打扰。",
+  "entry": "index.js",
+  "sha256": "ec5a39750efd1975ffc7e1f7692fa9cb77c5dc324358b01fc06bb56d1ded1cfe",
+  "minAppVersion": "2.5.0",
+  "homepage": "https://github.com/HaydenXue/melune-plugins/tree/main/plugins/melune-team-vip",
+  "permissions": [
+    "kugou.api",
+    "kugou.auth",
+    "network",
+    "storage",
+    "ui.panel",
+    "lifecycle.launch"
+  ],
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ]
+}

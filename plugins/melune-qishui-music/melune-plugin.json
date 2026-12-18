@@ -1,0 +1,33 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-qishui-music",
+  "name": "汽水音乐",
+  "version": "1.4.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Hayden Xue (@HaydenXue)",
+  "license": "MIT",
+  "category": "audio",
+  "icon": "qishui",
+  "featured": false,
+  "presentation": "page",
+  "entrySurface": "library",
+  "tagline": "免登录分享链接直解（零风控）· 抖音热榜 · 账号登录为实验性折叠功能",
+  "description": "开箱零风控免登录汽水歌单/单曲分享链接直解、4 并发导入弥音曲库与抖音热播精选歌单；折叠区提供抖音官方网页登录与智能 Cookie 解析（实验性，受平台风控影响时推荐直接使用分享链接直解）。",
+  "entry": "index.js",
+  "sha256": "d6e72120b78f0510bda241359225112df1e14cc37bc68277a11c43633b9a14c9",
+  "minAppVersion": "2.8.3-beta.1",
+  "homepage": "https://github.com/HaydenXue/melune-plugins/tree/main/plugins/melune-qishui-music",
+  "permissions": [
+    "network",
+    "storage",
+    "kugou.api",
+    "kugou.playlist",
+    "audio.resolver",
+    "player.control",
+    "ui.panel"
+  ]
+}

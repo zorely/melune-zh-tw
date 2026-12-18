@@ -48,10 +48,16 @@ object MotionCover {
     fun extensionOf(displayName: String): String =
         displayName.substringAfterLast('.', "").lowercase()
 
+    /**
+     * [sizeBytes] < 0 means "size unknown" (SAF providers that omit
+     * COLUMN_SIZE): the file is still a candidate — rejecting it made
+     * whole SAF album folders lose their motion cover. A known-empty
+     * file (0) is rejected.
+     */
     fun isMotionCoverCandidate(displayName: String, sizeBytes: Long): Boolean {
         if (displayName.startsWith(".")) return false
         if (extensionOf(displayName) !in VIDEO_EXTENSIONS) return false
-        return sizeBytes in 1..MAX_MOTION_COVER_BYTES
+        return sizeBytes < 0L || sizeBytes in 1..MAX_MOTION_COVER_BYTES
     }
 
     /**
@@ -61,6 +67,7 @@ object MotionCover {
      * files are likely thumbnails. Within a bucket the smallest wins.
      */
     private fun sizeBucket(sizeBytes: Long): Int = when {
+        sizeBytes < 0L -> 2 // unknown size: after known-adequate renditions
         sizeBytes in (6L * 1024L * 1024L)..PREFERRED_MAX_BYTES -> 0
         sizeBytes in (1L * 1024L * 1024L) until (6L * 1024L * 1024L) -> 1
         sizeBytes <= PREFERRED_MAX_BYTES -> 2
@@ -87,8 +94,61 @@ object MotionCover {
                 ),
             )
 
-    private fun isCoverNamed(displayName: String): Boolean =
-        displayName.substringBeforeLast('.').trim().equals("cover", ignoreCase = true)
+    /**
+     * Explicit cover names win: `cover.*` plus the variants real
+     * downloads produce (`cover (1).mp4`, `album-cover.mp4`,
+     * `motion-cover.mp4`, `animated_cover.mp4`).
+     */
+    fun isCoverNamed(displayName: String): Boolean {
+        val base = displayName.substringBeforeLast('.').trim().lowercase()
+        if (base == "cover") return true
+        val tokens = base.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        return "cover" in tokens
+    }
+
+    /**
+     * Folder inheritance: a motion video in the album folder also
+     * covers tracks in disc subfolders (`Album/cover.mp4` +
+     * `Album/Disc 1/01.m4a`). Returns the nearest ancestor folder's
+     * chosen URI for [folder], or null. Folder keys use '/' separators
+     * with no trailing slash.
+     */
+    fun inheritFolderCover(folder: String, chosenByFolder: Map<String, String>): String? {
+        var current = folder.trim().trim('/')
+        while (current.isNotEmpty()) {
+            chosenByFolder[current]?.let { return it }
+            val cut = current.lastIndexOf('/')
+            if (cut < 0) break
+            current = current.substring(0, cut)
+        }
+        return null
+    }
+
+    // --- Owner arbitration (v2.8.1, mirrored in utils/motionCover.ts) --
+    // The single native overlay belongs to the highest-priority visible
+    // owner (now-playing 100, album header 60, previews 40). A
+    // lower-priority surface mounted behind the sheet must not steal
+    // it with its periodic re-assert.
+
+    fun shouldAcceptShow(
+        currentOwner: String,
+        currentPriority: Int,
+        currentVisible: Boolean,
+        incomingOwner: String,
+        incomingPriority: Int,
+        incomingVisible: Boolean,
+    ): Boolean {
+        if (!incomingVisible) return incomingOwner == currentOwner
+        if (currentOwner.isEmpty() || !currentVisible) return true
+        if (incomingOwner == currentOwner) return true
+        return incomingPriority >= currentPriority
+    }
+
+    /** Failed-source retry cooldown; see MOTION_COVER_RETRY_COOLDOWN_MS. */
+    const val RETRY_COOLDOWN_MS = 5000L
+
+    fun retryDue(failedAtMs: Long, nowMs: Long): Boolean =
+        failedAtMs <= 0L || nowMs - failedAtMs >= RETRY_COOLDOWN_MS
 
     private fun extensionRank(displayName: String): Int = when (extensionOf(displayName)) {
         "mp4" -> 0

@@ -94,6 +94,10 @@ export interface LocalAudioTrackInfo {
   format: string;
   dateAdded: number;
   coverFilePath?: string;
+  /** 480px list-thumb tier cache file (Android scanner, v2.8.1). */
+  coverThumbFilePath?: string;
+  /** Resolved thumb URL for list surfaces; large tier stays in coverUrl. */
+  coverThumbUrl?: string;
   coverDataUrl?: string;
   coverUrl?: string;
   /** Actual file spec / purchase evidence when the scanner probed it. */
@@ -997,7 +1001,13 @@ export const echoSystem = {
       const rawTracks = Array.isArray(res?.tracks) ? res.tracks : [];
       const tracks = rawTracks.map((t: LocalAudioTrackInfo) => ({
         ...t,
+        // Large tier = original-resolution cache file (player/album);
+        // thumb tier (480px) serves list rows so they neither decode
+        // the full file nor upscale a small image on large cards.
         coverUrl: t.coverUrl || (t.coverFilePath ? Capacitor.convertFileSrc(t.coverFilePath) : ''),
+        coverThumbUrl:
+          t.coverThumbUrl ||
+          (t.coverThumbFilePath ? Capacitor.convertFileSrc(t.coverThumbFilePath) : undefined),
       }));
       return {
         granted: Boolean(res?.granted),
@@ -1723,6 +1733,8 @@ export interface MotionCoverShowOptions {
    * extension around the aspect-fit video (v2.6.3).
    */
   backdropColors?: string[];
+  /** Owner-arbitration priority (now-playing 100 / album 60 / preview 40). */
+  priority?: number;
 }
 
 export interface MotionCoverFirstFrameEvent {
@@ -1761,6 +1773,10 @@ export interface MotionCoverState {
   videoHeight?: number;
   failed?: boolean;
   error?: string;
+  /** Arbitration priority of the current owner (diagnostics). */
+  priority?: number;
+  /** Source scheme only (content/file) — never the full URI in diagnostics. */
+  srcScheme?: string;
 }
 
 interface MotionCoverPluginInterface {
@@ -1817,6 +1833,7 @@ export function motionCoverPayloadChanged(
     prev.visible !== next.visible ||
     prev.dpr !== next.dpr ||
     Boolean(prev.backdrop) !== Boolean(next.backdrop) ||
+    (prev.priority ?? 0) !== (next.priority ?? 0) ||
     (prev.backdropColors ?? []).join(',') !== (next.backdropColors ?? []).join(',')
   ) {
     return true;

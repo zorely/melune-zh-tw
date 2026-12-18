@@ -54,6 +54,7 @@ export function localTrackToSong(track: LocalAudioTrackInfo): Song {
     album: track.album?.trim() || track.folder?.trim() || '本地音樂',
     duration: Math.max(0, Number(track.duration || 0)),
     coverUrl,
+    coverThumbUrl: track.coverThumbUrl || undefined,
     resolvedUrl: track.contentUri,
     resolvedQuality: quality,
     // Actual encoding/spec label when the probe knows it ("ALAC 24位元/48kHz");

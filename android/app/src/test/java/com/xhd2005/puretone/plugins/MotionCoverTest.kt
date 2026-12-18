@@ -166,4 +166,69 @@ class MotionCoverTest {
         assertNull(MotionCover.aspectFitLayout(0, 2400, 1f, 0))
         assertEquals(0f, MotionCover.effectiveAspect(0, 1080, 1f, 0), 0f)
     }
+
+    // --- v2.8.1 discovery / arbitration / retry -----------------------
+
+    @Test
+    fun unknownSizeFromSafIsStillACandidate() {
+        // SAF providers may omit COLUMN_SIZE (-1 = unknown, not empty).
+        assertTrue(MotionCover.isMotionCoverCandidate("cover.mp4", -1L))
+        val chosen = MotionCover.choose(listOf(candidate("cover.mp4", -1L)))
+        assertEquals("cover.mp4", chosen?.displayName)
+    }
+
+    @Test
+    fun coverNameVariantsWin() {
+        assertTrue(MotionCover.isCoverNamed("cover (1).mp4"))
+        assertTrue(MotionCover.isCoverNamed("album-cover.mp4"))
+        assertTrue(MotionCover.isCoverNamed("motion_cover.mov"))
+        assertTrue(!MotionCover.isCoverNamed("discover.mp4"))
+        val chosen = MotionCover.choose(
+            listOf(candidate("aaa.mp4"), candidate("animated-cover.webm")),
+        )
+        assertEquals("animated-cover.webm", chosen?.displayName)
+    }
+
+    @Test
+    fun discSubfolderInheritsAlbumRootCover() {
+        val byFolder = mapOf(
+            "Music/Album" to "content://album/cover.mp4",
+            "Music/Other" to "content://other/cover.mp4",
+        )
+        assertEquals(
+            "content://album/cover.mp4",
+            MotionCover.inheritFolderCover("Music/Album/Disc 1", byFolder),
+        )
+        assertEquals(
+            "content://album/cover.mp4",
+            MotionCover.inheritFolderCover("Music/Album", byFolder),
+        )
+        assertNull(MotionCover.inheritFolderCover("Music/Elsewhere", byFolder))
+    }
+
+    @Test
+    fun ownerArbitrationProtectsNowPlaying() {
+        // Album header (60) / shelf (40) cannot steal from now-playing (100).
+        assertTrue(
+            !MotionCover.shouldAcceptShow("np", 100, true, "album", 60, true),
+        )
+        assertTrue(
+            !MotionCover.shouldAcceptShow("np", 100, true, "shelf", 40, true),
+        )
+        // Now-playing takes over from the album header.
+        assertTrue(MotionCover.shouldAcceptShow("album", 60, true, "np", 100, true))
+        // Same owner re-asserts; hidden owner yields; obscured never steals.
+        assertTrue(MotionCover.shouldAcceptShow("np", 100, true, "np", 100, true))
+        assertTrue(MotionCover.shouldAcceptShow("np", 100, false, "shelf", 40, true))
+        assertTrue(
+            !MotionCover.shouldAcceptShow("np", 100, true, "album", 60, false),
+        )
+    }
+
+    @Test
+    fun failedSourceRetriesAfterCooldown() {
+        assertTrue(MotionCover.retryDue(0L, 1000L))
+        assertTrue(!MotionCover.retryDue(1000L, 2000L))
+        assertTrue(MotionCover.retryDue(1000L, 6000L))
+    }
 }

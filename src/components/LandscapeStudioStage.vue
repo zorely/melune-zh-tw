@@ -34,6 +34,7 @@ import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import KrcLyricsView from './KrcLyricsView.vue';
 import MotionCover from './MotionCover.vue';
+import { MOTION_COVER_PRIORITY } from '@/utils/motionCover';
 import AudioBadges from './AudioBadges.vue';
 import HrBadge from './HrBadge.vue';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
@@ -718,6 +719,7 @@ onUnmounted(() => {
                     v-if="motionCoverSrc"
                     :src="motionCoverSrc"
                     :active="active && mode === 'studio' && player.isPlaying"
+                    :priority="MOTION_COVER_PRIORITY.nowPlaying"
                     data-landscape-motion-cover
                   />
                 </div>

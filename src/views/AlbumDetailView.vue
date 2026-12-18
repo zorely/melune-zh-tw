@@ -20,6 +20,8 @@ import SongRow from '@/components/SongRow.vue';
 import AlbumMetaLine from '@/components/AlbumMetaLine.vue';
 import FluidCoverBackground from '@/components/FluidCoverBackground.vue';
 import MotionCover from '@/components/MotionCover.vue';
+import { MOTION_COVER_PRIORITY } from '@/utils/motionCover';
+import { coverUrlAtSize, pickCoverUrl } from '@/utils/coverImage';
 import { useSettingsStore } from '@/stores/settings';
 import { isLocalSong } from '@/services/playback/localOfflineGuard';
 import { useCoverTheme } from '@/composables/useCoverTheme';
@@ -45,6 +47,7 @@ const album = ref<AlbumDetail | null>(null);
 const loading = ref(true);
 const introExpanded = ref(false);
 const scrollTop = ref(0);
+const albumMotionReady = ref(false);
 
 // Display-layer Traditional conversion only: English titles/artists stay
 // exactly as-is, Simplified characters become Taiwan Traditional.
@@ -52,7 +55,15 @@ const displayTitle = computed(() => {
   void zhConvertVersion.value;
   return convertToTraditionalChars(album.value?.name || fallbackName.value || 'Album');
 });
-const displayCover = computed(() => album.value?.coverUrl || fallbackCover.value || '');
+const songs = computed(() => album.value?.songs || []);
+// Album hero / motion header are large surfaces: use the large cover
+// tier (local original, remote upgraded) instead of the 480px list URL.
+const displayCover = computed(() => {
+  const songCover = songs.value.find((s) => s.coverUrl || s.coverThumbUrl);
+  const raw = album.value?.coverUrl || fallbackCover.value || '';
+  if (raw) return coverUrlAtSize(raw, 1080);
+  return songCover ? pickCoverUrl(songCover, 420) : '';
+});
 const displayArtist = computed(() => {
   void zhConvertVersion.value;
   return convertToTraditionalChars(album.value?.artist || fallbackArtist.value || '');
@@ -63,7 +74,6 @@ const displayIntro = computed(() => {
 });
 const { themeStyle, palette: coverPalette } = useCoverTheme(displayCover);
 const displayArtistId = computed(() => album.value?.artistId || fallbackArtistId.value || '');
-const songs = computed(() => album.value?.songs || []);
 
 // Motion-cover album header (v2.6.2, Apple Music behaviour): when a
 // local track of this album carries an album-folder motion video, the
@@ -72,6 +82,12 @@ const songs = computed(() => album.value?.songs || []);
 // v2.6.3: aspect-fit (whole frame, never cropped) over a blurred
 // extension of the static cover. No motion video -> the classic
 // square cover hero below, also aspect-fit over the blurred fill.
+watch(
+  () => songs.value.find((s) => s.motionCover)?.motionCover || '',
+  () => {
+    albumMotionReady.value = false;
+  },
+);
 const albumMotionCoverSrc = computed(() => {
   if (!settings.motionCoverEnabled || isDesktop.value) return '';
   const track = songs.value.find((s) => s.motionCover && isLocalSong(s));
@@ -214,8 +230,9 @@ watch(albumId, () => void loadAlbum());
            video exists for this album) -->
       <div
         v-if="!isDesktop && albumMotionCoverSrc"
-        class="relative w-full overflow-hidden"
-        style="height: min(62vw, 420px)"
+        class="relative w-full overflow-hidden album-motion-header"
+        :class="{ 'is-motion-ready': albumMotionReady }"
+        style="height: min(68vw, 460px)"
         data-album-motion-header
       >
         <img
@@ -230,16 +247,21 @@ watch(albumId, () => void loadAlbum());
           v-if="displayCover"
           :src="displayCover"
           :alt="displayTitle"
-          class="absolute inset-0 w-full h-full object-contain"
+          class="absolute inset-0 w-full h-full object-contain album-motion-poster"
         />
         <MotionCover
           :src="albumMotionCoverSrc"
           :active="!ui.nowPlayingOpen"
+          :priority="MOTION_COVER_PRIORITY.albumHeader"
           data-album-motion-cover
+          @ready="albumMotionReady = true"
         />
+        <!-- Bottom gradient melts the header into the page background
+             (Apple Music album header treatment): it fades the poster
+             and blurred letterbox extension; the aspect-fit video
+             keeps its whole frame above it. -->
         <div
-          class="absolute inset-x-0 bottom-0 h-2/5 pointer-events-none"
-          style="background: linear-gradient(to bottom, transparent, var(--bg-canvas))"
+          class="absolute inset-x-0 bottom-0 h-1/2 pointer-events-none album-motion-gradient"
           aria-hidden="true"
         />
       </div>
@@ -383,6 +405,25 @@ watch(albumId, () => void loadAlbum());
 </template>
 
 <style scoped>
+/* Full-width motion header (v2.8.1): poster crossfades once the video
+   first frame is up, bottom gradient melts into the page background. */
+.album-motion-header {
+  transition: opacity 0.45s ease;
+}
+.album-motion-poster {
+  transition: opacity 0.45s ease;
+}
+.album-motion-header.is-motion-ready .album-motion-poster {
+  opacity: 0.35;
+}
+.album-motion-gradient {
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--bg-canvas) 55%, transparent) 62%,
+    var(--bg-canvas) 100%
+  );
+}
 /* Blurred cover extension behind the aspect-fit artwork (v2.6.3). */
 .album-art-blur-fill {
   position: absolute;

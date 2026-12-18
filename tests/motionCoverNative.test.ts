@@ -116,7 +116,9 @@ describe('native motion cover wiring', () => {
   });
 
   it('scanner streams content URIs instead of copying video into cache', () => {
-    expect(scanner).toContain('obj.put("motionCover", chosen.uri)');
+    // v2.8.1: chosen URI recorded per folder, disc subfolders inherit it.
+    expect(scanner).toContain('motionCoverByFolder[curRelPath] = chosen.uri');
+    expect(scanner).toContain('obj.put("motionCover", inherited)');
     expect(scanner).toContain('uriByFolder[folder] = chosen.uri');
     expect(scanner).not.toContain('resolveMotionCoverPath');
     expect(scanner).not.toContain('MotionCopyBudget');

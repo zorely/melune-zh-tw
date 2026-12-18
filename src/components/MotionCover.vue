@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
-import { resolveMotionCoverSrc } from '@/utils/motionCover';
+import {
+  MOTION_COVER_CHROME_SELECTOR,
+  MOTION_COVER_PRIORITY,
+  MOTION_COVER_RETRY_COOLDOWN_MS,
+  isMotionCoverObscuredHit,
+  resolveMotionCoverSrc,
+  type MotionCoverHitRelation,
+} from '@/utils/motionCover';
 import {
   isLocalMotionCoverNativeSrc,
   motionCoverNative,
@@ -47,8 +54,21 @@ const props = withDefaults(
      * instead of blank/white space.
      */
     backdropColors?: string[];
+    /**
+     * Owner-arbitration priority (v2.8.1): now-playing 100, album
+     * header 60, shelf/stack previews 40. A lower-priority surface
+     * mounted behind the sheet cannot steal the shared native overlay
+     * from the foreground owner.
+     */
+    priority?: number;
   }>(),
-  { src: '', active: false, backdrop: false, backdropColors: undefined },
+  {
+    src: '',
+    active: false,
+    backdrop: false,
+    backdropColors: undefined,
+    priority: MOTION_COVER_PRIORITY.preview,
+  },
 );
 
 const emit = defineEmits<{ ready: [src: string] }>();
@@ -57,6 +77,23 @@ const useNative = motionCoverNative.isSupported();
 const owner = `motion-cover-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 const pageHidden = ref(false);
 const failedSrc = ref('');
+let failedRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * A playback error used to latch failedSrc forever: the same album
+ * cover never moved again until the app restarted, even when the
+ * error was transient (decoder contention during rotation, surface
+ * teardown). Retry after a cooldown; a new src or an active rising
+ * edge also clears the latch immediately.
+ */
+function latchFailed(src: string) {
+  failedSrc.value = src;
+  if (failedRetryTimer) clearTimeout(failedRetryTimer);
+  failedRetryTimer = setTimeout(() => {
+    failedRetryTimer = null;
+    if (failedSrc.value === src) failedSrc.value = '';
+  }, MOTION_COVER_RETRY_COOLDOWN_MS);
+}
 
 // --- WebView <video> path (non-Android) -----------------------------------
 const videoRef = ref<HTMLVideoElement | null>(null);
@@ -81,7 +118,7 @@ function syncWebPlayback() {
 function onWebError() {
   // Unplayable source: hide the video so the static cover underneath
   // shows. A new track/src resets this (failedSrc no longer matches).
-  failedSrc.value = resolvedSrc.value;
+  latchFailed(resolvedSrc.value);
 }
 
 // --- Native overlay path (Android) ----------------------------------------
@@ -121,21 +158,24 @@ function checkModalObscured(parent: HTMLElement, rect: DOMRect, maxFraction = 1)
   modalObscured = [0.25, 0.5, 0.75].filter((f) => f <= maxFraction).some((fraction) => {
     const y = rect.top + rect.height * fraction;
     if (cx < 0 || y < 0 || cx > window.innerWidth || y > window.innerHeight) return false;
-    const hit = document.elementFromPoint(cx, y);
+    const hit = document.elementFromPoint(cx, y) as HTMLElement | null;
     // v2.6.2 root cause (square cover never moved): the portrait ring
     // slot box is pointer-events:none, so elementFromPoint can never
     // hit the artwork itself — it lands on an ANCESTOR (stage host /
     // pane / sheet). Ancestors are not obscurers; only an unrelated
-    // element stacked above the cover (a real modal) is. The old check
-    // treated every ancestor hit as a modal, so square mode was
-    // permanently "obscured" while immersive backdrop (visible forced)
-    // worked.
-    return (
-      Boolean(hit) &&
-      hit !== parent &&
-      !parent.contains(hit) &&
-      !(hit as HTMLElement).contains(parent)
-    );
+    // element stacked above the cover (a real modal) is.
+    // v2.8.1: the player's own chrome is not an obscurer either — on
+    // the lyrics page the mini-header button sits exactly over the
+    // mini cover slot, and treating it as a modal hid the overlay
+    // there permanently (lyrics-page cover never moved).
+    let relation: MotionCoverHitRelation = 'none';
+    if (hit) {
+      if (hit === parent || parent.contains(hit)) relation = 'self-or-descendant';
+      else if (hit.contains(parent)) relation = 'ancestor';
+      else if (hit.closest(MOTION_COVER_CHROME_SELECTOR)) relation = 'known-chrome';
+      else relation = 'unrelated';
+    }
+    return isMotionCoverObscuredHit(relation);
   });
   return modalObscured;
 }
@@ -178,6 +218,15 @@ function measureAndSync(): boolean {
     const opacity = parseFloat(style.opacity);
     if (!Number.isNaN(opacity)) alpha *= opacity;
     node = node.parentElement;
+  }
+
+  // A faded-out stage (immersive slot shrunk to the mini header,
+  // hidden landscape sub-mode, sheet fully dragged away) must not
+  // claim the shared overlay with alpha≈0 and starve the surface that
+  // is actually on screen.
+  if (alpha <= 0.02) {
+    hideNative();
+    return true;
   }
 
   const scale = rect.width / (el.offsetWidth || rect.width);
@@ -269,6 +318,7 @@ function measureAndSync(): boolean {
     dpr: window.devicePixelRatio || 1,
     badge,
     backdrop: Boolean(props.backdrop),
+    priority: props.priority,
     backdropColors: props.backdrop ? props.backdropColors : undefined,
   };
   // Re-assert periodically even when nothing changed (v2.6.1): the
@@ -335,8 +385,12 @@ watch(nativeVisible, () => {
   }
 }, { flush: 'post' });
 watch(
-  () => [props.src, props.active, props.backdrop, props.backdropColors?.join(',')],
-  () => {
+  () => [props.src, props.active, props.backdrop, props.backdropColors?.join(','), props.priority],
+  (next, prev) => {
+    // Returning to this surface (sheet reopened, rotation back,
+    // lyrics -> cover) retries a previously failed source at once
+    // instead of waiting out the cooldown.
+    if (next[1] && !prev?.[1] && failedSrc.value) failedSrc.value = '';
     lastPayload = null;
     startLoop();
   },
@@ -355,7 +409,7 @@ onMounted(() => {
         if (ev.owner !== owner || ev.src !== nativeSrc.value) return;
         // Unplayable (revoked grant, unsupported codec, deleted file):
         // drop the overlay; the static cover shows. A new src retries.
-        failedSrc.value = ev.src;
+        latchFailed(ev.src);
         hideNative();
       })
       .then((remove) => {
@@ -390,6 +444,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', onViewportResize);
   window.removeEventListener('orientationchange', onViewportResize);
   videoRef.value?.pause();
+  if (failedRetryTimer) clearTimeout(failedRetryTimer);
   if (useNative) {
     cancelAnimationFrame(rafId);
     loopRunning = false;

@@ -217,6 +217,9 @@ async function copyDiagnostics() {
               </span>
             </button>
 
+            <button
+              type="button"
+              class="dt-liquid-card dt-liquid-card-interactive dt-spring-press h-9.5 px-3.5 rounded-xl flex items-center justify-between gap-2.5 text-left cursor-pointer"
               data-about-link-repo
               @click="openUrl(APP_REPO_URL)"
             >

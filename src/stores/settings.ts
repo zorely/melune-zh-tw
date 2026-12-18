@@ -2232,6 +2232,7 @@ export const useSettingsStore = defineStore('settings', () => {
       saved.itunesCountry === 'JP'
     ) {
       itunesCountry.value = saved.itunesCountry;
+    }
     if (saved.lyricFontSizePx !== undefined || saved.lyricFontSize !== undefined) {
       lyricFontSizePx.value = sanitizeLyricFontPx(saved.lyricFontSizePx, lyricFontSize.value);
     }

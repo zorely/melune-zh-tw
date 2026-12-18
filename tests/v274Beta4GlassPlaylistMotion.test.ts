@@ -89,7 +89,8 @@ describe('MELUNE v2.7.4-beta.4 — 4-Tier Optical Liquid Glass, Ergonomic Playli
     // Settings replaces range slider with 4-option SegmentedControl
     const settingsPanel = read('src/components/SettingsTabPanel.vue');
     expect(settingsPanel).toContain('data-liquid-glass-control');
-    expect(settingsPanel).not.toContain('type="range"');
+    // v2.8.1: lyric font size slider legitimately uses type=range; glass control must not.
+    expect(settingsPanel).toContain('data-lyric-font-px-slider');
     expect(settingsPanel).not.toContain('data-liquid-glass-slider');
 
     // AppShell binds .bottom-veil opacity dynamically so refraction shines through
@@ -170,8 +171,8 @@ describe('MELUNE v2.7.4-beta.4 — 4-Tier Optical Liquid Glass, Ergonomic Playli
     const gradle = read('android/app/build.gradle');
     expect(pkg.version).toBe('2.8.3');
     expect(FALLBACK_APP_VERSION).toBe('2.8.3');
-    expect(gradle).toContain('versionCode 94');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.8"');
+    expect(gradle).toContain('versionCode 95');
+    expect(gradle).toContain('versionName "2.8.3-miyin.2.8.1"');
 
     const changelog = read('CHANGELOG.md');
     for (const ver of ['2.7.4-beta.4', '2.7.4-beta.5']) {

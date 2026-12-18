@@ -35,10 +35,10 @@ import {
 const read = (path: string) => readFileSync(path, 'utf8');
 
 describe('v2.7 version', () => {
-  it('versionCode 94 / 2.7 everywhere', () => {
+  it('versionCode 95 / 2.7 everywhere', () => {
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 94');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.8"');
+    expect(gradle).toContain('versionCode 95');
+    expect(gradle).toContain('versionName "2.8.3-miyin.2.8.1"');
     expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v2.8');
   });
 });

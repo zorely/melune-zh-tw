@@ -66,8 +66,8 @@ describe('v2.6.1 wiring', () => {
     expect(np).toContain('data-np-volume-row');
   });
 
-  it('landscape: no spec pill/line, no volume row (v2.6.2 badges only)', () => {
-    expect(ls).not.toContain('data-landscape-spec-label');
+  it('landscape: one spec label under artist, no volume row (v2.8.1)', () => {
+    expect(ls).toContain('data-landscape-spec-label');
     expect(ls).not.toContain('data-landscape-volume-row');
     expect(ls).not.toContain('lsVolume');
     expect(ls).toContain('data-landscape-hr-badge');

@@ -22,10 +22,11 @@ describe('v2.6.3 HIFI badge light blue', () => {
   const badge = read('src/components/HrBadge.vue');
 
   it('HIFI is always light blue with dark text, HR keeps its styles', () => {
-    expect(badge).toContain("props.kind === 'hifi' ? 'is-hifi'");
+    // v2.8.1: HiFi cyan thin outline on dark fill (same family as HR gold).
+    expect(badge).toContain('`is-${props.kind}`');
     expect(badge).toContain('.hr-badge.is-hifi');
-    expect(badge).toContain('#bfe0f7'); // light blue fill
-    expect(badge).toContain('color: #0b2f4d'); // dark readable text
+    expect(badge).toContain('color: #7dd3fc');
+    expect(badge).toContain('background: rgba(4, 20, 32, 0.72)');
     expect(badge).not.toContain('is-style-silver is-hifi');
     expect(badge).not.toContain('is-style-outline.is-hifi');
     // HR style setting (gold/silver/outline) unchanged.
@@ -56,8 +57,10 @@ describe('v2.6.3 Atmos badge transparent + title slot', () => {
   const cf = read('src/components/CoverFlowStage.vue');
 
   it('transparent background, mark + text only, inherited colour', () => {
-    expect(atmos).toContain('background: transparent');
-    expect(atmos).toContain('color: inherit');
+    // v2.8.1: Dolby badge redone as dark fill + thin violet outline.
+    expect(atmos).toContain('background: rgba(18, 12, 34, 0.72)');
+    expect(atmos).toContain('color: #c4b5fd');
+    expect(atmos).toContain('border: 1px solid rgba(167, 139, 250, 0.8)');
     expect(atmos).not.toContain('#1b1b22');
     expect(atmos).toContain('Dolby Atmos');
   });
@@ -146,9 +149,10 @@ describe('v2.6.3 immersive bottom block raised', () => {
     expect(np).toContain(
       '.np-content.is-immersive .np-controls {\n  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.4);',
     );
-    expect(np).toContain('padding-bottom: calc(var(--safe-bottom) + 26px)');
-    expect(np).toContain('.np-content.is-immersive .np-live-lyric {\n  margin: 8px 0 6px;\n}');
-    expect(np).toContain('padding-bottom: calc(var(--safe-bottom) + 226px)');
+    expect(np).toContain('padding-bottom: calc(var(--safe-bottom) + 16px)'); // v2.8.1 moved up
+    // v2.8.1: taller lyric area, meta reservation follows the move up.
+    expect(np).toContain('.np-content.is-immersive .np-live-lyric {\n  margin: 12px 0 10px;');
+    expect(np).toContain('padding-bottom: calc(var(--safe-bottom) + 264px)');
   });
 });
 

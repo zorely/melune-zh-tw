@@ -18,14 +18,18 @@ import {
 const props = withDefaults(
   defineProps<{
     active: boolean;
+    /** 未指定時吃設定「歌詞置中對齊」；舞台明確指定時以舞台為準。 */
     centered?: boolean;
     compact?: boolean;
     theme?: 'dark' | 'light';
+    /** 字級覆寫（px）；未指定時吃設定滑桿值。 */
+    fontSizePx?: number;
   }>(),
   {
-    centered: false,
+    centered: undefined,
     compact: false,
     theme: 'dark',
+    fontSizePx: undefined,
   },
 );
 
@@ -42,6 +46,8 @@ const { t } = useI18n();
 const effectiveRenderMode = computed<LyricRenderMode>(() =>
   settings.lyricRenderMode === 'line' ? 'line' : 'karaoke',
 );
+const effectiveCentered = computed(() => props.centered ?? settings.lyricCentered);
+const effectiveFontSizePx = computed(() => props.fontSizePx ?? settings.lyricFontSizePx);
 
 const currentTrackOffsetKey = computed(() => {
   const s = player.currentSong;
@@ -163,11 +169,11 @@ function rebuildLayout(snapToActive = false) {
     {
       viewportWidth: viewportW,
       viewportHeight: viewportH,
-      fontSize: settings.lyricFontSize,
+      fontSize: effectiveFontSizePx.value,
       showTranslation: settings.showTranslation,
       showRomanization: settings.showRomanization,
       compact: props.compact,
-      centered: props.centered,
+      centered: effectiveCentered.value,
       renderMode: effectiveRenderMode.value,
     },
     measureTextWidth,
@@ -662,12 +668,12 @@ watch(lyricOffsetMs, () => {
 watch(
   () => [
     player.lyrics.lines,
-    settings.lyricFontSize,
+    effectiveFontSizePx.value,
+    effectiveCentered.value,
     settings.showTranslation,
     settings.showRomanization,
     effectiveRenderMode.value,
     props.compact,
-    props.centered,
     props.theme,
   ],
   () => {

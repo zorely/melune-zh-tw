@@ -55,7 +55,7 @@ export function isHiResSpec(spec?: AudioSpecLike | null): boolean {
 }
 
 /**
- * HIFI badge (v2.6.2 user request): lossless audio at exactly 16-bit,
+ * HiFi badge (v2.6.2 user request): lossless audio at exactly 16-bit,
  * any sample rate (16/44.1, 16/48, 16/96 all qualify). Lossy codecs
  * never qualify even when they decode to 16-bit PCM, and an unknown
  * bit depth never qualifies — nothing is guessed.
@@ -65,11 +65,127 @@ export function isHiFiSpec(spec?: AudioSpecLike | null): boolean {
   return isLosslessCodec(spec.codec) && Number(spec.bitDepth || 0) === 16;
 }
 
-/** Title badge kind: HR (24-bit+ lossless) / HIFI (16-bit lossless) / none. */
+/** Title badge kind: HR (24-bit+ lossless) / HiFi (16-bit lossless) / none. */
 export function qualityBadgeKind(spec?: AudioSpecLike | null): 'hr' | 'hifi' | null {
   if (isHiResSpec(spec)) return 'hr';
   if (isHiFiSpec(spec)) return 'hifi';
   return null;
+}
+
+/** True for AAC-family codec labels from the scanner / decoded stream. */
+export function isAacCodec(codec?: string | null): boolean {
+  const clean = String(codec || '').trim().toUpperCase();
+  return clean === 'AAC' || clean === 'MP4A' || clean.startsWith('AAC-') || clean.startsWith('AAC ');
+}
+
+export type TitleBadgeKind = 'master' | 'adm' | 'hr' | 'hifi' | 'aac';
+
+/**
+ * 使用者命名標記（v2.8.1）：檔名/標籤含 [E] → Explicit、[C] → Clean、
+ * [M] → Apple Master。只認大寫獨立標記 token；歌名文字本身不修改，
+ * 標記只用來決定徽章顯示。
+ */
+export interface TitleMarkers {
+  explicit: boolean;
+  clean: boolean;
+  appleMaster: boolean;
+}
+
+const TITLE_MARKER_RE = /(?:^|[\s._\-([\]])(\[E\]|\[C\]|\[M\])(?=$|[\s._\-)\[\]])/g;
+
+export function parseTitleMarkers(
+  ...texts: Array<string | null | undefined>
+): TitleMarkers {
+  const markers: TitleMarkers = { explicit: false, clean: false, appleMaster: false };
+  for (const text of texts) {
+    if (!text) continue;
+    for (const match of String(text).matchAll(TITLE_MARKER_RE)) {
+      if (match[1] === '[E]') markers.explicit = true;
+      else if (match[1] === '[C]') markers.clean = true;
+      else if (match[1] === '[M]') markers.appleMaster = true;
+    }
+  }
+  return markers;
+}
+
+/** 標記來源：歌名標籤 + 本地檔名（檔名含標記、標籤沒寫也算）。 */
+export function songTitleMarkers(
+  song?: { title?: string | null; localFileName?: string | null } | null,
+): TitleMarkers {
+  return parseTitleMarkers(song?.title, song?.localFileName);
+}
+
+/**
+ * Apple Digital Master evidence: only the explicit file-marker flag set
+ * by the scanner (freeform ADM marker atom / explicit encoder text).
+ * iTunes purchase atoms alone never count — a purchased AAC without an
+ * ADM marker stays a plain AAC, never upgraded by guessing.
+ */
+export function hasAppleDigitalMasterEvidence(
+  song?: PurchaseEvidenceLike | null,
+): boolean {
+  // 明確檔案標記，或使用者命名 [M] 標記（v2.8.1 第 18 條）。
+  return Boolean(song?.isAppleDigitalMaster) || songTitleMarkers(song).appleMaster;
+}
+
+/**
+ * Single title-slot badge after the song title (v2.8.1):
+ * Apple Digital Master (explicit evidence) wins the slot, then HR,
+ * then HiFi, then AAC for lossy AAC tracks (which never show HiFi).
+ * Dolby Atmos sits beside this slot, decided separately.
+ */
+export function titleBadgeKind(
+  spec?: AudioSpecLike | null,
+  song?: PurchaseEvidenceLike | null,
+): TitleBadgeKind | null {
+  // [M] 命名標記以標記為準顯示 Apple Master，即使不是 AAC 也顯示。
+  if (songTitleMarkers(song).appleMaster) return 'master';
+  if (hasAppleDigitalMasterEvidence(song)) return 'adm';
+  const quality = qualityBadgeKind(spec);
+  if (quality) return quality;
+  if (isAacCodec(spec?.codec)) return 'aac';
+  return null;
+}
+
+function formatKhz(rate: number): string {
+  const khz = rate / 1000;
+  return `${Number.isInteger(khz) ? khz : khz.toFixed(1)} kHz`;
+}
+
+/**
+ * Playback spec label, format first, shown exactly once per playback
+ * screen (v2.8.1): "FLAC · 24-bit / 48 kHz" for bit-depth formats,
+ * "AAC · 256 kbps / 44.1 kHz" for lossy. Only known fields render;
+ * nothing is invented from the container or output depth.
+ */
+export function formatSpecLabel(spec?: AudioSpecLike | null): string {
+  if (!spec) return '';
+  const rawCodec = String(spec.codec || '').trim().toUpperCase();
+  if (rawCodec.startsWith('DSD')) {
+    const rate = Number(spec.sampleRate || 0);
+    return rate > 0 ? `${rawCodec} · ${formatKhz(rate)}` : rawCodec;
+  }
+  const codec =
+    rawCodec === 'EAC3-JOC' || rawCodec === 'E-AC-3-JOC' || rawCodec === 'EC-3-JOC'
+      ? 'E-AC-3'
+      : rawCodec === 'MP4A'
+        ? 'AAC'
+        : rawCodec;
+  const bits = Number(spec.bitDepth || 0);
+  const rate = Number(spec.sampleRate || 0);
+  const kbps = Math.round(Number(spec.bitrateKbps || 0));
+  const detail: string[] = [];
+  if (bits > 0 && isLosslessCodec(codec)) {
+    detail.push(`${bits}-bit`);
+    if (rate > 0) detail.push(formatKhz(rate));
+  } else {
+    if (kbps > 0) detail.push(`${kbps} kbps`);
+    if (rate > 0) detail.push(formatKhz(rate));
+    if (!detail.length && bits > 0) detail.push(`${bits}-bit`);
+  }
+  const tail = detail.join(' / ');
+  if (codec && tail) return `${codec} · ${tail}`;
+  return codec || tail;
 }
 
 /** e.g. "24-bit / 96 kHz · ALAC"; empty when no real spec is known. */
@@ -93,6 +209,8 @@ export function formatAudioSpecLabel(spec?: AudioSpecLike | null): string {
 export interface PurchaseEvidenceLike {
   isAppleDigitalMaster?: boolean | null;
   isItunesPurchase?: boolean | null;
+  title?: string | null;
+  localFileName?: string | null;
 }
 
 /**

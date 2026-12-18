@@ -1,19 +1,27 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { CoverPalette } from '@/types/music';
+import { adjustFluidColors, type ResolvedFluidTheme } from '@/utils/playerUi';
 
 type FluidQuad = [string, string, string, string];
 
 const DEFAULT_QUAD: FluidQuad = ['#233b86', '#192458', '#0e1638', '#241948'];
 
-const props = defineProps<{
-  active?: boolean;
-  colors?: FluidQuad;
-  palette?: CoverPalette;
-  staticMode?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    active?: boolean;
+    colors?: FluidQuad;
+    palette?: CoverPalette;
+    staticMode?: boolean;
+    /** v2.8.1 流光主題：淺色粉彩 / 深色沉穩（預設深色，維持既有外觀）。 */
+    theme?: ResolvedFluidTheme;
+    /** 動態流光開關；關閉時走靜態漸層（同色票、無漂移）。 */
+    animated?: boolean;
+  }>(),
+  { theme: 'dark', animated: true },
+);
 
-const targetColors = computed<FluidQuad>(() => {
+const rawColors = computed<FluidQuad>(() => {
   if (Array.isArray(props.colors) && props.colors.length === 4) {
     return props.colors;
   }
@@ -23,6 +31,12 @@ const targetColors = computed<FluidQuad>(() => {
   return DEFAULT_QUAD;
 });
 
+// 主題調整只改明暗、保留封面色相；切換主題時雙層交叉淡入不跳色。
+const targetColors = computed<FluidQuad>(
+  () => adjustFluidColors(rawColors.value, props.theme) as FluidQuad,
+);
+const baseColor = computed(() => (props.theme === 'light' ? '#e9ebf4' : '#0b0b0e'));
+
 const staticBgStyle = computed(() => {
   const c = targetColors.value;
   return {
@@ -31,7 +45,7 @@ const staticBgStyle = computed(() => {
       `radial-gradient(circle at 82% 26%, ${c[1]} 0%, transparent 54%)`,
       `radial-gradient(circle at 26% 84%, ${c[2]} 0%, transparent 58%)`,
       `radial-gradient(circle at 80% 82%, ${c[3]} 0%, transparent 54%)`,
-      '#0b0b0e',
+      baseColor.value,
     ].join(', '),
   };
 });
@@ -43,7 +57,8 @@ const docVisible = ref(typeof document === 'undefined' ? true : !document.hidden
 const prefersReducedMotion = ref(false);
 const batterySaver = ref(false);
 const effectiveStatic = computed(
-  () => props.staticMode || prefersReducedMotion.value || batterySaver.value,
+  () =>
+    props.staticMode || !props.animated || prefersReducedMotion.value || batterySaver.value,
 );
 let reducedMotionQuery: MediaQueryList | null = null;
 function onReducedMotionChange() {
@@ -122,16 +137,16 @@ onUnmounted(() => {
 
 <template>
   <!-- Ultra-lightweight single-layer static mesh for landscape 3D/Studio (saves ~340MB GPU tiles!) -->
-  <div v-if="effectiveStatic" class="fluid-static-bg" :style="staticBgStyle" aria-hidden="true" data-fluid-static>
+  <div v-if="effectiveStatic" class="fluid-static-bg" :class="`is-theme-${theme}`" :style="staticBgStyle" aria-hidden="true" data-fluid-static>
     <div class="fluid-scrim" />
   </div>
 
-  <div v-else class="fluid-bg" :class="{ paused: !active || !docVisible }" aria-hidden="true">
+  <div v-else class="fluid-bg" :class="[{ paused: !active || !docVisible }, `is-theme-${theme}`]" aria-hidden="true">
     <!-- Buffer Layer A -->
     <div class="fluid-layer" :class="{ 'is-front': activeSlot === 'a' }">
       <div
         class="fluid-base"
-        :style="{ background: `radial-gradient(circle at 20% 20%, ${layerAColors[0]}, #0b0b0e 78%)` }"
+        :style="{ background: `radial-gradient(circle at 20% 20%, ${layerAColors[0]}, ${baseColor} 78%)` }"
       />
       <div
         class="orb orb-1"
@@ -155,7 +170,7 @@ onUnmounted(() => {
     <div class="fluid-layer" :class="{ 'is-front': activeSlot === 'b' }">
       <div
         class="fluid-base"
-        :style="{ background: `radial-gradient(circle at 20% 20%, ${layerBColors[0]}, #0b0b0e 78%)` }"
+        :style="{ background: `radial-gradient(circle at 20% 20%, ${layerBColors[0]}, ${baseColor} 78%)` }"
       />
       <div
         class="orb orb-1"
@@ -266,6 +281,24 @@ onUnmounted(() => {
   bottom: -6%;
   right: -28%;
   animation: drift-d 22s ease-in-out infinite alternate;
+}
+
+.fluid-bg.is-theme-light,
+.fluid-static-bg.is-theme-light {
+  background: #e9ebf4;
+}
+/* 淺色流光：上半部保持明亮，底部仍壓暗保白色文字可讀 */
+.is-theme-light .fluid-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(30, 32, 48, 0.08) 42%,
+    rgba(10, 12, 20, 0.52) 78%,
+    rgba(10, 12, 20, 0.72) 100%
+  );
+}
+.is-theme-light .orb {
+  opacity: 0.9;
 }
 
 .fluid-scrim {

@@ -4,15 +4,18 @@ import {
   atmosBadgeLabel,
   formatAudioSpecLabel,
   formatSpecLineLabel,
-  isHiFiSpec,
+  hasAppleDigitalMasterEvidence,
   isHiResSpec,
   purchaseBadgeLabel,
   surroundSpecLabel,
+  titleBadgeKind,
   type AtmosEvidenceLike,
   type AudioSpecLike,
   type PurchaseEvidenceLike,
 } from '@/services/playback/hiResBadge';
 import HrBadge from './HrBadge.vue';
+import TitleMarkerBadges from './TitleMarkerBadges.vue';
+import { songTitleMarkers } from '@/services/playback/hiResBadge';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
 
 const props = withDefaults(
@@ -35,6 +38,8 @@ const props = withDefaults(
      * place the spec appears (landscape deck). Supersedes showSpec.
      */
     specLine?: boolean;
+    /** Suppress [E]/[C] marker badges (same screen shows them after the title). */
+    hideMarkers?: boolean;
   }>(),
   {
     spec: null,
@@ -44,17 +49,23 @@ const props = withDefaults(
     hideHiRes: false,
     hideAtmos: false,
     specLine: false,
+    hideMarkers: false,
   },
 );
 
-// HR badge (v2.4): lossless + actual file bitDepth >= 24 only; 16-bit and
-// lossy codecs never show it. Replaces the old gold "Hi-Res" text badge.
+// Title-slot quality badge (v2.8.1): Apple Digital Master (explicit
+// evidence) > HR (24-bit+ lossless) > HiFi (16-bit lossless) > AAC.
+// hideHiRes suppresses the whole slot when the same screen already
+// shows it after the title.
 const isHiRes = computed(() => isHiResSpec(props.spec));
-const showHiRes = computed(() => isHiRes.value && !props.hideHiRes);
-// HIFI (16-bit lossless) shares the HR slot; hideHiRes suppresses both
-// quality badges when the same screen shows one after the title.
-const showHiFi = computed(() => isHiFiSpec(props.spec) && !props.hideHiRes);
-const purchaseLabel = computed(() => purchaseBadgeLabel(props.song));
+const qualityKind = computed(() =>
+  props.hideHiRes ? null : titleBadgeKind(props.spec, props.song),
+);
+// Purchase text only for a plain iTunes purchase; ADM is carried by
+// its outline badge above, so the two never duplicate.
+const purchaseLabel = computed(() =>
+  hasAppleDigitalMasterEvidence(props.song) ? null : purchaseBadgeLabel(props.song),
+);
 const atmosLabel = computed(() => (props.hideAtmos ? null : atmosBadgeLabel(props.song, props.spec)));
 // v2.6.1: no "E-AC-3 JOC" text beside the Atmos badge (the badge says
 // it). Surround codec text only when there is no Atmos badge to carry it.
@@ -70,10 +81,11 @@ const specLabel = computed(() =>
       ? formatAudioSpecLabel(props.spec)
       : '',
 );
+const markers = computed(() => songTitleMarkers(props.song));
 const hasAny = computed(
   () =>
-    showHiRes.value ||
-    showHiFi.value ||
+    (!props.hideMarkers && (markers.value.explicit || markers.value.clean)) ||
+    Boolean(qualityKind.value) ||
     Boolean(specLabel.value) ||
     Boolean(purchaseLabel.value) ||
     Boolean(atmosLabel.value) ||
@@ -87,8 +99,13 @@ const hasAny = computed(
     <DolbyAtmosBadge v-if="atmosLabel" :size="size" data-atmos-badge />
     <span v-if="surroundLabel" class="audio-badge-spec">{{ surroundLabel }}</span>
     <span v-if="specLabel" class="audio-badge-spec">{{ specLabel }}</span>
-    <HrBadge v-if="showHiRes" :size="size" data-hires-badge />
-    <HrBadge v-else-if="showHiFi" :size="size" kind="hifi" />
+    <HrBadge
+      v-if="qualityKind"
+      :size="size"
+      :kind="qualityKind"
+      :data-hires-badge="qualityKind === 'hr' ? '' : undefined"
+    />
+    <TitleMarkerBadges v-if="!hideMarkers" :song="song" :size="size" />
   </span>
 </template>
 
@@ -100,18 +117,20 @@ const hasAny = computed(
   flex-wrap: wrap;
   pointer-events: none;
 }
-/* Self-drawn black purchase badge (text only, no Apple trademark artwork). */
+/* Self-drawn purchase badge (text only, no Apple trademark artwork):
+   dark fill + thin outline, same family as the title-slot badges. */
 .audio-badge-purchase {
   display: inline-flex;
   align-items: center;
   padding: 3px 7px;
   border-radius: 4px;
-  background: #000;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(10, 10, 14, 0.72);
   color: #fff;
   font-size: 10px;
   font-weight: 600;
   line-height: 1.2;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
   white-space: nowrap;
 }
 .is-md .audio-badge-purchase {

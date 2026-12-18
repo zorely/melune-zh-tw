@@ -1,5 +1,6 @@
 import type { LyricLine } from '@/types/music';
 import type { LyricFontSize, LyricRenderMode } from '@/stores/settings';
+import { sanitizeLyricFontPx } from '@/utils/playerUi';
 
 export interface CanvasLyricToken {
   text: string;
@@ -61,26 +62,30 @@ const SYSTEM_FONT_FAMILY =
   '-apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans CJK SC", "Noto Sans SC", sans-serif';
 
 export function resolveCanvasLyricMetrics(options: {
-  fontSize: LyricFontSize;
+  /** v2.8.1 數值字級（px）；舊分級字串仍相容。 */
+  fontSize: LyricFontSize | number;
   compact?: boolean;
   centered?: boolean;
   viewportHeight: number;
   renderMode?: LyricRenderMode;
 }): CanvasLyricMetrics {
   const vh = Math.max(240, options.viewportHeight || 640);
-  let mainFontSize = 25;
-  let transFontSize = 14.5;
+  // 設定字級 px 為基準：直屏歌詞頁直接用設定值，compact 縮小、
+  // centered 依視窗高度在設定值基礎上放大。
+  const basePx =
+    typeof options.fontSize === 'number'
+      ? sanitizeLyricFontPx(options.fontSize)
+      : sanitizeLyricFontPx(undefined, options.fontSize);
+  let mainFontSize = basePx;
+  let transFontSize = Math.max(12, Math.round(basePx * 0.56 * 10) / 10);
 
   if (options.compact) {
-    mainFontSize = options.fontSize === 'xlarge' ? 25 : options.fontSize === 'large' ? 22.5 : 20;
-    transFontSize = options.fontSize === 'xlarge' ? 14 : options.fontSize === 'large' ? 13.5 : 12.5;
+    mainFontSize = Math.round(basePx * 0.84 * 10) / 10;
+    transFontSize = Math.max(11.5, Math.round(mainFontSize * 0.62 * 10) / 10);
   } else if (options.centered) {
-    const base = Math.max(22, Math.min(34, Math.round(vh * 0.058)));
-    mainFontSize = options.fontSize === 'xlarge' ? base + 4 : options.fontSize === 'large' ? base + 2 : base;
+    const vhBase = Math.max(22, Math.min(38, Math.round(vh * 0.058)));
+    mainFontSize = Math.max(basePx, Math.min(44, vhBase + (basePx - 24)));
     transFontSize = Math.max(13, Math.round(mainFontSize * 0.56));
-  } else {
-    mainFontSize = options.fontSize === 'xlarge' ? 32 : options.fontSize === 'large' ? 28 : 24.5;
-    transFontSize = options.fontSize === 'xlarge' ? 17 : options.fontSize === 'large' ? 15.5 : 14;
   }
 
   const mainLineHeight = Math.round(mainFontSize * 1.32);
@@ -223,7 +228,7 @@ export function layoutLyricLines(
   options: {
     viewportWidth: number;
     viewportHeight: number;
-    fontSize: LyricFontSize;
+    fontSize: LyricFontSize | number;
     showTranslation: boolean;
     showRomanization?: boolean;
     compact?: boolean;

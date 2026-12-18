@@ -39,7 +39,7 @@ export function albumIsDolbyAtmos(tracks?: AlbumBadgeTrackLike[] | null): boolea
   return atmos * 2 > list.length;
 }
 
-/** HIFI album: same majority policy as HR, for 16-bit lossless tracks. */
+/** HiFi album: same majority policy as HR, for 16-bit lossless tracks. */
 export function albumIsHiFi(tracks?: AlbumBadgeTrackLike[] | null): boolean {
   const list = tracks || [];
   if (!list.length) return false;

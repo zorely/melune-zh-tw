@@ -19,6 +19,7 @@ import { isDesktopUiMode } from '@/platform/runtime';
 import SongRow from '@/components/SongRow.vue';
 import AlbumMetaLine from '@/components/AlbumMetaLine.vue';
 import FluidCoverBackground from '@/components/FluidCoverBackground.vue';
+import { resolveFluidTheme } from '@/utils/playerUi';
 import MotionCover from '@/components/MotionCover.vue';
 import { MOTION_COVER_PRIORITY } from '@/utils/motionCover';
 import { coverUrlAtSize, pickCoverUrl } from '@/utils/coverImage';
@@ -192,6 +193,8 @@ watch(albumId, () => void loadAlbum());
       v-if="coverPalette && !isDesktop"
       :active="true"
       :colors="coverPalette.fluidColors"
+      :theme="resolveFluidTheme(settings.fluidThemeMode, settings.isDark)"
+      :animated="settings.fluidDynamicEnabled"
       data-album-fluid-bg
     />
     <header v-if="!isDesktop" class="sticky-bar relative z-[1]" :class="{ 'sticky-glass': headerGlassActive }">

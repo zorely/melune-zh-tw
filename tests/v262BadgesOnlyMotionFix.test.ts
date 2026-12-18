@@ -92,10 +92,11 @@ describe('v2.6.2 badges-only playback surfaces', () => {
     expect(ls).toContain('data-landscape-hr-badge');
   });
 
-  it('coverflow: quality badge, no spec text', () => {
+  it('coverflow: quality badge + one spec label (v2.8.1)', () => {
     expect(cf).not.toContain('player.displaySourceTag');
     expect(cf).toContain('data-coverflow-quality-badge');
-    expect(cf).toContain('qualityBadgeKind(player.displayAudioSpec)');
+    expect(cf).toContain('titleBadgeKind(player.displayAudioSpec, player.currentSong)');
+    expect(cf).toContain('data-coverflow-spec-label');
   });
 
   it('store exposes specialSourceTag (non-generic only)', () => {

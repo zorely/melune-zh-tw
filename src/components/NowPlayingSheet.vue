@@ -69,12 +69,16 @@ import { isLocalSong, isRemoteStreamUri } from '@/services/playback/localOffline
 import AudioBadges from './AudioBadges.vue';
 import HrBadge from './HrBadge.vue';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
+import MarqueeTitle from './MarqueeTitle.vue';
+import TitleMarkerBadges from './TitleMarkerBadges.vue';
 import {
   atmosBadgeLabel,
-  isHiFiSpec,
-  isHiResSpec,
+  formatSpecLabel,
+  hasAppleDigitalMasterEvidence,
   purchaseBadgeLabel,
+  titleBadgeKind,
 } from '@/services/playback/hiResBadge';
+import { resolveFluidTheme, shouldHideStatusBar } from '@/utils/playerUi';
 import { lyricPaletteFromCover } from '@/utils/lyricPalette';
 import { motionCoverNative } from '@/native/echoSystem';
 import MotionCover from './MotionCover.vue';
@@ -136,21 +140,45 @@ const currentBadgeSpec = computed(() => player.displayAudioSpec);
 // stacks two high-res badges; the Dolby Atmos badge likewise shows
 // once, in the meta row (cover hides it), with no "E-AC-3 JOC" text
 // beside it. Spec text appears once per screen: the progress-row pill.
-const currentIsHr = computed(() => isHiResSpec(currentBadgeSpec.value));
-// HIFI badge (v2.6.2): 16-bit lossless, same title slot as HR.
-const currentIsHiFi = computed(() => isHiFiSpec(currentBadgeSpec.value));
+// Title-slot badge (v2.8.1): ADM > HR > HiFi > AAC, right after the title.
+const currentTitleBadge = computed(() =>
+  titleBadgeKind(currentBadgeSpec.value, player.currentSong),
+);
+// Spec label (v2.8.1): format first, exactly one place per screen —
+// the meta line under the artist ("FLAC · 24-bit / 48 kHz").
+const currentSpecLabel = computed(() => formatSpecLabel(currentBadgeSpec.value));
+// Fluid theme (v2.8.1): light / dark / follow interface + dynamic toggle.
+const fluidTheme = computed(() => resolveFluidTheme(settings.fluidThemeMode, settings.isDark));
 // Dolby Atmos badge (v2.6.3, user screenshot): transparent mark + text
-// right after the title, same slot as HR/HIFI — no longer in the meta
-// row below the artist. When a track is both Atmos and HR/HIFI the
+// right after the title, same slot as HR/HiFi — no longer in the meta
+// row below the artist. When a track is both Atmos and HR/HiFi the
 // badges sit side by side, Atmos first (spatial format before tier).
 const currentIsAtmos = computed(() =>
   Boolean(atmosBadgeLabel(player.currentSong, currentBadgeSpec.value)),
 );
-// Meta-row badges (purchase only now) render only when present, so
-// removing the duplicate spec line leaves no empty row behind.
-const metaBadgesVisible = computed(() =>
-  Boolean(purchaseBadgeLabel(player.currentSong)),
+// Meta-row badges (plain iTunes purchase text only; ADM lives in the
+// title slot) render only when present, so no empty row is left behind.
+const metaBadgesVisible = computed(
+  () =>
+    Boolean(purchaseBadgeLabel(player.currentSong)) &&
+    !hasAppleDigitalMasterEvidence(player.currentSong),
 );
+
+// Hide-status-bar setting (v2.8.1): applies while the player is open;
+// closing the player or turning the setting off restores the bar.
+// Landscape system-bar hiding is handled natively with priority.
+watch(
+  () => [ui.nowPlayingOpen, settings.hideStatusBarInPlayer] as const,
+  ([open, enabled]) => {
+    void echoSystem.setStatusBarHidden(
+      shouldHideStatusBar({ enabled, nowPlayingOpen: open }),
+    );
+  },
+  { immediate: true },
+);
+onUnmounted(() => {
+  void echoSystem.setStatusBarHidden(false);
+});
 
 // Local motion cover: only for the current local track, only when the
 // setting is on. Remote URLs are rejected inside resolveMotionCoverSrc
@@ -2158,6 +2186,9 @@ onUnmounted(() => {
         :active="fluidBgActive && !(renderedLandscape && activeLandscapeOpaque)"
         :colors="player.palette.fluidColors"
         :static-mode="renderedLandscape && activeLandscapeMode !== 'studio'"
+        :theme="fluidTheme"
+        :animated="settings.fluidDynamicEnabled"
+        data-np-fluid-bg
       />
 
       <!-- Choreographed Rotation Stage (smooth dissolve -> Crossfade rotate -> single-shot mount & spring reveal) -->
@@ -2296,7 +2327,7 @@ onUnmounted(() => {
                 class="np-cover-badges"
                 data-np-cover-badges
               >
-                <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" size="md" hide-hi-res hide-atmos />
+                <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" size="md" hide-hi-res hide-atmos hide-markers />
               </div>
 
               <Transition name="heart-pop">
@@ -2360,9 +2391,26 @@ onUnmounted(() => {
                 />
               </div>
               <div class="np-mini-meta min-w-0 flex-1">
-                <div class="text-[16px] font-semibold text-white truncate">{{ player.currentDisplayTitle }}</div>
+                <div class="flex items-center gap-2 min-w-0">
+                  <MarqueeTitle
+                    :text="player.currentDisplayTitle"
+                    class="text-[16px] font-semibold text-white flex-1"
+                    data-np-mini-title
+                  />
+                  <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0" data-np-mini-atmos-badge />
+                  <HrBadge
+                    v-if="currentTitleBadge"
+                    class="shrink-0"
+                    :kind="currentTitleBadge"
+                    data-np-mini-quality-badge
+                  />
+                  <TitleMarkerBadges :song="player.currentSong" />
+                </div>
                 <div class="text-[13px] text-white/65 truncate flex items-center gap-1.5">
                   <span class="truncate">{{ player.currentDisplayArtist }}</span>
+                  <span v-if="currentSpecLabel" class="shrink-0 text-white/50 tabular-nums" data-np-mini-spec-label>
+                    · {{ currentSpecLabel }}
+                  </span>
                   <span
                     v-if="player.sleepTimerBadge"
                     class="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px] font-semibold text-white/90 tabular-nums shrink-0 inline-flex items-center gap-0.5"
@@ -2511,14 +2559,19 @@ onUnmounted(() => {
             <div class="np-meta-row">
               <div class="min-w-0 flex-1 pr-3">
                 <div class="flex items-center gap-2 min-w-0">
-                  <h1
-                    class="text-[20px] font-bold text-white truncate tracking-tight leading-snug min-w-0"
-                  >
-                    {{ player.currentDisplayTitle }}
+                  <h1 class="text-[20px] font-bold text-white tracking-tight leading-snug min-w-0 flex-1 m-0">
+                    <MarqueeTitle :text="player.currentDisplayTitle" data-np-title-marquee />
                   </h1>
-                  <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0 text-white" data-np-title-atmos-badge />
-                  <HrBadge v-if="currentIsHr" class="shrink-0" data-np-title-hr-badge />
-                  <HrBadge v-else-if="currentIsHiFi" class="shrink-0" kind="hifi" data-np-title-hifi-badge />
+                  <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0" data-np-title-atmos-badge />
+                  <HrBadge
+                    v-if="currentTitleBadge"
+                    class="shrink-0"
+                    :kind="currentTitleBadge"
+                    :data-np-title-hr-badge="currentTitleBadge === 'hr' ? '' : undefined"
+                    :data-np-title-hifi-badge="currentTitleBadge === 'hifi' ? '' : undefined"
+                    data-np-title-quality-badge
+                  />
+                  <TitleMarkerBadges :song="player.currentSong" />
                 </div>
                 <button
                   type="button"
@@ -2528,10 +2581,14 @@ onUnmounted(() => {
                   <span class="truncate">{{ player.currentDisplayArtist }}</span>
                 </button>
                 <div v-if="metaBadgesVisible" class="mt-1.5 text-white/85" data-np-meta-badges>
-                  <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" hide-hi-res hide-atmos />
+                  <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" hide-hi-res hide-atmos hide-markers />
                 </div>
-                <div class="mt-1 text-[12px] text-white/60" data-np-meta-line>
-                  <AlbumMetaLine :spec="currentBadgeSpec" :song="player.currentSong" />
+                <div
+                  v-if="currentSpecLabel"
+                  class="mt-1 text-[12px] font-medium text-white/60 tabular-nums"
+                  data-np-meta-line
+                >
+                  <span data-np-spec-label>{{ currentSpecLabel }}</span>
                 </div>
               </div>
               <div class="flex items-center gap-2 shrink-0 pt-1">
@@ -3058,14 +3115,19 @@ onUnmounted(() => {
               <div class="flex items-center justify-between gap-2">
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-2 min-w-0">
-                    <h1
-                      class="text-[20px] font-bold text-white truncate tracking-tight leading-snug m-0 min-w-0"
-                    >
-                      {{ player.currentDisplayTitle }}
+                    <h1 class="text-[20px] font-bold text-white tracking-tight leading-snug m-0 min-w-0 flex-1">
+                      <MarqueeTitle :text="player.currentDisplayTitle" data-np-tablet-title-marquee />
                     </h1>
-                    <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0 text-white" data-np-title-atmos-badge />
-                    <HrBadge v-if="currentIsHr" class="shrink-0" data-np-title-hr-badge />
-                    <HrBadge v-else-if="currentIsHiFi" class="shrink-0" kind="hifi" data-np-title-hifi-badge />
+                    <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0" data-np-title-atmos-badge />
+                    <HrBadge
+                      v-if="currentTitleBadge"
+                      class="shrink-0"
+                      :kind="currentTitleBadge"
+                      :data-np-title-hr-badge="currentTitleBadge === 'hr' ? '' : undefined"
+                      :data-np-title-hifi-badge="currentTitleBadge === 'hifi' ? '' : undefined"
+                      data-np-title-quality-badge
+                    />
+                    <TitleMarkerBadges :song="player.currentSong" />
                   </div>
                   <button
                     type="button"
@@ -3112,7 +3174,14 @@ onUnmounted(() => {
               </div>
 
               <div v-if="metaBadgesVisible" class="text-white/85" data-np-tablet-badges>
-                <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" hide-hi-res hide-atmos />
+                <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" hide-hi-res hide-atmos hide-markers />
+              </div>
+              <div
+                v-if="currentSpecLabel"
+                class="text-[12px] font-medium text-white/60 tabular-nums"
+                data-np-tablet-spec-label
+              >
+                {{ currentSpecLabel }}
               </div>
 
               <!-- Scrubber -->
@@ -3700,7 +3769,8 @@ onUnmounted(() => {
 }
 
 .np-pane-lyrics {
-  padding-bottom: calc(var(--safe-bottom) + 12px);
+  /* v2.8.1:歌詞區在控制列上方結束，底部不再被進度/控制/圖標擠住 */
+  padding-bottom: calc(var(--safe-bottom) + 188px);
 }
 
 .np-pane-queue {
@@ -4143,14 +4213,15 @@ onUnmounted(() => {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 62%;
+  height: 70%;
   z-index: 25;
   background: linear-gradient(
     180deg,
     rgba(8, 8, 12, 0) 0%,
-    rgba(8, 8, 12, 0.22) 38%,
-    rgba(8, 8, 12, 0.62) 72%,
-    rgba(8, 8, 12, 0.9) 100%
+    rgba(8, 8, 12, 0.1) 30%,
+    rgba(8, 8, 12, 0.34) 52%,
+    rgba(8, 8, 12, 0.66) 74%,
+    rgba(8, 8, 12, 0.92) 100%
   );
   -webkit-backdrop-filter: blur(30px) saturate(160%);
   backdrop-filter: blur(30px) saturate(160%);
@@ -4256,16 +4327,23 @@ onUnmounted(() => {
 
 .np-content.is-immersive .np-controls {
   text-shadow: 0 1px 10px rgba(0, 0, 0, 0.4);
-  /* v2.6.3 (user screenshot): the whole bottom block sits a little
-     higher; the footer icon row keeps clear bottom clearance instead
-     of being squeezed against the screen edge. */
-  padding-bottom: calc(var(--safe-bottom) + 26px);
+  /* v2.8.1:底部圖標貼近底緣，進度/控制列因歌詞區加高而整體上移 */
+  padding-bottom: calc(var(--safe-bottom) + 16px);
 }
 
-/* v2.6.3: breathing room around the realtime lyric line between the
-   transport row and the footer icons. */
+/* v2.8.1:即時歌詞給足高度，不再擠在控制列與底部圖標之間 */
 .np-content.is-immersive .np-live-lyric {
-  margin: 8px 0 6px;
+  margin: 12px 0 10px;
+  min-height: 58px;
+  justify-content: center;
+}
+.np-content.is-immersive .np-live-lyric-text {
+  font-size: 16.5px;
+  line-height: 1.45;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .np-mini-cover-img {
@@ -4372,7 +4450,7 @@ onUnmounted(() => {
 /* Immersive cover: the top area is a transparent tap/drag zone only —
    no return bar, no pill (drag-down on cover dismisses). */
 .np-handle-area.is-immersive-cover {
-  height: 30px;
+  height: 20px;
 }
 
 /* Motion backdrop ready: static artwork + fluid layers step aside so
@@ -4430,12 +4508,49 @@ onUnmounted(() => {
    bottom clearance + 12px lyric breathing room) so the meta row
    moves up with the scrubber instead of overlapping it. */
 .np-content.is-immersive .np-cover-stage {
-  padding-bottom: calc(var(--safe-bottom) + 226px);
+  /* v2.8.1 整體上移：歌名/歌手再往上，底部留給歌詞更大空間 */
+  padding-bottom: calc(var(--safe-bottom) + 264px);
 }
 
 .np-content.is-hud-hidden .np-pane-cover .np-meta-row {
   opacity: 0;
   pointer-events: none;
   transition: opacity 320ms ease;
+}
+
+/* ==================== v2.8.1 沉浸封面上移 + 底部漸層融入 ==================== */
+/* 全幅封面靠上對齊：頂部不再留模糊空白，方形封面佔滿上半部寬度 */
+.np-content.is-immersive .np-shared-artwork .art-layer:not(.art-blur-fill) {
+  object-position: 50% 10%;
+}
+/* 封面/影片底部漸層融入背景主色（流光層在下，漸層壓暗銜接） */
+.np-content.is-immersive .np-shared-artwork::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 46%;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 8, 12, 0) 0%,
+    rgba(8, 8, 12, 0.28) 55%,
+    rgba(8, 8, 12, 0.72) 100%
+  );
+}
+/* 切歌詞模式：mini 封面縮小轉場平滑，背景主色由流光雙層交叉淡入 */
+.np-mini-cover-img {
+  transition:
+    transform 380ms var(--spring-ease),
+    opacity 260ms ease;
+}
+.np-mini-header:not(.is-visible) .np-mini-cover-img {
+  transform: scale(0.72);
+  opacity: 0;
+}
+.np-content {
+  transition: background-color 600ms ease;
 }
 </style>

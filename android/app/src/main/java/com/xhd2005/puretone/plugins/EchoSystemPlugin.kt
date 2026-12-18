@@ -472,6 +472,43 @@ class EchoSystemPlugin : Plugin() {
         call.resolve()
     }
 
+    /**
+     * 統一系統列可見性：橫屏舞台隱藏整組系統列（滑動暫現）；
+     * 否則依播放頁設定只隱藏狀態欄；兩者皆無時恢復顯示。
+     * 退出橫屏後會依 hideStatusBarRequested 重新套用，不互相打架。
+     */
+    private fun applySystemBarsVisibility(window: android.view.Window) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        when {
+            isLandscapeStageActive -> {
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            }
+            hideStatusBarRequested -> {
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.show(WindowInsetsCompat.Type.navigationBars())
+                controller.hide(WindowInsetsCompat.Type.statusBars())
+            }
+            else -> {
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        ViewCompat.requestApplyInsets(window.decorView)
+    }
+
+    @PluginMethod
+    fun setStatusBarHidden(call: PluginCall) {
+        hideStatusBarRequested = call.getBoolean("hidden", false) ?: false
+        activity?.runOnUiThread {
+            val window = activity.window ?: return@runOnUiThread
+            applySystemBarsVisibility(window)
+        }
+        call.resolve()
+    }
+
     @PluginMethod
     fun notifyFirstFrameReady(call: PluginCall) {
         isFirstFrameReady = true
@@ -552,22 +589,16 @@ class EchoSystemPlugin : Plugin() {
                     lp.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_CROSSFADE
                     window.attributes = lp
                 }
-                val controller = WindowCompat.getInsetsController(window, window.decorView)
                 if (targetLandscape) {
                     isLandscapeStageActive = true
                     syncWindowKeepScreenOn(window)
                     act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                    controller.systemBarsBehavior =
-                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                    controller.hide(WindowInsetsCompat.Type.systemBars())
                 } else {
                     isLandscapeStageActive = false
                     syncWindowKeepScreenOn(window)
                     act.requestedOrientation = TabletOrientationPolicy.exitLandscapeStageOrientationFor(swDp)
-                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-                    controller.show(WindowInsetsCompat.Type.systemBars())
                 }
-                ViewCompat.requestApplyInsets(window.decorView)
+                applySystemBarsVisibility(window)
             }
 
             val currentIsLandscape =
@@ -5258,6 +5289,10 @@ class EchoSystemPlugin : Plugin() {
 
         @Volatile
         var isLandscapeStageActive: Boolean = false
+
+        /** v2.8.1 播放頁隱藏狀態欄需求（橫屏系統列隱藏優先於此）。 */
+        @Volatile
+        var hideStatusBarRequested: Boolean = false
 
         @Volatile
         var userKeepScreenOnActive: Boolean = false

@@ -24,7 +24,9 @@ import MotionCover from './MotionCover.vue';
 import { MOTION_COVER_PRIORITY } from '@/utils/motionCover';
 import HrBadge from './HrBadge.vue';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
-import { atmosBadgeLabel, qualityBadgeKind } from '@/services/playback/hiResBadge';
+import MarqueeTitle from './MarqueeTitle.vue';
+import TitleMarkerBadges from './TitleMarkerBadges.vue';
+import { atmosBadgeLabel, formatSpecLabel, titleBadgeKind } from '@/services/playback/hiResBadge';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 
@@ -66,12 +68,16 @@ function wakeControls(autoHide = true) {
   else clearControlsTimer();
 }
 
-// v2.6.2: badges only on playback surfaces — HR/HIFI after the title,
-// no spec text pill.
+// Title-slot badge (v2.8.1): ADM > HR > HiFi > AAC after the title.
 const focusedQualityBadge = computed(() =>
-  isFocusedCurrent.value ? qualityBadgeKind(player.displayAudioSpec) : null,
+  isFocusedCurrent.value
+    ? titleBadgeKind(player.displayAudioSpec, player.currentSong)
+    : null,
 );
-// v2.6.3: Atmos in the same title slot, before HR/HIFI (side by side).
+const focusedSpecLabel = computed(() =>
+  isFocusedCurrent.value ? formatSpecLabel(player.displayAudioSpec) : '',
+);
+// v2.6.3: Atmos in the same title slot, before HR/HiFi (side by side).
 const focusedIsAtmos = computed(
   () =>
     isFocusedCurrent.value &&
@@ -672,9 +678,11 @@ onUnmounted(() => {
     <div v-if="focusedSong" class="cf-bottom-bar" @touchstart.stop>
       <div class="cf-meta-block">
         <div class="flex items-center justify-center min-w-0">
-          <span class="text-[16.5px] font-bold text-white truncate max-w-[54vw] leading-tight">
-            {{ player.displayTextOf(focusedSong.title) }}
-          </span>
+          <MarqueeTitle
+            :text="player.displayTextOf(focusedSong.title)"
+            class="text-[19px] font-bold text-white max-w-[62vw] leading-tight"
+            data-coverflow-title-marquee
+          />
           <DolbyAtmosBadge
             v-if="focusedIsAtmos"
             class="ml-2 shrink-0 text-white"
@@ -686,11 +694,19 @@ onUnmounted(() => {
             :kind="focusedQualityBadge"
             data-coverflow-quality-badge
           />
+          <TitleMarkerBadges v-if="isFocusedCurrent" :song="focusedSong" class="ml-1.5" />
         </div>
-        <div class="text-[12px] text-white/68 truncate mt-1 leading-tight">
+        <div class="text-[13.5px] text-white/68 truncate mt-1 leading-tight">
           {{ player.displayTextOf(focusedSong.artist) }}
           <span v-if="focusedSong.album" class="opacity-70"> · {{ player.displayTextOf(focusedSong.album) }}</span>
           <span class="opacity-55 ml-2 tabular-nums">{{ centerIndex + 1 }} / {{ player.queue.length }}</span>
+        </div>
+        <div
+          v-if="focusedSpecLabel"
+          class="text-[12px] font-medium text-white/55 tabular-nums mt-0.5 leading-tight"
+          data-coverflow-spec-label
+        >
+          {{ focusedSpecLabel }}
         </div>
       </div>
 
@@ -931,13 +947,13 @@ onUnmounted(() => {
 
 .cf-meta-block {
   text-align: center;
-  max-width: 82vw;
+  max-width: 88vw;
 }
 
 .cf-controls-row {
   display: inline-flex;
   align-items: center;
-  padding: 4px 12px;
+  padding: 6px 16px;
   border-radius: 999px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.08) 100%);
   border: 0.5px solid rgba(255, 255, 255, 0.20);
@@ -954,8 +970,8 @@ onUnmounted(() => {
 }
 
 .cf-icon-btn {
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   border: 0;
   background: transparent;
@@ -965,8 +981,8 @@ onUnmounted(() => {
 }
 
 .cf-primary-btn {
-  min-width: 38px;
-  height: 38px;
+  min-width: 48px;
+  height: 48px;
   padding: 0 10px;
   border-radius: 999px;
   border: 0;

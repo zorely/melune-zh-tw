@@ -39,8 +39,10 @@ describe('v2.4 HR badge wiring', () => {
   it('HrBadge is self-drawn gold/black CSS text, no trademark image', () => {
     const badge = read('src/components/HrBadge.vue');
     expect(badge).toContain('data-hr-badge');
-    expect(badge).toContain("'HIFI' : 'HR'"); // v2.6.2 kind prop renders HR/HIFI text
-    expect(badge).toContain('linear-gradient');
+    // v2.8.1: dark-fill thin-outline family, HiFi casing unified.
+    expect(badge).toContain("return 'HiFi'");
+    expect(badge).not.toContain("'HIFI'");
+    expect(badge).toContain('border: 1px solid');
     expect(badge).not.toContain('<img');
     expect(badge.toLowerCase()).not.toContain('sonyselect');
     expect(badge.toLowerCase()).not.toContain('.png');
@@ -61,20 +63,20 @@ describe('v2.4 HR badge wiring', () => {
 
   it('now playing: HR after the title only, cover/meta suppressed (v2.6.1)', () => {
     const np = read('src/components/NowPlayingSheet.vue');
-    expect(np).toContain('const currentIsHr = computed(() => isHiResSpec(currentBadgeSpec.value))');
+    expect(np).toContain('titleBadgeKind(currentBadgeSpec.value, player.currentSong)');
     // Portrait title + tablet title carry the HR badge; the bottom spec
     // pill no longer does.
     expect(np.split('data-np-title-hr-badge').length - 1).toBe(2);
     expect(np).not.toContain('data-np-hr-badge');
     // Cover corner and meta row suppress theirs: exactly one HR per screen.
-    expect(np).toContain('size="md" hide-hi-res hide-atmos />');
+    expect(np).toContain('size="md" hide-hi-res hide-atmos hide-markers />');
     expect(np).not.toContain('show-spec hide-hi-res />');
   });
 
   it('SongRow shows HR after the title for qualifying rows only', () => {
     const row = read('src/components/SongRow.vue');
-    expect(row).toContain('const showHrBadge = computed(() => isHiResSpec(props.song))');
-    expect(row).toContain('<HrBadge v-if="showHrBadge" data-songrow-hr-badge />');
+    expect(row).toContain('const rowTitleBadge = computed(() => titleBadgeKind(props.song, props.song))');
+    expect(row).toContain('data-songrow-quality-badge');
     // Title truncates (min-w-0) so the badge never squeezes the row layout.
     expect(row.indexOf('displayTextOf(song.title)')).toBeLessThan(row.indexOf('data-songrow-hr-badge'));
   });

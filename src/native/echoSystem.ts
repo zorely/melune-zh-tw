@@ -342,6 +342,7 @@ export interface EchoSystemPluginInterface {
   clearSnapshotCache(): Promise<{ cleared: boolean }>;
   getInsets(): Promise<SafeAreaInsets>;
   setStatusBarStyle(options: { darkIcons: boolean }): Promise<void>;
+  setStatusBarHidden(options: { hidden: boolean }): Promise<void>;
   notifyFirstFrameReady(): Promise<{ ok: boolean }>;
   setScreenOrientation(options: {
     mode: 'portrait' | 'landscape';
@@ -611,6 +612,13 @@ export const echoSystem = {
     }
     if (Capacitor.isNativePlatform()) {
       await EchoSystemNative.setStatusBarStyle({ darkIcons }).catch(() => {});
+    }
+  },
+
+  /** v2.8.1 播放頁隱藏狀態欄；橫屏舞台的系統列隱藏由原生層優先處理。 */
+  async setStatusBarHidden(hidden: boolean): Promise<void> {
+    if (Capacitor.isNativePlatform()) {
+      await EchoSystemNative.setStatusBarHidden({ hidden: Boolean(hidden) }).catch(() => {});
     }
   },
 

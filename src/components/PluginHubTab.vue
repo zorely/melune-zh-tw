@@ -255,6 +255,10 @@ async function handleRefreshRegistry(url: string) {
 
 function handleStoreAction(item: StoreItem) {
   echoSystem.haptic('light');
+  if (plugins.isBuiltinPluginId(item.manifest.id)) {
+    plugins.openPlugin(item.manifest.id);
+    return;
+  }
   const local = plugins.getInstalledPlugin(item.manifest.id);
   const update = plugins.getAvailableUpdate(item.manifest.id);
   if (local && !update) {
@@ -692,11 +696,13 @@ function fallbackSubtitle(id: string, enabled: boolean): string {
                 @click="handleStoreAction(item)"
               >
                 {{
-                  plugins.getAvailableUpdate(item.manifest.id)
-                    ? t('plugins.btnUpdate')
-                    : plugins.getInstalledPlugin(item.manifest.id)
-                      ? t('plugins.btnOpen')
-                      : t('plugins.btnGet')
+                  plugins.isBuiltinPluginId(item.manifest.id)
+                    ? '已內建'
+                    : plugins.getAvailableUpdate(item.manifest.id)
+                      ? t('plugins.btnUpdate')
+                      : plugins.getInstalledPlugin(item.manifest.id)
+                        ? t('plugins.btnOpen')
+                        : t('plugins.btnGet')
                 }}
               </button>
             </div>
@@ -829,11 +835,13 @@ function fallbackSubtitle(id: string, enabled: boolean): string {
             @click="handleStoreAction(item)"
           >
             {{
-              plugins.getAvailableUpdate(item.manifest.id)
-                ? t('plugins.btnUpdate')
-                : plugins.getInstalledPlugin(item.manifest.id)
-                  ? t('plugins.btnOpen')
-                  : t('plugins.btnGet')
+              plugins.isBuiltinPluginId(item.manifest.id)
+                ? '已內建'
+                : plugins.getAvailableUpdate(item.manifest.id)
+                  ? t('plugins.btnUpdate')
+                  : plugins.getInstalledPlugin(item.manifest.id)
+                    ? t('plugins.btnOpen')
+                    : t('plugins.btnGet')
             }}
           </button>
         </div>

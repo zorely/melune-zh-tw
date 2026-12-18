@@ -442,6 +442,7 @@ async function handleUninstall() {
                 </button>
 
                 <button
+                  v-if="!plugins.isBuiltinPluginId(plugin.manifest.id)"
                   type="button"
                   class="h-10 rounded-full text-[#ff3b30] text-[13px] font-semibold border-0 inline-flex items-center justify-center gap-1.5 am-tap"
                   style="background-color: rgba(255, 59, 48, 0.12);"

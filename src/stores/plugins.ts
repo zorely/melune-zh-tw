@@ -27,6 +27,11 @@ import { isDesktopUiMode } from '@/platform/runtime';
 import { useConnectStore } from '@/services/sync/meluneConnectService';
 import { executeFullWebDavSync, executeLanStatsSync } from '@/services/sync/meluneSyncRunner';
 import { pluginRuntime } from '@/services/plugins/pluginRuntime';
+import {
+  BUILTIN_LOCAL_MUSIC_ID,
+  ensureBuiltinLocalMusic,
+  isBuiltinPluginId,
+} from '@/services/plugins/builtin/builtinLocalMusic';
 import { withStoreTimeout } from '@/services/plugins/storeCatalog';
 import {
   DEFAULT_PLUGIN_REGISTRY_ID,
@@ -673,9 +678,11 @@ export const usePluginsStore = defineStore('plugins', () => {
     return installed.value.find((p) => p.manifest.id === detailPluginId.value) || null;
   });
 
-  function isAppVersionCompatible(manifest: Pick<MelunePluginManifest, 'minAppVersion'>): boolean {
-    if (!manifest.minAppVersion) return true;
-    return compareSemver(appVersionCache, manifest.minAppVersion) >= 0;
+  // 1.0.0 正式版：擴充套件安裝版本限制全部取消，任何套件都可安裝。
+  function isAppVersionCompatible(
+    _manifest: Pick<MelunePluginManifest, 'minAppVersion'>,
+  ): boolean {
+    return true;
   }
 
   /**
@@ -683,6 +690,8 @@ export const usePluginsStore = defineStore('plugins', () => {
    * Detects BOTH semantic version upgrades AND same-version SHA-256 hotfix updates.
    */
   function getAvailableUpdate(pluginId: string): PluginUpdateCandidate | null {
+    // 本地音樂已內建固定，商店版本不視為更新、不重複安裝。
+    if (isBuiltinPluginId(pluginId)) return null;
     const local = installed.value.find((p) => p.manifest.id === pluginId);
     if (!local) return null;
     let best: PluginUpdateCandidate | null = null;
@@ -792,6 +801,7 @@ export const usePluginsStore = defineStore('plugins', () => {
   }
 
   async function toggleLibraryPinPlugin(pluginId: string): Promise<boolean> {
+    if (isBuiltinPluginId(pluginId)) return true; // 內建固定釘在曲庫
     const idx = libraryPinnedIds.value.indexOf(pluginId);
     let nextPinned = false;
     if (idx >= 0) {
@@ -936,6 +946,17 @@ export const usePluginsStore = defineStore('plugins', () => {
         nextLibPinned.push(item.manifest.id);
         libPinnedChanged = true;
       }
+    }
+    // 本地音樂內建固定：開箱可用、不需商店取得，固定釘在曲庫。
+    const builtinChanged = ensureBuiltinLocalMusic(installed.value);
+    const builtinDismissedIdx = nextLibDismissed.indexOf(BUILTIN_LOCAL_MUSIC_ID);
+    if (builtinDismissedIdx >= 0) nextLibDismissed.splice(builtinDismissedIdx, 1);
+    if (!nextLibPinned.includes(BUILTIN_LOCAL_MUSIC_ID)) {
+      nextLibPinned.push(BUILTIN_LOCAL_MUSIC_ID);
+      libPinnedChanged = true;
+    }
+    if (builtinChanged) {
+      await echoSystem.kvSetJson(INSTALLED_KEY, installed.value);
     }
     libraryDismissedIds.value = nextLibDismissed;
     libraryPinnedIds.value = nextLibPinned;
@@ -1462,6 +1483,7 @@ export const usePluginsStore = defineStore('plugins', () => {
   }
 
   async function togglePluginEnabled(pluginId: string) {
+    if (isBuiltinPluginId(pluginId)) return; // 內建固定功能不可停用
     const idx = installed.value.findIndex((p) => p.manifest.id === pluginId);
     if (idx < 0) return;
     const target = installed.value[idx];
@@ -1486,6 +1508,7 @@ export const usePluginsStore = defineStore('plugins', () => {
   }
 
   async function uninstallPlugin(pluginId: string) {
+    if (isBuiltinPluginId(pluginId)) return; // 內建固定功能不可卸載
     await pluginRuntime.unloadPlugin(pluginId);
     installed.value = installed.value.filter((p) => p.manifest.id !== pluginId);
     if (activePanelPluginId.value === pluginId) {
@@ -1646,6 +1669,7 @@ export const usePluginsStore = defineStore('plugins', () => {
     checkSinglePluginUpdate,
     updateAllAvailablePlugins,
     isAppVersionCompatible,
+    isBuiltinPluginId,
     setSafeMode,
     setDeveloperMode,
     addOrRefreshRegistry,

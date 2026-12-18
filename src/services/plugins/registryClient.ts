@@ -101,7 +101,8 @@ export function validatePluginManifest(raw: unknown): MelunePluginManifest {
     entry,
     downloadUrl,
     sha256,
-    minAppVersion: obj.minAppVersion ? String(obj.minAppVersion).trim() : undefined,
+    // 1.0.0 正式版：版本限制全部取消，registry 的最低版本欄位直接忽略。
+    minAppVersion: undefined,
     homepage: obj.homepage && /^https:\/\//i.test(String(obj.homepage)) ? String(obj.homepage).trim() : undefined,
     permissions,
     hostPermissions: rawHostPerms.length

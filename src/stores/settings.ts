@@ -53,6 +53,27 @@ import {
   sanitizeLyricFontPx,
   type FluidThemeMode,
 } from '@/utils/playerUi';
+import {
+  buildOutputDeviceIdentity,
+  cloneOutputProfileSettings,
+  findOutputProfile,
+  removeOutputProfile,
+  renameOutputProfile,
+  resolveOutputDeviceSwitch,
+  sanitizeOutputProfiles,
+  upsertOutputProfile,
+  type OutputDeviceIdentity,
+  type OutputProfile,
+  type OutputProfileSettings,
+} from '@/services/output/outputProfiles';
+import {
+  crossfadeSettingsFromLegacyTransition,
+  sanitizeAutoCrossfadeMs,
+  sanitizeCrossfadeSettings,
+  type CrossfadeSettings,
+} from '@/services/playback/crossfadePolicy';
+
+export type { CrossfadeSettings, OutputDeviceIdentity, OutputProfile, OutputProfileSettings };
 
 export {
   DEFAULT_LIQUID_GLASS_INTENSITY,
@@ -258,6 +279,12 @@ export interface PersistedSettings {
   v27: V27Settings;
   /** v2.8 階段二設定總包（串流來源/投放/DoP/耳機模擬/HiRes Direct/電台目錄）。 */
   v28: V28Settings;
+  /** v1.0.1 crossfade 細則（自動／手動分開、gapless 互斥）。舊資料缺失時由 transitionMode 遷移。 */
+  crossfade?: CrossfadeSettings;
+  /** v1.0.1 per-output 設定檔（每輸出裝置獨立音效設定）。 */
+  outputProfiles?: OutputProfile[];
+  /** v1.0.1 per-output 設定檔總開關（關閉時不自動套用、也不自動記錄）。 */
+  outputProfilesEnabled?: boolean;
 }
 
 const STORAGE_KEY = 'settings.v1';
@@ -848,6 +875,15 @@ export const useSettingsStore = defineStore('settings', () => {
   const statusBarLyricMode = ref<StatusBarLyricMode>(DEFAULTS.statusBarLyricMode);
   const v27 = ref<V27Settings>(structuredClone(DEFAULT_V27_SETTINGS));
   const v28 = ref<V28Settings>(structuredClone(DEFAULT_V28_SETTINGS));
+  // v1.0.1 crossfade 細則 + per-output 設定檔
+  const crossfade = ref<CrossfadeSettings>(
+    crossfadeSettingsFromLegacyTransition(DEFAULTS.transitionMode, DEFAULTS.transitionDurationMs),
+  );
+  const outputProfiles = ref<OutputProfile[]>([]);
+  const outputProfilesEnabled = ref<boolean>(true);
+  const currentOutputDevice = ref<OutputDeviceIdentity>(buildOutputDeviceIdentity(null));
+  /** 目前裝置是否已由原生偵測確認（未確認前不記錄設定檔，避免寫進未知檔）。 */
+  const currentOutputDeviceKnown = ref<boolean>(false);
 
   function getEffectiveAudioSourceOrder(activePluginIds: string[]): string[] {
     const activeSet = new Set(activePluginIds.map((x) => String(x || '').trim()).filter(Boolean));
@@ -970,10 +1006,52 @@ export const useSettingsStore = defineStore('settings', () => {
         beatSync: transitionBeatSync.value,
         fadeInEnabled: playbackFadeInEnabled.value,
         fadeInMs: sanitizeFadeInMs(playbackFadeInMs.value),
+        crossfadeAutoEnabled: crossfade.value.autoEnabled,
+        crossfadeAutoDurationMs: crossfade.value.autoDurationMs,
+        crossfadeManualEnabled: crossfade.value.manualEnabled,
+        crossfadeManualDurationMs: crossfade.value.manualDurationMs,
+        gaplessEnabled: crossfade.value.gaplessEnabled,
       });
     } else {
       void echoPlayer.setTransitionFadeMs?.(transitionDurationMs.value);
     }
+  }
+
+  // v1.0.1：crossfade 細則與舊 transitionMode 雙向同步（舊欄位保留給
+  // 原生自動轉場風格、桌面與診斷顯示；細則為自動／手動／gapless 的權威來源）。
+  let syncingTransitionLegacy = false;
+  function syncLegacyTransitionFromCrossfade() {
+    syncingTransitionLegacy = true;
+    try {
+      if (crossfade.value.gaplessEnabled) {
+        transitionMode.value = 'gapless';
+      } else if (crossfade.value.autoEnabled) {
+        if (transitionMode.value === 'off' || transitionMode.value === 'gapless') {
+          transitionMode.value = 'rhythm';
+        }
+      } else {
+        transitionMode.value = 'off';
+      }
+      transitionDurationMs.value = crossfade.value.autoDurationMs;
+    } finally {
+      syncingTransitionLegacy = false;
+    }
+  }
+
+  function setCrossfadeSettings(partial: Partial<CrossfadeSettings>) {
+    if (!partial || typeof partial !== 'object') return;
+    const merged: CrossfadeSettings = { ...crossfade.value, ...partial };
+    // 使用者明確開啟自動 crossfade 時，gapless 必須讓位（互斥不靜默失效，
+    // UI 會顯示目前生效的是哪一個）；反之開啟 gapless 時自動 crossfade 關閉。
+    if (partial.autoEnabled === true && partial.gaplessEnabled === undefined) {
+      merged.gaplessEnabled = false;
+    }
+    if (partial.gaplessEnabled === true && partial.autoEnabled === undefined) {
+      merged.autoEnabled = false;
+    }
+    crossfade.value = sanitizeCrossfadeSettings(merged);
+    syncLegacyTransitionFromCrossfade();
+    pushTransitionConfigToNative();
   }
 
   function pushLoudnessConfigToNative() {
@@ -1387,6 +1465,228 @@ export const useSettingsStore = defineStore('settings', () => {
     pushLyricDisplayModesToNative();
   }
 
+  // ---- v1.0.1 per-output 設定檔 ----
+  // 目前音效設定即「目前裝置」的即時狀態：編輯時自動記錄到目前裝置設定檔，
+  // 切換裝置時先記錄舊裝置、再套用新裝置設定檔。新裝置首次出現以目前
+  // 設定建檔（不改變聲音）；未知裝置用預設檔（unknown:default），不崩潰。
+  let applyingOutputProfile = false;
+  let outputProfileCaptureSuppressedKey = '';
+
+  function captureCurrentOutputProfileSettings(): OutputProfileSettings {
+    return cloneOutputProfileSettings({
+      eqMode: eqMode.value,
+      eqPreset: eqPreset.value,
+      eqBands: [...eqBands.value],
+      parametricEqPreset: cloneParametricEqPreset(parametricEqPreset.value),
+      outputGainDb: outputGainDb.value,
+      volumeLeveling: volumeLeveling.value,
+      volumeTargetLufs: volumeTargetLufs.value,
+      outputMode: outputMode.value,
+      ditherEnabled: ditherEnabled.value,
+      compressorConfig: { ...compressorConfig.value },
+      reverbPresetId: reverbPresetId.value,
+      reverbWetMix: reverbWetMix.value,
+      crossfeedEnabled: v27.value.dsp.crossfeedEnabled,
+      crossfeedStrengthDb: v27.value.dsp.crossfeedStrengthDb,
+      crossfeedCutoffHz: v27.value.dsp.crossfeedCutoffHz,
+      balance: v27.value.dsp.balance,
+      monoEnabled: v27.value.dsp.monoEnabled,
+      usbVolumeMode: usbVolumeMode.value,
+      usbDigitalVolumePercent: usbDigitalVolumePercent.value,
+      usbHardwareVolumeDb: usbHardwareVolumeDb.value,
+    });
+  }
+
+  function applyOutputProfileSettings(
+    rawSettings: OutputProfileSettings,
+    kind: OutputDeviceIdentity['kind'],
+  ) {
+    const s = cloneOutputProfileSettings(rawSettings);
+    applyingOutputProfile = true;
+    try {
+      eqMode.value = s.eqMode;
+      eqPreset.value = s.eqPreset;
+      eqBands.value = [...s.eqBands];
+      parametricEqPreset.value = cloneParametricEqPreset(s.parametricEqPreset);
+      outputGainDb.value = sanitizeOutputGainDb(s.outputGainDb);
+      volumeLeveling.value = s.volumeLeveling;
+      volumeTargetLufs.value = sanitizeTargetLufs(s.volumeTargetLufs);
+      outputMode.value = sanitizeOutputMode(s.outputMode);
+      ditherEnabled.value = s.ditherEnabled;
+      compressorConfig.value = sanitizeCompressorConfig(s.compressorConfig);
+      reverbPresetId.value = sanitizeReverbPresetId(s.reverbPresetId);
+      reverbWetMix.value = sanitizeReverbWetMix(s.reverbWetMix);
+      // 混響與空間音效互斥：套用含混響的設定檔時清掉空間音效（與手動開啟一致）。
+      if (reverbPresetId.value && spatialEffectId.value) {
+        spatialEffectId.value = '';
+        spatialEffectName.value = '';
+        spatialEffectSource.value = '';
+        spatialEffectUrl.value = '';
+        void echoPlayer.clearSpatialEffect?.();
+      }
+      v27.value = sanitizeV27Settings({
+        ...v27.value,
+        dsp: {
+          crossfeedEnabled: s.crossfeedEnabled,
+          crossfeedStrengthDb: s.crossfeedStrengthDb,
+          crossfeedCutoffHz: s.crossfeedCutoffHz,
+          balance: s.balance,
+          monoEnabled: s.monoEnabled,
+        },
+      });
+      // USB 音量只在 USB 裝置套用，避免切到喇叭／藍牙時改掉 DAC 的保存值。
+      if (kind === 'usb') {
+        usbVolumeMode.value = sanitizeUsbVolumeMode(s.usbVolumeMode);
+        usbDigitalVolumePercent.value = sanitizeUsbDigitalVolumePercent(
+          s.usbDigitalVolumePercent,
+        );
+        usbHardwareVolumeDb.value = sanitizeUsbHardwareVolumeDb(s.usbHardwareVolumeDb);
+      }
+    } finally {
+      applyingOutputProfile = false;
+    }
+    // 推送整條音訊鏈（簽名去重會擋下未變動的通道）。
+    syncEqToNative();
+    pushCompressorToNative();
+    pushReverbToNative();
+    pushLoudnessConfigToNative();
+    void echoPlayer.setOutputGainDb?.(sanitizeOutputGainDb(outputGainDb.value));
+    const cleanOutput = sanitizeOutputMode(outputMode.value);
+    pushV26Once('outputMode', cleanOutput, () => v26Native().setOutputMode?.(cleanOutput));
+    pushV26Once('dither', ditherEnabled.value, () =>
+      v26Native().setDitherEnabled?.(ditherEnabled.value),
+    );
+    pushV27ConfigToNative();
+    if (kind === 'usb') pushUsbAudioConfigToNative();
+  }
+
+  /** 把目前音效設定記錄到目前裝置設定檔（編輯時自動呼叫）。 */
+  function recordCurrentOutputProfile() {
+    if (!hydrated || applyingOutputProfile) return;
+    if (!outputProfilesEnabled.value || !currentOutputDeviceKnown.value) return;
+    if (outputProfileCaptureSuppressedKey === currentOutputDevice.value.key) return;
+    outputProfiles.value = upsertOutputProfile(
+      outputProfiles.value,
+      currentOutputDevice.value,
+      captureCurrentOutputProfileSettings(),
+      Date.now(),
+    );
+  }
+
+  /**
+   * 切換到指定輸出裝置：先記錄舊裝置，再套用新裝置設定檔。
+   * 同一裝置重複回報只更新名稱，不重新套用（避免播放中被設定檔覆寫編輯）。
+   */
+  function handleOutputDeviceChanged(identity: OutputDeviceIdentity) {
+    const previous = currentOutputDevice.value;
+    const wasKnown = currentOutputDeviceKnown.value;
+    currentOutputDevice.value = identity;
+    currentOutputDeviceKnown.value = true;
+    if (wasKnown && previous.key === identity.key) return;
+    if (!outputProfilesEnabled.value) return;
+    if (wasKnown && outputProfileCaptureSuppressedKey !== previous.key) {
+      outputProfiles.value = upsertOutputProfile(
+        outputProfiles.value,
+        previous,
+        captureCurrentOutputProfileSettings(),
+        Date.now(),
+      );
+    }
+    outputProfileCaptureSuppressedKey = '';
+    const result = resolveOutputDeviceSwitch(
+      outputProfiles.value,
+      identity,
+      captureCurrentOutputProfileSettings(),
+      Date.now(),
+    );
+    outputProfiles.value = result.profiles;
+    if (result.applySettings) {
+      applyOutputProfileSettings(result.applySettings, identity.kind);
+    }
+  }
+
+  /** 向原生查詢目前輸出裝置並套用對應設定檔（啟動與手動重新偵測用）。 */
+  async function refreshCurrentOutputDevice(): Promise<OutputDeviceIdentity> {
+    try {
+      const res = await echoPlayer.getCurrentOutputDevice();
+      const identity = buildOutputDeviceIdentity({
+        kind: res?.kind,
+        name: res?.deviceName,
+        nativeType: res?.nativeType,
+        vendorId: res?.vendorId,
+        productId: res?.productId,
+      });
+      handleOutputDeviceChanged(identity);
+      return identity;
+    } catch {
+      const identity = buildOutputDeviceIdentity(null);
+      handleOutputDeviceChanged(identity);
+      return identity;
+    }
+  }
+
+  function setOutputProfilesEnabled(enabled: boolean) {
+    outputProfilesEnabled.value = Boolean(enabled);
+    if (outputProfilesEnabled.value) {
+      // 重新開啟：以目前裝置設定檔為準套用一次（無設定檔則以目前設定建檔）。
+      outputProfileCaptureSuppressedKey = '';
+      if (currentOutputDeviceKnown.value) {
+        const result = resolveOutputDeviceSwitch(
+          outputProfiles.value,
+          currentOutputDevice.value,
+          captureCurrentOutputProfileSettings(),
+          Date.now(),
+        );
+        outputProfiles.value = result.profiles;
+        if (result.applySettings) {
+          applyOutputProfileSettings(result.applySettings, currentOutputDevice.value.kind);
+        }
+      } else {
+        void refreshCurrentOutputDevice();
+      }
+    }
+  }
+
+  /** 以目前音效設定覆寫指定設定檔（設定頁「編輯」）。 */
+  function overwriteOutputProfileWithCurrent(key: string): boolean {
+    const existing = findOutputProfile(outputProfiles.value, key);
+    if (!existing) return false;
+    outputProfiles.value = upsertOutputProfile(
+      outputProfiles.value,
+      { key: existing.key, kind: existing.kind, name: existing.deviceName, nativeType: -1 },
+      captureCurrentOutputProfileSettings(),
+      Date.now(),
+    );
+    if (key === currentOutputDevice.value.key) {
+      outputProfileCaptureSuppressedKey = '';
+    }
+    return true;
+  }
+
+  /** 把指定設定檔套用到目前裝置（之後的編輯會記錄到目前裝置設定檔）。 */
+  function applyOutputProfileToCurrentDevice(key: string): boolean {
+    const existing = findOutputProfile(outputProfiles.value, key);
+    if (!existing) return false;
+    applyOutputProfileSettings(existing.settings, currentOutputDevice.value.kind);
+    recordCurrentOutputProfile();
+    return true;
+  }
+
+  function deleteOutputProfile(key: string): boolean {
+    const before = outputProfiles.value.length;
+    outputProfiles.value = removeOutputProfile(outputProfiles.value, key);
+    if (outputProfiles.value.length === before) return false;
+    // 刪除目前裝置設定檔後，本次停留期間不自動重建；切換裝置後才重新記錄。
+    if (key === currentOutputDevice.value.key) {
+      outputProfileCaptureSuppressedKey = key;
+    }
+    return true;
+  }
+
+  function renameOutputProfileByKey(key: string, displayName: string) {
+    outputProfiles.value = renameOutputProfile(outputProfiles.value, key, displayName);
+  }
+
   /** hydrate / import 後把整條 v2.6 音訊鏈推給原生（各通道簽名去重）。 */
   function pushV26AudioChainToNative() {
     // hydrate / import 明確要求整鏈推送（原生服務可能已重啟），先清去重簽名。
@@ -1433,8 +1733,32 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     void echoPlayer.setTransitionFadeMs(ms);
   });
-  watch([transitionMode, transitionDurationMs, transitionBeatSync, playbackFadeInEnabled, playbackFadeInMs], () => {
+  watch([transitionMode, transitionDurationMs, transitionBeatSync, playbackFadeInEnabled, playbackFadeInMs, crossfade], () => {
     pushTransitionConfigToNative();
+  }, { deep: true });
+  // 舊 UI（桌面彈窗／TV）直接改 transitionMode／duration 時，同步回 crossfade 細則，
+  // 手動切歌設定不受影響。
+  watch([transitionMode, transitionDurationMs], () => {
+    if (!hydrated || syncingTransitionLegacy) return;
+    const mode = transitionMode.value;
+    const next: CrossfadeSettings = { ...crossfade.value };
+    if (mode === 'gapless') {
+      next.gaplessEnabled = true;
+      next.autoEnabled = false;
+    } else if (mode === 'off') {
+      next.autoEnabled = false;
+      next.gaplessEnabled = false;
+    } else {
+      next.autoEnabled = true;
+      next.gaplessEnabled = false;
+      if (transitionDurationMs.value > 0) {
+        next.autoDurationMs = sanitizeAutoCrossfadeMs(transitionDurationMs.value);
+      }
+    }
+    const clean = sanitizeCrossfadeSettings(next);
+    if (JSON.stringify(clean) !== JSON.stringify(crossfade.value)) {
+      crossfade.value = clean;
+    }
   });
   watch([volumeLeveling, volumeTargetLufs], () => {
     pushLoudnessConfigToNative();
@@ -1503,6 +1827,31 @@ export const useSettingsStore = defineStore('settings', () => {
   watch([carBluetoothLyricsEnabled, notificationLyricsEnabled, statusBarLyricMode], () => {
     if (hydrated) pushLyricDisplayModesToNative();
   });
+  // v1.0.1 per-output：音效編輯自動記錄到目前裝置設定檔。
+  watch(
+    [
+      eqMode,
+      eqPreset,
+      eqBands,
+      parametricEqPreset,
+      outputGainDb,
+      volumeLeveling,
+      volumeTargetLufs,
+      outputMode,
+      ditherEnabled,
+      compressorConfig,
+      reverbPresetId,
+      reverbWetMix,
+      () => v27.value.dsp,
+      usbVolumeMode,
+      usbDigitalVolumePercent,
+      usbHardwareVolumeDb,
+    ],
+    () => {
+      recordCurrentOutputProfile();
+    },
+    { deep: true },
+  );
   watch(
     hapticsEnabled,
     (enabled) => {
@@ -1548,6 +1897,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   let hydrated = false;
   let liquidGlassCrystalMigratedV1 = false;
+  let outputDeviceListenerStarted = false;
 
   async function hydrate() {
     const saved = await echoSystem.kvGetJson<Partial<PersistedSettings>>(STORAGE_KEY, {});
@@ -1741,6 +2091,15 @@ export const useSettingsStore = defineStore('settings', () => {
     statusBarLyricMode.value = sanitizeStatusBarLyricMode(saved.statusBarLyricMode);
     v27.value = sanitizeV27Settings(saved.v27);
     v28.value = sanitizeV28Settings(saved.v28);
+    // v1.0.1：crossfade 細則缺失時由舊 transitionMode 遷移，保留既有聽感。
+    crossfade.value =
+      saved.crossfade !== undefined
+        ? sanitizeCrossfadeSettings(saved.crossfade)
+        : crossfadeSettingsFromLegacyTransition(transitionMode.value, transitionDurationMs.value);
+    syncLegacyTransitionFromCrossfade();
+    outputProfiles.value = sanitizeOutputProfiles(saved.outputProfiles);
+    outputProfilesEnabled.value =
+      typeof saved.outputProfilesEnabled === 'boolean' ? saved.outputProfilesEnabled : true;
     showLockScreenLyrics.value =
       carBluetoothLyricsEnabled.value || notificationLyricsEnabled.value;
     void nextTick(() => {
@@ -1784,6 +2143,24 @@ export const useSettingsStore = defineStore('settings', () => {
       style: desktopLyricsStyle.value,
       showInForeground: desktopLyricsShowInApp.value,
     });
+    // v1.0.1 per-output：偵測目前裝置並套用設定檔，之後訂閱裝置切換事件。
+    if (!outputDeviceListenerStarted) {
+      outputDeviceListenerStarted = true;
+      void echoPlayer
+        .onOutputDeviceChanged((ev) => {
+          handleOutputDeviceChanged(
+            buildOutputDeviceIdentity({
+              kind: ev?.kind,
+              name: ev?.deviceName,
+              nativeType: ev?.nativeType,
+              vendorId: ev?.vendorId,
+              productId: ev?.productId,
+            }),
+          );
+        })
+        .catch(() => {});
+    }
+    void refreshCurrentOutputDevice();
   }
 
   async function persist() {
@@ -1895,6 +2272,9 @@ export const useSettingsStore = defineStore('settings', () => {
       statusBarLyricMode,
       v27,
       v28,
+      crossfade,
+      outputProfiles,
+      outputProfilesEnabled,
     ],
     () => {
       applyDesktopVisualPrefs();
@@ -2049,6 +2429,9 @@ export const useSettingsStore = defineStore('settings', () => {
       statusBarLyricMode: sanitizeStatusBarLyricMode(statusBarLyricMode.value),
       v27: sanitizeV27Settings(v27.value),
       v28: sanitizeV28Settings(v28.value),
+      crossfade: sanitizeCrossfadeSettings(crossfade.value),
+      outputProfiles: sanitizeOutputProfiles(outputProfiles.value),
+      outputProfilesEnabled: outputProfilesEnabled.value,
     };
   }
 
@@ -2310,6 +2693,21 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     if (saved.v27 !== undefined) v27.value = sanitizeV27Settings(saved.v27);
     if (saved.v28 !== undefined) v28.value = sanitizeV28Settings(saved.v28);
+    if (saved.crossfade !== undefined) {
+      crossfade.value = sanitizeCrossfadeSettings(saved.crossfade);
+      syncLegacyTransitionFromCrossfade();
+    } else if (saved.transitionMode !== undefined || saved.transitionDurationMs !== undefined) {
+      crossfade.value = crossfadeSettingsFromLegacyTransition(
+        transitionMode.value,
+        transitionDurationMs.value,
+      );
+    }
+    if (saved.outputProfiles !== undefined) {
+      outputProfiles.value = sanitizeOutputProfiles(saved.outputProfiles);
+    }
+    if (typeof saved.outputProfilesEnabled === 'boolean') {
+      outputProfilesEnabled.value = saved.outputProfilesEnabled;
+    }
     showLockScreenLyrics.value =
       carBluetoothLyricsEnabled.value || notificationLyricsEnabled.value;
     void nextTick(() => {
@@ -2494,6 +2892,20 @@ export const useSettingsStore = defineStore('settings', () => {
     transitionMode,
     transitionDurationMs,
     transitionBeatSync,
+    crossfade,
+    setCrossfadeSettings,
+    outputProfiles,
+    outputProfilesEnabled,
+    currentOutputDevice,
+    currentOutputDeviceKnown,
+    setOutputProfilesEnabled,
+    refreshCurrentOutputDevice,
+    handleOutputDeviceChanged,
+    overwriteOutputProfileWithCurrent,
+    applyOutputProfileToCurrentDevice,
+    deleteOutputProfile,
+    renameOutputProfileByKey,
+    captureCurrentOutputProfileSettings,
     playbackFadeInEnabled,
     playbackFadeInMs,
     volumeLeveling,

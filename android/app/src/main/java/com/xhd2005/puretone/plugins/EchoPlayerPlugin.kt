@@ -1584,9 +1584,55 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
         val beatSync = call.getBoolean("beatSync", false) ?: false
         val fadeInEnabled = call.getBoolean("fadeInEnabled", true) ?: true
         val fadeInMs = call.getInt("fadeInMs") ?: 1000
+        // v1.0.1 crossfade 細則（舊版 JS 未傳時為 null，原生自行推導）
+        val crossfadeAutoEnabled = call.getBoolean("crossfadeAutoEnabled")
+        val crossfadeAutoDurationMs = call.getInt("crossfadeAutoDurationMs")
+        val crossfadeManualEnabled = call.getBoolean("crossfadeManualEnabled")
+        val crossfadeManualDurationMs = call.getInt("crossfadeManualDurationMs")
+        val gaplessEnabled = call.getBoolean("gaplessEnabled")
         ensureServiceBound(onTimeout = { call.resolve() }) { svc ->
-            svc.setTransitionConfig(mode, durationMs, beatSync, fadeInEnabled, fadeInMs)
+            svc.setTransitionConfig(
+                mode,
+                durationMs,
+                beatSync,
+                fadeInEnabled,
+                fadeInMs,
+                crossfadeAutoEnabled,
+                crossfadeAutoDurationMs,
+                crossfadeManualEnabled,
+                crossfadeManualDurationMs,
+                gaplessEnabled,
+            )
             call.resolve()
+        }
+    }
+
+    /** v1.0.1 per-output：目前輸出裝置（類型／名稱／VID/PID），供設定檔套用。 */
+    @PluginMethod
+    fun getCurrentOutputDevice(call: PluginCall) {
+        ensureServiceBound(
+            onTimeout = {
+                call.resolve(
+                    JSObject()
+                        .put("ok", false)
+                        .put("kind", "unknown")
+                        .put("deviceName", "")
+                        .put("nativeType", -1)
+                        .put("vendorId", 0)
+                        .put("productId", 0),
+                )
+            },
+        ) { svc ->
+            val device = svc.currentOutputDevice()
+            call.resolve(
+                JSObject()
+                    .put("ok", true)
+                    .put("kind", device.kind)
+                    .put("deviceName", device.deviceName)
+                    .put("nativeType", device.nativeType)
+                    .put("vendorId", device.vendorId)
+                    .put("productId", device.productId),
+            )
         }
     }
 
@@ -2057,6 +2103,27 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                 .put("appliedGainDb", appliedGainDb)
                 .put("integratedLufs", integratedLufs)
                 .put("levelingEnabled", levelingEnabled),
+        )
+    }
+
+    override fun onOutputDeviceChanged(
+        kind: String,
+        deviceName: String,
+        nativeType: Int,
+        vendorId: Int,
+        productId: Int,
+    ) {
+        notifyListeners(
+            "outputDeviceChanged",
+            JSObject()
+                .put("kind", kind)
+                .put("deviceName", deviceName)
+                .put("nativeType", nativeType)
+                .put("vendorId", vendorId)
+                .put("productId", productId)
+                .put("sampleRate", 0)
+                .put("isAuto", true)
+                .put("fellBackToDefault", kind == "speaker"),
         )
     }
 

@@ -210,6 +210,12 @@ export interface TransitionConfigPayload {
   beatSync: boolean;
   fadeInEnabled: boolean;
   fadeInMs: number;
+  /** v1.0.1 crossfade 細則：自動／手動分開、gapless 互斥（原生鏡像決策）。 */
+  crossfadeAutoEnabled?: boolean;
+  crossfadeAutoDurationMs?: number;
+  crossfadeManualEnabled?: boolean;
+  crossfadeManualDurationMs?: number;
+  gaplessEnabled?: boolean;
 }
 
 export interface LoudnessStatsEvent {
@@ -225,6 +231,22 @@ export interface OutputDeviceChangedEvent {
   sampleRate: number;
   isAuto: boolean;
   fellBackToDefault: boolean;
+  /** v1.0.1 per-output：Android 原生回報的裝置類型（speaker/wired/bluetooth/usb/hdmi/unknown）。 */
+  kind?: string;
+  /** Android AudioDeviceInfo.type；桌面版缺失。 */
+  nativeType?: number;
+  vendorId?: number;
+  productId?: number;
+}
+
+/** v1.0.1 per-output：目前輸出裝置快照（原生查詢結果）。 */
+export interface CurrentOutputDevice {
+  ok: boolean;
+  kind: string;
+  deviceName: string;
+  nativeType: number;
+  vendorId: number;
+  productId: number;
 }
 
 export interface AudioStreamSpecEvent {
@@ -758,6 +780,7 @@ export interface EchoPlayerPluginInterface {
   pickSacdIso(): Promise<{ ok: boolean; path: string; error?: string }>;
   checkRecordAudioPermission(): Promise<{ granted: boolean }>;
   requestRecordAudioPermission(): Promise<{ granted: boolean }>;
+  getCurrentOutputDevice(): Promise<CurrentOutputDevice>;
   addListener(eventName: 'timeUpdate', listener: (ev: PlayerTimeEvent) => void): Promise<PluginListenerHandle>;
   addListener(eventName: 'stateChange', listener: (ev: PlayerStateEvent) => void): Promise<PluginListenerHandle>;
   addListener(eventName: 'playerError', listener: (ev: PlayerErrorEvent) => void): Promise<PluginListenerHandle>;
@@ -781,6 +804,10 @@ export interface EchoPlayerPluginInterface {
   addListener(
     eventName: 'sleepTimerEnded',
     listener: (ev: { mode: string }) => void,
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'outputDeviceChanged',
+    listener: (ev: OutputDeviceChangedEvent) => void,
   ): Promise<PluginListenerHandle>;
 }
 
@@ -1639,7 +1666,31 @@ export const echoPlayer = {
     if (isDesktopRuntime()) {
       return tauriPlayerBridge.onOutputDeviceChanged(cb);
     }
+    if (Capacitor.isNativePlatform()) {
+      const h = await EchoPlayerNative.addListener('outputDeviceChanged', cb);
+      return () => void h.remove();
+    }
     return () => {};
+  },
+  async getCurrentOutputDevice(): Promise<CurrentOutputDevice> {
+    const unknownDevice: CurrentOutputDevice = {
+      ok: false,
+      kind: 'unknown',
+      deviceName: '',
+      nativeType: -1,
+      vendorId: 0,
+      productId: 0,
+    };
+    if (isDesktopRuntime()) {
+      const devices = await tauriPlayerBridge.listAudioDevices().catch(() => []);
+      const current = devices.find((d) => d.isSelected) ?? devices.find((d) => d.isDefault);
+      if (!current) return unknownDevice;
+      return { ...unknownDevice, ok: true, deviceName: current.name || '' };
+    }
+    if (Capacitor.isNativePlatform()) {
+      return EchoPlayerNative.getCurrentOutputDevice().catch(() => unknownDevice);
+    }
+    return unknownDevice;
   },
   async setOutputGainDb(gainDb: number) {
     if (isDesktopRuntime()) {

@@ -206,6 +206,14 @@ interface PlayerBridgeListener {
         levelingEnabled: Boolean,
     )
     fun onSleepTimerEnded(mode: String) {}
+    /** v1.0.1 per-output：輸出裝置切換（kind/name/nativeType/VID/PID）。 */
+    fun onOutputDeviceChanged(
+        kind: String,
+        deviceName: String,
+        nativeType: Int,
+        vendorId: Int,
+        productId: Int,
+    ) {}
     fun onAudioSpec(
         codec: String,
         sampleRate: Int,
@@ -877,6 +885,13 @@ class EchoPlaybackService : MediaLibraryService() {
     private var transitionMode: String = "rhythm"
     private var transitionDurationMs: Long = 4500L
     private var transitionBeatSync: Boolean = false
+    // v1.0.1 crossfade 細則（與 JS crossfadePolicy 同一套規則）
+    @Volatile private var crossfadeAutoEnabled: Boolean = true
+    @Volatile private var crossfadeAutoDurationMs: Long = 4500L
+    @Volatile private var crossfadeManualEnabled: Boolean = true
+    @Volatile private var crossfadeManualDurationMs: Long = 1700L
+    @Volatile private var gaplessEnabled: Boolean = false
+    private var lastEmittedOutputDeviceKey: String = ""
     private var playbackFadeInEnabled: Boolean = true
     private var playbackFadeInMs: Long = 1000L
     private var transitionFadeMs: Long = 1500L
@@ -1070,6 +1085,16 @@ class EchoPlaybackService : MediaLibraryService() {
                     if (name.isNotEmpty()) "$name(t=${d.type})" else "type=${d.type}"
                 }
                 scheduleAudioRouteRecovery(label)
+                scheduleOutputDeviceChangedEmit()
+            }
+
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                if (removedDevices.isNullOrEmpty()) return
+                if (System.currentTimeMillis() - audioDeviceCallbackRegisteredAtMs < 1_200L) return
+                val externalSinks = removedDevices.filter { it.isSink && isExternalMusicOutputDeviceType(it.type) }
+                if (externalSinks.isEmpty()) return
+                // 裝置拔除後路由回到喇叭等裝置，通知 JS 套用對應 per-output 設定檔。
+                scheduleOutputDeviceChangedEmit()
             }
         }
         audioDeviceCallback = cb
@@ -1101,6 +1126,80 @@ class EchoPlaybackService : MediaLibraryService() {
         audioRouteRecoveryRunnable = r
         // Debounce 350ms so Bluetooth A2DP + AVRCP + HFP handshakes finish before re-binding AudioTrack
         mainHandler.postDelayed(r, 350L)
+    }
+
+    private var outputDeviceEmitRunnable: Runnable? = null
+
+    /** Debounce 後回報目前輸出裝置（per-output 設定檔切換用），同一裝置不重複回報。 */
+    private fun scheduleOutputDeviceChangedEmit() {
+        outputDeviceEmitRunnable?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            outputDeviceEmitRunnable = null
+            emitCurrentOutputDeviceIfChanged()
+        }
+        outputDeviceEmitRunnable = r
+        mainHandler.postDelayed(r, 400L)
+    }
+
+    fun emitCurrentOutputDeviceIfChanged() {
+        val device = currentOutputDevice()
+        val key = "${device.kind}|${device.deviceName.lowercase()}|${device.vendorId}:${device.productId}"
+        if (key == lastEmittedOutputDeviceKey) return
+        lastEmittedOutputDeviceKey = key
+        bridgeListener?.onOutputDeviceChanged(
+            device.kind,
+            device.deviceName,
+            device.nativeType,
+            device.vendorId,
+            device.productId,
+        )
+    }
+
+    data class CurrentOutputDevice(
+        val kind: String,
+        val deviceName: String,
+        val nativeType: Int,
+        val vendorId: Int,
+        val productId: Int,
+    )
+
+    /**
+     * 目前輸出裝置判定：USB 獨佔啟用且有 DAC 時為 USB；否則依系統路由慣例
+     * 優先序 USB > 藍牙 > 有線 > HDMI > 內建喇叭。查不到時回未知裝置，
+     * JS 端用預設設定檔，不崩潰。
+     */
+    fun currentOutputDevice(): CurrentOutputDevice {
+        if (usbAudioManager.exclusiveEnabled) {
+            val usb = usbAudioManager.listDevices().firstOrNull()
+            if (usb != null) {
+                return CurrentOutputDevice(
+                    kind = "usb",
+                    deviceName = usb.productName.ifBlank { usb.deviceName },
+                    nativeType = 11,
+                    vendorId = usb.vendorId,
+                    productId = usb.productId,
+                )
+            }
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return CurrentOutputDevice("unknown", "", -1, 0, 0)
+        }
+        return try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                ?: return CurrentOutputDevice("unknown", "", -1, 0, 0)
+            val sinks = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.isSink }
+            val preferred = sinks.minByOrNull { outputDevicePriority(it.type) }
+                ?: return CurrentOutputDevice("unknown", "", -1, 0, 0)
+            CurrentOutputDevice(
+                kind = classifyOutputDeviceKind(preferred.type),
+                deviceName = preferred.productName?.toString()?.trim().orEmpty(),
+                nativeType = preferred.type,
+                vendorId = 0,
+                productId = 0,
+            )
+        } catch (_: Exception) {
+            CurrentOutputDevice("unknown", "", -1, 0, 0)
+        }
     }
 
     /**
@@ -3689,6 +3788,8 @@ class EchoPlaybackService : MediaLibraryService() {
         // USB exclusive is single-deck: only the preferred deck may claim
         // the DAC, so crossfade overlap is disabled while it is on.
         if (usbAudioManager.exclusiveEnabled) return false
+        // v1.0.1：自動 crossfade 與 gapless 互斥，細則開關為權威來源。
+        if (!crossfadeAutoEnabled || gaplessEnabled) return false
         return shouldUseDualDeckOverlap(transitionMode, isAppInForeground, isScreenOn)
     }
 
@@ -4265,7 +4366,7 @@ class EchoPlaybackService : MediaLibraryService() {
     ) {
         mainHandler.post {
             val cleanVariantId = variantId.trim()
-            if (!isPlayerReady() || !autoPlay || transitionMode == "off" ||
+            if (!isPlayerReady() || !autoPlay || !crossfadeManualEnabled ||
                 usbAudioManager.exclusiveEnabled ||
                 !activeDeck.player.isPlaying || activeDeck.player.currentMediaItem == null
             ) {
@@ -4394,15 +4495,14 @@ class EchoPlaybackService : MediaLibraryService() {
                 ensureTimeTickerRunning()
                 mediaSession?.setPlayer(incomingDeck.sessionForwardingPlayer)
 
+                // v1.0.1：手動切歌時長以細則設定為準（JS 明確傳入時優先），
+                // gapless 不再強制 260ms——手動短淡入與無縫銜接分開設定。
                 val requestedDur = if (fadeDurationMs != DEFAULT_MANUAL_CROSSFADE_MS) {
                     fadeDurationMs
                 } else {
-                    resolveManualCrossfadeDurationMs(transitionMode)
+                    crossfadeManualDurationMs
                 }
-                val effectiveFadeDur = when (transitionMode) {
-                    "gapless" -> 260L
-                    else -> requestedDur.coerceIn(260L, 2600L)
-                }
+                val effectiveFadeDur = requestedDur.coerceIn(200L, 4000L)
                 runDualDeckCrossfade(
                     outgoingDeckIdx = outgoingIdx,
                     outgoingStartVol = outStartVol,
@@ -4950,6 +5050,11 @@ class EchoPlaybackService : MediaLibraryService() {
         beatSync: Boolean,
         fadeInEnabled: Boolean,
         fadeInMs: Int,
+        crossfadeAutoEnabled: Boolean? = null,
+        crossfadeAutoDurationMs: Int? = null,
+        crossfadeManualEnabled: Boolean? = null,
+        crossfadeManualDurationMs: Int? = null,
+        gaplessEnabled: Boolean? = null,
     ) = mainHandler.post {
         transitionMode = sanitizeTransitionMode(mode)
         transitionDurationMs = durationMs.toLong().coerceIn(0L, 10_000L)
@@ -4957,6 +5062,26 @@ class EchoPlaybackService : MediaLibraryService() {
         transitionBeatSync = beatSync
         playbackFadeInEnabled = fadeInEnabled
         playbackFadeInMs = fadeInMs.toLong().coerceIn(200L, 3000L)
+        // v1.0.1 crossfade 細則；舊版 JS 未傳時由 transitionMode 推導，行為不變。
+        if (crossfadeAutoEnabled == null && gaplessEnabled == null) {
+            this.gaplessEnabled = transitionMode == "gapless"
+            this.crossfadeAutoEnabled =
+                transitionMode == "fade" || transitionMode == "rhythm" || transitionMode == "natural"
+            this.crossfadeManualEnabled = transitionMode != "off"
+            this.crossfadeManualDurationMs = resolveManualCrossfadeDurationMs(transitionMode)
+            this.crossfadeAutoDurationMs = transitionDurationMs.coerceIn(500L, 10_000L)
+        } else {
+            this.gaplessEnabled = gaplessEnabled ?: false
+            this.crossfadeAutoEnabled =
+                if (this.gaplessEnabled) false else (crossfadeAutoEnabled ?: true)
+            this.crossfadeManualEnabled = crossfadeManualEnabled ?: true
+            this.crossfadeManualDurationMs =
+                (crossfadeManualDurationMs?.toLong() ?: 1700L).coerceIn(200L, 4000L)
+            this.crossfadeAutoDurationMs =
+                (crossfadeAutoDurationMs?.toLong() ?: transitionDurationMs).coerceIn(500L, 10_000L)
+            transitionDurationMs = this.crossfadeAutoDurationMs
+            transitionFadeMs = transitionDurationMs
+        }
         if (isPlayerReady() && queuedTracks.size > 1) {
             applyUpcomingQueuePlan()
         }
@@ -5352,6 +5477,8 @@ class EchoPlaybackService : MediaLibraryService() {
             stopUsbWatchdog()
             if (wasEnabled) reconfigureActiveDeckForOutputSwitch()
         }
+        // v1.0.1 per-output：USB 獨佔開關即輸出裝置切換，通知 JS 套用設定檔。
+        if (wasEnabled != enabled) scheduleOutputDeviceChangedEmit()
     }
 
     /**
@@ -6710,7 +6837,7 @@ class EchoPlaybackService : MediaLibraryService() {
             standbyDeck.player.currentMediaItem != null &&
             standbyDeck.player.playbackState == Player.STATE_READY
         ) {
-            val manualDur = resolveManualCrossfadeDurationMs(transitionMode)
+            val manualDur = crossfadeManualDurationMs.coerceIn(200L, 4000L)
             val quickPlan = AutoTransitionPlan(
                 shouldOverlap = true,
                 cueLeadMs = manualDur,
@@ -8114,6 +8241,30 @@ class EchoPlaybackService : MediaLibraryService() {
                 return fallbackIndex.coerceIn(0, labels.lastIndex)
             }
             return -1
+        }
+
+        /** AudioDeviceInfo.type -> per-output 裝置類型（與 JS classifyAndroidOutputType 一致）。 */
+        fun classifyOutputDeviceKind(deviceType: Int): String {
+            return when (deviceType) {
+                1, 2 -> "speaker"
+                3, 4, 5, 6 -> "wired"
+                7, 8, 23, 26, 27, 30 -> "bluetooth"
+                9, 29, 31 -> "hdmi"
+                11, 12, 22 -> "usb"
+                else -> "unknown"
+            }
+        }
+
+        /** 系統路由優先序（數字越小越優先）：USB > 藍牙 > 有線 > HDMI > 喇叭 > 其他。 */
+        fun outputDevicePriority(deviceType: Int): Int {
+            return when (classifyOutputDeviceKind(deviceType)) {
+                "usb" -> 0
+                "bluetooth" -> 1
+                "wired" -> 2
+                "hdmi" -> 3
+                "speaker" -> 4
+                else -> 5
+            }
         }
 
         /**

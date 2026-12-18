@@ -58,6 +58,7 @@ import {
   backfillSongSpecFromDecoded,
 } from '@/services/playback/hiResBadge';
 import { resolveEffectiveLocale, translateKey, type I18nKey } from '@/i18n';
+import { resolveCrossfadeDecision } from '@/services/playback/crossfadePolicy';
 import { fetchLyricsForSong } from '@/services/playback/krcParser';
 import { convertNameText, convertToTraditional, ensureZhConvertLoaded, isZhConvertReady, zhConvertVersion } from '@/utils/zhConvert';
 import { DEFAULT_APPLE_PALETTE, extractPaletteFromCoverUrl, resolveAccentForeground } from '@/services/playback/coverPalette';
@@ -2440,13 +2441,20 @@ export const usePlayerStore = defineStore('player', () => {
       loadStage = 'native';
 
       await echoPlayer.setRepeatOne(playMode.value === 'repeat-one');
+      // v1.0.1 crossfade 細則：手動切歌獨立開關／時長，USB 獨佔時禁用。
+      // 自動切歌走原生雙 deck（setTransitionConfig 同步細則），不在此重疊。
+      const manualDecision = resolveCrossfadeDecision({
+        settings: settingsStore.crossfade,
+        trigger: 'manual',
+        usbExclusiveEnabled: settingsStore.usbExclusiveEnabled,
+      });
       const useCrossfade =
         Boolean(resumeOptions?.manualCrossfade) &&
         autoPlay &&
         isPlaying.value &&
         !isRecovery &&
         resumePosMs === 0 &&
-        settingsStore.transitionMode !== 'off' &&
+        manualDecision.action === 'crossfade' &&
         typeof echoPlayer.crossfadeToTrack === 'function';
       if (useCrossfade) {
         await echoPlayer.crossfadeToTrack({
@@ -2469,6 +2477,7 @@ export const usePlayerStore = defineStore('player', () => {
           trackSeq: seq,
           cacheKey,
           queueIndex: nativeQueueIndex,
+          fadeDurationMs: manualDecision.durationMs,
           variantId: resolvedVariantId || undefined,
           audioTrackIndex: resolvedVariantId ? resolvedAudioTrackIndex : undefined,
           resolvedAtMs: Date.now(),

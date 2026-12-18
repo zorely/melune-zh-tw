@@ -166,7 +166,7 @@ onUnmounted(() => {
 
       <!-- Bottom Subtle Signature -->
       <div class="pb-[calc(var(--safe-bottom)+26px)] text-[11px] tracking-[0.08em] text-white/45 relative z-10">
-        me in music — 沉浸在我的音樂世界
+        me in music — 戴上耳機，進入我的音樂世界
       </div>
     </div>
   </Transition>

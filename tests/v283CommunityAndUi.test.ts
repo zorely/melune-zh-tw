@@ -193,7 +193,7 @@ describe('MELUNE v2.8.3-beta.2 — Issues #14/#19, Discussion #17, glisse Optica
 
     const settingsPanelSrc = read('src/components/SettingsTabPanel.vue');
     expect(settingsPanelSrc).not.toContain('data-home-quick-search-setting');
-    expect(settingsPanelSrc).toContain('data-about-github-star-cta');
+    expect(settingsPanelSrc).not.toContain('data-about-github-star-cta'); // v1.0.0 去重：與倉庫列同連結
 
     // Issue #20 ColorOS 17 Dynamic Island sync guard
     const colorOsPub = read('android/app/src/main/java/com/xhd2005/puretone/player/ColorOsLyricsPublisher.kt');

@@ -91,7 +91,7 @@ function openGithub() {
           <span class="ml-brand-ver">v{{ appVersion }} · GPL-3.0</span>
         </div>
         <p class="ml-brand-slogan">
-          me in music — 沉浸在我的音樂世界
+          me in music — 戴上耳機，進入我的音樂世界
         </p>
       </div>
     </div>

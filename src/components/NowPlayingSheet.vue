@@ -100,6 +100,7 @@ import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import FluidCoverBackground from './FluidCoverBackground.vue';
 import KrcLyricsView from './KrcLyricsView.vue';
+import QueueRulesPanel from './QueueRulesPanel.vue';
 const LandscapeStudioStage = defineAsyncComponent(() => import('./LandscapeStudioStage.vue'));
 
 const router = useRouter();
@@ -2863,6 +2864,8 @@ onUnmounted(() => {
               </div>
             </div>
 
+            <QueueRulesPanel class="mb-3 shrink-0 text-white" />
+
             <div
               ref="queueScrollRef"
               class="flex-1 am-scroll -mx-2 px-2 space-y-1"
@@ -2907,7 +2910,13 @@ onUnmounted(() => {
                   >
                     {{ player.displayTextOf(row.item.title) }}
                   </div>
-                  <div class="text-[13px] text-white/55 truncate">{{ player.displayTextOf(row.item.artist) }}</div>
+                  <div class="text-[13px] text-white/55 truncate">
+                    {{ player.displayTextOf(row.item.artist) }}
+                    <span
+                      v-if="row.item.queueInsert"
+                      class="ml-1 px-1.5 py-px rounded-full bg-white/16 text-white/85 text-[10px] font-semibold align-middle"
+                    >{{ t('np.insertBadge') }}</span>
+                  </div>
                 </div>
                 <button
                   v-if="row.index !== player.currentIndex && row.index !== player.currentIndex + 1"
@@ -3608,7 +3617,13 @@ onUnmounted(() => {
                       >
                         {{ player.displayTextOf(row.item.title) }}
                       </div>
-                      <div class="text-[13px] text-white/55 truncate">{{ player.displayTextOf(row.item.artist) }}</div>
+                      <div class="text-[13px] text-white/55 truncate">
+                    {{ player.displayTextOf(row.item.artist) }}
+                    <span
+                      v-if="row.item.queueInsert"
+                      class="ml-1 px-1.5 py-px rounded-full bg-white/16 text-white/85 text-[10px] font-semibold align-middle"
+                    >{{ t('np.insertBadge') }}</span>
+                  </div>
                     </div>
                     <button
                       v-if="row.index !== player.currentIndex && row.index !== player.currentIndex + 1"

@@ -104,6 +104,12 @@ export interface Song {
   itunesTrackId?: number;
   itunesCollectionId?: number;
   itunesArtistId?: number;
+  /**
+   * 插播佇列標記（v1.0.1）：僅存在於播放佇列條目（隨佇列持久化），
+   * 表示此曲是獨立動態佇列的插播、非原播放清單成員。
+   * 離開佇列語境（最近播放／換新清單）時由 queueRules.stripQueueInsert 移除。
+   */
+  queueInsert?: boolean;
 }
 
 export interface PlaylistSummary {

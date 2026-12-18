@@ -289,10 +289,10 @@ describe('Hi-Res / purchase badges', () => {
 
   it('formats the honest spec label', () => {
     expect(formatAudioSpecLabel({ codec: 'ALAC', bitDepth: 24, sampleRate: 96000 })).toBe(
-      '24-bit / 96 kHz · ALAC',
+      'ALAC 24 Bit 96 kHz',
     );
     expect(formatAudioSpecLabel({ codec: 'FLAC', bitDepth: 24, sampleRate: 88200 })).toBe(
-      '24-bit / 88.2 kHz · FLAC',
+      'FLAC 24 Bit 88.2 kHz',
     );
     expect(formatAudioSpecLabel(null)).toBe('');
   });
@@ -350,8 +350,8 @@ describe('album meta line format flags', () => {
     expect(albumFormatFlags([])).toEqual({ atmos: false, lossless: false });
     const line = read('src/components/AlbumMetaLine.vue');
     expect(line).toContain('data-meta-atmos');
-    // v2.2: Lossless label removed per user request.
-    expect(line).not.toContain('data-meta-lossless');
+    // v2.8.2 定版：16-bit 無損在專輯資訊行以保真壓縮呈現。
+    expect(line).toContain('data-meta-lossless');
     expect(read('src/components/AudioBadges.vue')).not.toContain('audio-badge-hires-sub');
     expect(read('src/views/AlbumDetailView.vue')).toContain('AlbumMetaLine');
     expect(read('src/components/NowPlayingSheet.vue')).toContain('data-np-meta-line');

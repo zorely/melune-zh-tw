@@ -61,6 +61,12 @@ const props = withDefaults(
      * from the foreground owner.
      */
     priority?: number;
+    /**
+     * 直式 tall 封面框（v2.8.2 定版）：全寬 3:4 貼頂，主體不裁；
+     * 下半部由呼叫端的鏡像模糊層＋漸層融合。方形版不帶此旗標，
+     * 維持全框 aspect-fit＋模糊延伸。
+     */
+    tallFrame?: boolean;
   }>(),
   {
     src: '',
@@ -68,6 +74,7 @@ const props = withDefaults(
     backdrop: false,
     backdropColors: undefined,
     priority: MOTION_COVER_PRIORITY.preview,
+    tallFrame: false,
   },
 );
 
@@ -461,6 +468,7 @@ onBeforeUnmount(() => {
     v-if="useNative && nativeVisible"
     ref="rootRef"
     class="motion-cover-anchor"
+    :class="{ 'is-tall-frame': tallFrame }"
     data-motion-cover
     aria-hidden="true"
   />
@@ -470,6 +478,7 @@ onBeforeUnmount(() => {
     ref="videoRef"
     :src="resolvedSrc"
     class="motion-cover-video"
+    :class="{ 'is-tall-frame': tallFrame }"
     data-motion-cover
     loop
     muted
@@ -495,5 +504,19 @@ onBeforeUnmount(() => {
   /* v2.6.3 aspect-fit: whole frame visible; the blurred static-cover
      extension underneath fills the remaining area. */
   object-fit: contain;
+}
+
+/* 直式 tall：全寬 3:4 貼頂（寬=螢幕寬、高=寬×4/3），不裁主體 */
+.motion-cover-anchor.is-tall-frame,
+.motion-cover-video.is-tall-frame {
+  inset: auto;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: min(calc(100vw * 4 / 3), 100%);
+}
+.motion-cover-video.is-tall-frame {
+  object-fit: cover;
+  object-position: center top;
 }
 </style>

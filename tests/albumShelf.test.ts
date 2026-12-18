@@ -131,7 +131,7 @@ describe('cover-dominant detail pages', () => {
     const src = read('src/views/AlbumDetailView.vue');
     expect(src).toContain("t('common.play')");
     expect(src).toContain("t('common.shuffle')");
-    expect(src).toContain('rounded-full am-accent-bg');
+    expect(src).toContain('album-pill-btn'); // v2.8.2 定版藥丸列
     expect(src).toContain('AlbumMetaLine');
     expect(src).toContain('discGroups');
     expect(src).toContain("t('album.discNumber'");

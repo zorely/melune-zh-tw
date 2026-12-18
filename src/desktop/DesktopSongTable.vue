@@ -781,9 +781,9 @@ defineExpose({
               <DesktopSmartImage :src="entry.song.coverUrl" :alt="entry.song.title" />
             </div>
 
-            <div class="min-w-0 flex items-center gap-1.5">
+            <div class="title-badge-row" data-title-badge-row="desktop-list">
               <span
-                class="text-[13.5px] font-semibold truncate"
+                class="title-badge-row__title text-[13.5px] font-semibold truncate"
                 :class="isCurrent(entry.song) ? 'am-accent-text' : 'text-[var(--text-primary)]'"
               >
                 {{ entry.song.title }}

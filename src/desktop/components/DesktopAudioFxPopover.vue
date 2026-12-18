@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatSpecLabel } from '@/services/playback/hiResBadge';
 import { computed, onMounted, ref, watch } from 'vue';
 import { Icon } from '@iconify/vue';
 import iconCheck from '@iconify/icons-tabler/check';
@@ -120,14 +121,7 @@ function pickQuality(q: AudioQuality) {
   player.selectQualityForCurrentTrack(q);
 }
 
-const activeSpecLabel = computed(() => {
-  const sp = player.activeAudioSpec;
-  if (!sp || !sp.codec) return '';
-  const sr = sp.sampleRate ? `${(sp.sampleRate / 1000).toFixed(sp.sampleRate % 1000 === 0 ? 0 : 1)} kHz` : '';
-  const bits = sp.bitDepth ? `${sp.bitDepth}-bit` : '';
-  const kbps = sp.bitrateKbps ? `${sp.bitrateKbps} kbps` : '';
-  return [sp.codec, [sr, bits].filter(Boolean).join(' / '), kbps].filter(Boolean).join(' · ');
-});
+const activeSpecLabel = computed(() => formatSpecLabel(player.activeAudioSpec));
 
 async function pickAudioOutputDevice(deviceId: string, name: string) {
   const ok = await desktop.selectOutputDevice(deviceId);

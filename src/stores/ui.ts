@@ -8,6 +8,8 @@ import { echoSystem } from '@/native/echoSystem';
 
 export const useUiStore = defineStore('ui', () => {
   const nowPlayingOpen = ref(false);
+  /** 迷你播放器矩形（迷你→全屏展開轉場起點，v2.8.2 定版）。 */
+  const miniPlayerRect = ref<{ left: number; top: number; width: number; height: number } | null>(null);
   const nowPlayingMode = ref<'cover' | 'lyrics' | 'queue'>('cover');
   /** Explicit user-triggered true-fullscreen landscape playback mode (defaults OFF -> phone stays locked portrait). */
   const nowPlayingLandscape = ref(false);
@@ -314,6 +316,7 @@ export const useUiStore = defineStore('ui', () => {
 
   return {
     nowPlayingOpen,
+    miniPlayerRect,
     nowPlayingMode,
     nowPlayingLandscape,
     requestedLandscapeStage,

@@ -112,6 +112,12 @@ const pillTransformStyle = computed(() => {
 
 function handlePillClick() {
   if (swipedRecently) return;
+  // 展開轉場起點：記錄迷你播放器矩形，全屏容器自此展開（不重建、
+  // 靜幀墊底，封面連續不跳、不黑屏）。
+  const rect = miniPillRef.value?.getBoundingClientRect();
+  if (rect && rect.width > 0) {
+    ui.miniPlayerRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  }
   ui.openNowPlaying('cover');
 }
 
@@ -371,9 +377,10 @@ function onTouchCancel() {
 }
 
 .mini-cover {
-  width: 46px;
-  height: 46px;
-  border-radius: 13px;
+  /* 定版：迷你封面 48、圓角 5 */
+  width: 48px;
+  height: 48px;
+  border-radius: 5px;
   overflow: hidden;
   flex-shrink: 0;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);

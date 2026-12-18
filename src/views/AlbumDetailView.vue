@@ -117,8 +117,15 @@ watch(
 );
 const albumMotionCoverSrc = computed(() => {
   if (!settings.motionCoverEnabled || isDesktop.value) return '';
-  return pickMotionCoverSrc(albumMotionCoverPair.value, 'square');
+  // 專輯頁 uber header 用直式 tall（全寬 3:4 貼頂），缺版退回方形。
+  return pickMotionCoverSrc(albumMotionCoverPair.value, 'tall');
 });
+const albumMotionIsTall = computed(
+  () =>
+    albumMotionCoverPair.value.fromCache &&
+    Boolean(albumMotionCoverPair.value.tall) &&
+    albumMotionCoverSrc.value === albumMotionCoverPair.value.tall,
+);
 
 // ---- v2.8.1 第 19 條：Apple Music 動態封面抓取 ----
 // 本地專輯沒有動態影片時提供「抓動態封面」入口（已有本地影片或
@@ -309,8 +316,7 @@ watch(albumId, () => void loadAlbum());
       <div
         v-if="!isDesktop && albumMotionCoverSrc"
         class="relative w-full overflow-hidden album-motion-header"
-        :class="{ 'is-motion-ready': albumMotionReady }"
-        style="height: min(68vw, 460px)"
+        :class="{ 'is-motion-ready': albumMotionReady, 'is-tall': albumMotionIsTall }"
         data-album-motion-header
       >
         <img
@@ -331,15 +337,17 @@ watch(albumId, () => void loadAlbum());
           :src="albumMotionCoverSrc"
           :active="!ui.nowPlayingOpen"
           :priority="MOTION_COVER_PRIORITY.albumHeader"
+          :tall-frame="albumMotionIsTall"
           data-album-motion-cover
           @ready="albumMotionReady = true"
         />
+        <div class="album-motion-legibility" aria-hidden="true" />
         <!-- Bottom gradient melts the header into the page background
              (Apple Music album header treatment): it fades the poster
              and blurred letterbox extension; the aspect-fit video
              keeps its whole frame above it. -->
         <div
-          class="absolute inset-x-0 bottom-0 h-1/2 pointer-events-none album-motion-gradient"
+          class="absolute inset-x-0 bottom-0 pointer-events-none album-motion-gradient"
           aria-hidden="true"
         />
       </div>
@@ -348,13 +356,13 @@ watch(albumId, () => void loadAlbum());
       <section
         v-if="!isDesktop"
         class="px-5 md:px-7 pb-5 max-w-[1380px] mx-auto w-full space-y-3"
-        :class="albumMotionCoverSrc ? 'pt-2' : 'pt-[calc(var(--safe-top)+56px)]'"
+        :class="albumMotionCoverSrc ? 'album-hero-over-motion' : 'pt-[calc(var(--safe-top)+56px)]'"
         data-album-hero
       >
         <div class="flex flex-col md:flex-row items-center md:items-end text-center md:text-left gap-3.5 md:gap-7">
           <div
             v-if="!albumMotionCoverSrc"
-            class="detail-cover-enter relative w-[200px] h-[200px] md:w-[196px] md:h-[196px] rounded-[18px] overflow-hidden bg-[var(--bg-subtle)] shadow-2xl flex items-center justify-center shrink-0"
+            class="detail-cover-enter relative album-square-cover overflow-hidden bg-[var(--bg-subtle)] flex items-center justify-center shrink-0"
           >
             <img
               v-if="displayCover"
@@ -373,43 +381,53 @@ watch(albumId, () => void loadAlbum());
               <span class="inline-block px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[10px] font-extrabold am-accent-text tracking-wider">
                 {{ t('album.badge') }}
               </span>
-              <h1 class="text-[22px] md:text-[28px] font-bold tracking-tight text-[var(--text-primary)] leading-snug m-0">
+              <h1 class="album-hero-title text-[20px] md:text-[28px] font-bold tracking-tight leading-snug m-0">
                 {{ displayTitle }}
               </h1>
               <button
                 v-if="displayArtist"
                 type="button"
-                class="inline-flex items-center gap-0.5 bg-transparent border-0 p-0 text-[15px] font-semibold am-accent-text am-tap"
+                class="album-hero-artist inline-flex items-center gap-0.5 bg-transparent border-0 p-0 text-[20px] md:text-[15px] font-semibold am-tap"
                 @click="openArtist"
               >
                 <span>{{ displayArtist }}</span>
                 <Icon :icon="iconChevronRight" class="w-4 h-4 opacity-70" />
               </button>
-              <div class="text-[12px] text-[var(--text-secondary)] flex items-center justify-center md:justify-start gap-1.5 flex-wrap">
+              <div class="album-hero-meta text-[11px] flex items-center justify-center md:justify-start gap-1.5 flex-wrap">
                 <AlbumMetaLine :genre="displayGenre" :year="displayReleaseDate" :songs="songs" />
                 <template v-if="songs.length"><span class="opacity-55">·</span><span class="tabular-nums">{{ t('common.songsCount', { count: songs.length }) }}</span></template>
               </div>
             </div>
 
-            <!-- Play / Shuffle Buttons -->
-            <div class="w-full max-w-sm md:max-w-[320px] mx-auto md:mx-0 grid grid-cols-2 gap-3 pt-1">
+            <!-- 播放／隨機等寬藥丸＋加入圓鈕（定版：高 44、圓角 30、
+                 文字 18、間隔 16、上下 margin 16） -->
+            <div class="album-pill-row">
               <button
                 type="button"
-                class="h-11 rounded-full am-accent-bg text-[var(--accent-fg)] text-[14.5px] font-semibold border-0 inline-flex items-center justify-center gap-1.5 shadow-xs am-tap"
+                class="album-pill-btn am-tap"
+                :disabled="!songs.length"
+                @click="shufflePlay"
+              >
+                <Icon :icon="iconArrowsShuffle" class="w-5 h-5" />
+                <span>{{ t('common.shuffle') }}</span>
+              </button>
+              <button
+                type="button"
+                class="album-pill-btn am-tap"
                 :disabled="!songs.length"
                 @click="playAll"
               >
-                <Icon :icon="iconPlayerPlayFilled" class="w-4.5 h-4.5" />
+                <Icon :icon="iconPlayerPlayFilled" class="w-5 h-5" />
                 <span>{{ t('common.play') }}</span>
               </button>
               <button
                 type="button"
-                class="h-11 rounded-full bg-[var(--bg-subtle)] am-accent-text text-[14.5px] font-semibold border-0 inline-flex items-center justify-center gap-1.5 am-tap"
+                class="album-add-btn am-tap"
                 :disabled="!songs.length"
-                @click="shufflePlay"
+                :aria-label="t('song.addToPlaylist')"
+                @click="ui.openAddToPlaylist(songs)"
               >
-                <Icon :icon="iconArrowsShuffle" class="w-4.5 h-4.5" />
-                <span>{{ t('common.shuffle') }}</span>
+                <Icon :icon="iconPlaylistAdd" class="w-5 h-5" />
               </button>
             </div>
 
@@ -515,13 +533,103 @@ watch(albumId, () => void loadAlbum());
 .album-motion-header.is-motion-ready .album-motion-poster {
   opacity: 0.35;
 }
+.album-motion-header {
+  height: min(68vw, 460px);
+}
+.album-motion-header.is-tall {
+  /* 全寬 3:4 貼頂 */
+  height: min(calc(100vw * 4 / 3), 78dvh);
+}
 .album-motion-gradient {
+  /* 底部 150px 色漸層融進頁面底色 */
+  height: 150px;
   background: linear-gradient(
     to bottom,
     transparent 0%,
-    color-mix(in srgb, var(--bg-canvas) 55%, transparent) 62%,
+    color-mix(in srgb, var(--bg-canvas) 62%, transparent) 55%,
     var(--bg-canvas) 100%
   );
+}
+.album-motion-legibility {
+  /* 頂部 120px legibility：黑 25% → 透明 */
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 120px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.25), transparent);
+}
+/* 標題區疊在 header 底部漸層上，置中白字 */
+.album-hero-over-motion {
+  position: relative;
+  margin-top: -150px;
+  padding-top: 0;
+  color: #ffffff;
+}
+.album-hero-over-motion .album-hero-title,
+.album-hero-over-motion .album-hero-artist,
+.album-hero-over-motion .album-hero-meta {
+  color: #ffffff;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45);
+}
+.album-hero-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--text-primary);
+}
+.album-hero-artist {
+  color: var(--accent);
+}
+.album-hero-meta {
+  color: var(--text-secondary);
+}
+/* 無動態素材：1:1 方圖左右留 72、圓角 8、陰影 10 */
+.album-square-cover {
+  width: min(calc(100vw - 144px), 360px);
+  height: min(calc(100vw - 144px), 360px);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+}
+@media (min-width: 768px) {
+  .album-square-cover {
+    width: 196px;
+    height: 196px;
+  }
+}
+.album-pill-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 16px auto;
+  width: 100%;
+  max-width: 480px;
+}
+.album-pill-btn {
+  flex: 1;
+  height: 44px;
+  border-radius: 30px;
+  border: 0;
+  background: rgba(0, 0, 0, 0.9);
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.album-add-btn {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(0, 0, 0, 0.9);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 /* Blurred cover extension behind the aspect-fit artwork (v2.6.3). */
 .album-art-blur-fill {

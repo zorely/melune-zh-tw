@@ -780,53 +780,42 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <!-- Compact 3-Row Deck (<= 94px total height -> mathematically zero clipping on 340dp phones!) -->
+          <!-- 左欄控制區：與封面同寬一欄對齊；歌名列全寬（徽章緊跟歌名），
+               歌手列左、愛心／更多右，規格獨立一行，進度與控制同寬。 -->
           <div class="ls-compact-deck" @click.stop>
+            <div class="title-badge-row text-white" data-title-badge-row="landscape">
+              <MarqueeTitle
+                :text="player.currentDisplayTitle"
+                class="title-badge-row__title text-[18px] font-bold text-white leading-tight"
+                data-landscape-title-marquee
+              />
+              <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0" data-landscape-atmos-badge />
+              <HrBadge
+                v-if="currentTitleBadge"
+                class="shrink-0"
+                :kind="currentTitleBadge"
+                :data-landscape-hr-badge="currentTitleBadge === 'hr' ? '' : undefined"
+                :data-landscape-hifi-badge="currentTitleBadge === 'hifi' ? '' : undefined"
+                data-landscape-quality-badge
+              />
+              <TitleMarkerBadges :song="player.currentSong" />
+              <span
+                v-if="specialSourceTag"
+                class="px-1.5 py-0.5 rounded-[5px] bg-white/15 text-white/90 text-[9px] font-semibold shrink-0 inline-flex items-center gap-1"
+                data-landscape-source-tag
+              >
+                {{ specialSourceTag }}
+              </span>
+            </div>
             <div class="flex items-center justify-between gap-2 min-w-0">
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <MarqueeTitle
-                    :text="player.currentDisplayTitle"
-                    class="text-[17px] font-bold text-white leading-tight flex-1"
-                    data-landscape-title-marquee
-                  />
-                  <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0" data-landscape-atmos-badge />
-                  <HrBadge
-                    v-if="currentTitleBadge"
-                    class="shrink-0"
-                    :kind="currentTitleBadge"
-                    :data-landscape-hr-badge="currentTitleBadge === 'hr' ? '' : undefined"
-                    :data-landscape-hifi-badge="currentTitleBadge === 'hifi' ? '' : undefined"
-                    data-landscape-quality-badge
-                  />
-                  <TitleMarkerBadges :song="player.currentSong" />
-                  <span
-                    v-if="specialSourceTag"
-                    class="px-1.5 py-0.5 rounded-[5px] bg-white/15 text-white/90 text-[9px] font-semibold shrink-0 inline-flex items-center gap-1"
-                    data-landscape-source-tag
-                  >
-                    {{ specialSourceTag }}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-0.5 max-w-full bg-transparent border-0 p-0 text-[13px] text-white/65 active:text-white text-left"
-                  @click="openCurrentArtist"
-                >
-                  <span class="truncate">{{ player.currentDisplayArtist }}</span>
-                </button>
-                <div v-if="hasPurchaseBadge" class="text-white/85" data-landscape-badges>
-                  <AudioBadges :spec="player.displayAudioSpec" :song="player.currentSong" hide-hi-res hide-atmos hide-markers />
-                </div>
-                <div
-                  v-if="currentSpecLabel"
-                  class="text-[11.5px] font-medium text-white/55 tabular-nums leading-tight"
-                  data-landscape-spec-label
-                >
-                  {{ currentSpecLabel }}
-                </div>
-              </div>
-              <div class="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                class="inline-flex items-center gap-0.5 min-w-0 bg-transparent border-0 p-0 text-[14px] text-white/65 active:text-white text-left"
+                @click="openCurrentArtist"
+              >
+                <span class="truncate">{{ player.currentDisplayArtist }}</span>
+              </button>
+              <div class="flex items-center gap-1 shrink-0 -my-1">
                 <button
                   type="button"
                   class="ls-mini-btn am-tap"
@@ -849,6 +838,16 @@ onUnmounted(() => {
                 </button>
               </div>
             </div>
+            <div v-if="hasPurchaseBadge" class="text-white/85" data-landscape-badges>
+              <AudioBadges :spec="player.displayAudioSpec" :song="player.currentSong" hide-hi-res hide-atmos hide-markers />
+            </div>
+            <div
+              v-if="currentSpecLabel"
+              class="text-[12px] font-medium text-white/55 tabular-nums leading-tight"
+              data-landscape-spec-label
+            >
+              {{ currentSpecLabel }}
+            </div>
 
             <div class="flex items-center gap-2">
               <span class="text-[11.5px] font-medium tabular-nums text-white/58 shrink-0">{{ fmtTime(displayElapsedMs) }}</span>
@@ -867,7 +866,7 @@ onUnmounted(() => {
               <span class="text-[11.5px] font-medium tabular-nums text-white/58 shrink-0">-{{ fmtTime(displayRemainingMs) }}</span>
             </div>
 
-            <div class="flex items-center justify-between">
+            <div class="ls-transport-row">
               <button
                 type="button"
                 class="ls-mini-btn am-tap text-white/75"
@@ -911,7 +910,7 @@ onUnmounted(() => {
           <Transition name="am-expand">
             <div
               v-if="rightPane === 'lyrics' && showOffsetBar"
-              class="flex items-center justify-center gap-1.5 pt-10 pb-1 shrink-0"
+              class="flex items-center justify-center gap-1.5 pb-2 shrink-0"
               @click.stop
             >
               <button type="button" class="ls-chip-pill am-tap" @click="nudgeOffset(-1000)">-1s</button>
@@ -932,7 +931,7 @@ onUnmounted(() => {
               />
             </div>
 
-            <div v-else key="ls-queue" class="flex-1 min-h-0 flex flex-col pt-10" @click.stop>
+            <div v-else key="ls-queue" class="flex-1 min-h-0 flex flex-col" @click.stop>
               <div class="flex items-center justify-between gap-2 pb-2 shrink-0">
                 <div class="text-[13.5px] font-bold text-white">
                   {{ t('np.upNext') }}
@@ -1090,32 +1089,39 @@ onUnmounted(() => {
 }
 
 /* ==================== MODE 1: TRUE-FULLSCREEN SPLIT IMMERSION ==================== */
+/* v2.8.2 橫屏重新排版：左欄寬度由高度反推（封面＋控制區剛好塞滿
+   高度、不擠不空），封面／歌名／歌手／規格／進度／控制同寬一欄；
+   右欄歌詞吃剩餘寬度，頂部預留工具列高度，工具列不壓歌詞。 */
 .ls-split-grid {
+  --ls-pad-y: clamp(8px, 2.5dvh, 20px);
+  --ls-deck-reserve: clamp(168px, 44dvh, 192px);
+  --ls-col-w: min(42vw, calc(100dvh - var(--ls-pad-y) * 2 - var(--ls-deck-reserve)), 400px);
   width: 100%;
   height: 100%;
   display: grid;
-  /* v2.8.1:左側封面+控制區放大，右邊歌詞區跟著調整 */
-  grid-template-columns: minmax(0, 46%) minmax(0, 54%);
-  gap: 20px;
-  padding: max(var(--safe-top), 8px) max(var(--safe-right), 18px) max(var(--safe-bottom), 8px) max(var(--safe-left), 18px);
+  grid-template-columns: var(--ls-col-w) minmax(0, 1fr);
+  gap: clamp(18px, 3.5vw, 44px);
+  padding: var(--ls-pad-y) max(var(--safe-right), 20px) var(--ls-pad-y) max(var(--safe-left), 20px);
   overflow: hidden;
 }
 
 .ls-left-col {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
-  gap: 12px;
+  gap: clamp(10px, 2.5dvh, 18px);
   min-height: 0;
+  min-width: 0;
   height: 100%;
 }
 
 .ls-art-stage {
   position: relative;
-  width: min(56vh, 300px);
-  height: min(56vh, 300px);
-  flex-shrink: 0;
+  width: 100%;
+  aspect-ratio: 1;
+  flex-shrink: 1;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1275,13 +1281,20 @@ onUnmounted(() => {
 }
 
 .ls-compact-deck {
-  /* 與封面同寬對齊，空位減少 */
-  width: min(56vh, 300px);
-  max-width: 100%;
+  /* 與封面同寬一欄：歌名／歌手／規格／進度／控制左右緣對齊 */
+  width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: clamp(4px, 1.2dvh, 8px);
   flex-shrink: 0;
+}
+
+.ls-transport-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 2px;
 }
 
 .ls-mini-btn {
@@ -1349,8 +1362,12 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
   height: 100%;
   overflow: hidden;
+  /* 頂部工具列（詞軸／繁／音／封面矩陣／退出）浮在右上，
+     歌詞區預留其高度，工具列不壓歌詞。 */
+  padding-top: calc(max(var(--safe-top), 10px) + 38px);
 }
 
 /* Smooth Pure-GPU Internal Transitions for Landscape Studio */

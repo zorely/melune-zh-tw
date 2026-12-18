@@ -36,13 +36,14 @@ describe('v2.4 HR badge policy (24-bit lossless only)', () => {
 });
 
 describe('v2.4 HR badge wiring', () => {
-  it('HrBadge is self-drawn gold/black CSS text, no trademark image', () => {
+  it('HrBadge is self-drawn monochrome mark + text, no trademark image', () => {
     const badge = read('src/components/HrBadge.vue');
     expect(badge).toContain('data-hr-badge');
-    // v2.8.1: dark-fill thin-outline family, HiFi casing unified.
+    // v2.8.2: Apple 式單色標誌加文字、無描邊框，HiFi casing unified.
     expect(badge).toContain("return 'HiFi'");
     expect(badge).not.toContain("'HIFI'");
-    expect(badge).toContain('border: 1px solid');
+    expect(badge).not.toContain('border: 1px solid');
+    expect(badge).toContain('data-badge-waveform-mark');
     expect(badge).not.toContain('<img');
     expect(badge.toLowerCase()).not.toContain('sonyselect');
     expect(badge.toLowerCase()).not.toContain('.png');

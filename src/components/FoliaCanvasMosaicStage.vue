@@ -10,6 +10,12 @@ import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import { zhConvertVersion } from '@/utils/zhConvert';
 import {
+  lyricSubMode,
+  lyricSubModeLabel,
+  nextLyricSubSettings,
+  pickLyricSubLine,
+} from '@/services/playback/lyricSubLine';
+import {
   clampFoliaCamera,
   clampFoliaZoom,
   computeActiveLineSweepRatio,
@@ -892,11 +898,14 @@ function renderCanvasFrame() {
       }
 
       const subStartY = lyricTop + wrappedActive.length * lyricLineH + 8;
-      if (settings.showTranslation && activeLine.translation) {
+      // v2.8.2 第 6 條：副行顯示翻譯或羅馬拼音（共用歌詞頁設定，
+      // 有資料才顯示）；都沒有才退回下一行預覽。
+      const subLine = pickLyricSubLine(activeLine, settings);
+      if (subLine) {
         ctx.font = `500 ${Math.round(Math.max(11.5, lyricFontPx * 0.62))}px ${SYSTEM_FONT}`;
         ctx.fillStyle = highContrast ? 'rgba(255, 255, 255, 0.80)' : 'rgba(255, 255, 255, 0.72)';
-        const transLine = wrapCanvasText(ctx, activeLine.translation, innerW, 1)[0];
-        if (transLine) ctx.fillText(transLine, hx + pad, subStartY);
+        const subText = wrapCanvasText(ctx, subLine.text, innerW, 1)[0];
+        if (subText) ctx.fillText(subText, hx + pad, subStartY);
       } else if (nextLine?.text) {
         ctx.font = `600 ${Math.round(Math.max(12, lyricFontPx * 0.66))}px ${SYSTEM_FONT}`;
         ctx.fillStyle = highContrast ? 'rgba(255, 255, 255, 0.34)' : 'rgba(255, 255, 255, 0.52)';
@@ -1305,6 +1314,7 @@ watch(
     settings.lyricFontSizePx,
     props.displayedCoverUrl,
     settings.showTranslation,
+    settings.showRomanization,
     props.stageOptions?.showTileCaptions,
     props.stageOptions?.rimGlow,
     props.stageOptions?.contrast,
@@ -1316,6 +1326,21 @@ watch(
     markDirty();
   },
 );
+
+// v2.8.2 第 6 條：面板副行切換（翻譯／發音／關閉）寫回共用設定。
+const lyricSubToggleVisible = computed(
+  () =>
+    !props.cleanHeroMode &&
+    Boolean(player.lyrics.hasTranslation || player.lyrics.hasRomanization),
+);
+const lyricSubLabel = computed(() => lyricSubModeLabel(lyricSubMode(settings)));
+function cycleLyricSub() {
+  const next = nextLyricSubSettings(settings);
+  settings.showTranslation = next.showTranslation;
+  settings.showRomanization = next.showRomanization;
+  echoSystem.haptic('selection');
+  markDirty();
+}
 
 const canShowRecenter = computed(() => pannedAway.value);
 
@@ -1384,6 +1409,16 @@ onUnmounted(() => {
     </div>
 
     <div class="fc-bottom-pills">
+      <button
+        v-if="lyricSubToggleVisible"
+        type="button"
+        class="fc-recenter-btn am-tap"
+        :aria-label="t('player.toggleRomanization')"
+        data-folia-lyric-sub-toggle
+        @click.stop="cycleLyricSub"
+      >
+        <span>{{ lyricSubLabel }}</span>
+      </button>
       <button
         v-if="canShowRecenter"
         type="button"

@@ -60,7 +60,7 @@ export function localTrackToSong(track: LocalAudioTrackInfo): Song {
     coverThumbUrl: track.coverThumbUrl || undefined,
     resolvedUrl: track.contentUri,
     resolvedQuality: quality,
-    // Actual encoding/spec label when the probe knows it ("ALAC 24位元/48kHz");
+    // Actual encoding/spec label when the probe knows it ("ALAC 24 Bit 48 kHz");
     // generic local tag only as a fallback.
     sourceTag:
       formatQualityPillLabel({

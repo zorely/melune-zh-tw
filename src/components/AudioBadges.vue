@@ -22,7 +22,7 @@ const props = withDefaults(
   defineProps<{
     spec?: AudioSpecLike | null;
     song?: (PurchaseEvidenceLike & AtmosEvidenceLike) | null;
-    /** Show the honest spec text (e.g. "24-bit / 96 kHz · ALAC") next to the badges. */
+    /** Show the honest spec text (e.g. "ALAC 24 Bit 96 kHz") next to the badges. */
     showSpec?: boolean;
     size?: 'sm' | 'md';
     /**
@@ -33,8 +33,8 @@ const props = withDefaults(
     /** Suppress the Dolby Atmos badge (same screen shows it elsewhere). */
     hideAtmos?: boolean;
     /**
-     * Show the single full spec line ("E-AC-3 · 48 kHz · 768 kbps" /
-     * "24-bit / 48 kHz · ALAC") — for surfaces where this is the one
+     * Show the single full spec line ("E-AC-3 768 kbps 48 kHz" /
+     * "ALAC 24 Bit 48 kHz") — for surfaces where this is the one
      * place the spec appears (landscape deck). Supersedes showSpec.
      */
     specLine?: boolean;
@@ -62,7 +62,7 @@ const qualityKind = computed(() =>
   props.hideHiRes ? null : titleBadgeKind(props.spec, props.song),
 );
 // Purchase text only for a plain iTunes purchase; ADM is carried by
-// its outline badge above, so the two never duplicate.
+// its title-slot badge above, so the two never duplicate.
 const purchaseLabel = computed(() =>
   hasAppleDigitalMasterEvidence(props.song) ? null : purchaseBadgeLabel(props.song),
 );
@@ -113,30 +113,23 @@ const hasAny = computed(
 .audio-badges {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   flex-wrap: wrap;
   pointer-events: none;
 }
-/* Self-drawn purchase badge (text only, no Apple trademark artwork):
-   dark fill + thin outline, same family as the title-slot badges. */
+/* 購買標記與其他徽章同一套：單色文字、無框無底、跟隨表面文字色。 */
 .audio-badge-purchase {
   display: inline-flex;
   align-items: center;
-  padding: 3px 7px;
-  border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  background: rgba(10, 10, 14, 0.72);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.2;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  color: inherit;
+  opacity: 0.92;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
   white-space: nowrap;
 }
 .is-md .audio-badge-purchase {
-  padding: 5px 9px;
-  font-size: 12px;
-  border-radius: 5px;
+  font-size: 13px;
 }
 .audio-badge-spec {
   font-size: 11px;
@@ -144,5 +137,6 @@ const hasAny = computed(
   color: inherit;
   opacity: 0.75;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 </style>

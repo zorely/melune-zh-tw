@@ -100,22 +100,22 @@ describe('v2.8.1 [E]/[C]/[M] naming markers', () => {
 describe('v2.8.1 formatSpecLabel (format first, one place)', () => {
   it('lossless shows bit depth and kHz', () => {
     expect(formatSpecLabel({ codec: 'FLAC', bitDepth: 24, sampleRate: 48000 })).toBe(
-      'FLAC · 24-bit / 48 kHz',
+      'FLAC 24 Bit 48 kHz',
     );
     expect(formatSpecLabel({ codec: 'ALAC', bitDepth: 16, sampleRate: 44100 })).toBe(
-      'ALAC · 16-bit / 44.1 kHz',
+      'ALAC 16 Bit 44.1 kHz',
     );
   });
 
   it('lossy shows kbps and kHz; MP4A reads AAC', () => {
     expect(formatSpecLabel({ codec: 'AAC', bitrateKbps: 256, sampleRate: 44100 })).toBe(
-      'AAC · 256 kbps / 44.1 kHz',
+      'AAC 256 kbps 44.1 kHz',
     );
     expect(formatSpecLabel({ codec: 'MP4A', bitrateKbps: 256, sampleRate: 44100 })).toBe(
-      'AAC · 256 kbps / 44.1 kHz',
+      'AAC 256 kbps 44.1 kHz',
     );
     expect(formatSpecLabel({ codec: 'EAC3-JOC', bitrateKbps: 768, sampleRate: 48000 })).toBe(
-      'E-AC-3 · 768 kbps / 48 kHz',
+      'E-AC-3 768 kbps 48 kHz',
     );
   });
 

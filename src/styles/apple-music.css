@@ -129,7 +129,7 @@
   --spring-bounce: cubic-bezier(0.32, 1.22, 0.42, 1);
   --ios-curve: cubic-bezier(0.32, 0.72, 0, 1);
   --tabbar-height: 60px;
-  --miniplayer-height: 62px;
+  --miniplayer-height: 64px;
 }
 
 .dark {
@@ -1086,4 +1086,27 @@ textarea::placeholder {
     from { opacity: 0; }
     to { opacity: 1; }
   }
+}
+
+/* v2.8.2 徽章位置自適應：歌名與徽章同一列，徽章緊跟歌名後。
+   歌名 flex:0 1 auto 可縮可省略，徽章 flex:none 不被擠掉；
+   禁止歌名 flex:1 把徽章推到列尾（愛心旁／離歌名很遠的舊 bug）。
+   直屏／橫屏／列表／CoverFlow／3D／歌詞 mini 共用同一套。 */
+.title-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.title-badge-row > .title-badge-row__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.title-badge-row > :not(.title-badge-row__title) {
+  flex: none;
+}
+/* 置中表面（CoverFlow）：整列置中，徽章仍緊跟歌名。 */
+.title-badge-row.is-centered {
+  justify-content: center;
 }

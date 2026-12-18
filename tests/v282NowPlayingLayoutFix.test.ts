@@ -61,7 +61,7 @@ describe('MELUNE v2.8.2 Android Hotfix — Zero-Overlap NowPlaying Cover & Top-B
     expect(sfc).toContain('ref="artworkWrapRef"');
     expect(sfc).toContain('computeInscribedSquareRect');
     expect(sfc).toContain('scheduleMeasureArtworkSlots');
-    expect(sfc).toMatch(/\.np-artwork-wrap\s*\{[\s\S]*?flex:\s*1 1 0;[\s\S]*?max-height:\s*min\(79vw,\s*336px\);/);
+    expect(sfc).toMatch(/\.np-artwork-wrap\s*\{[\s\S]*?flex:\s*1 1 0;[\s\S]*?max-height:\s*min\(calc\(100vw - 32px\),\s*520px\);/);
 
     // Compile Vue SFC & verify Chromium 80+ WebView CSS compliance
     const { descriptor, errors } = parse(sfc, { filename: 'NowPlayingSheet.vue' });

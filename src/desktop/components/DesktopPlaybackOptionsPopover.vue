@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatSpecLabel } from '@/services/playback/hiResBadge';
 import { computed } from 'vue';
 import { Icon } from '@iconify/vue';
 import iconCheck from '@iconify/icons-tabler/check';
@@ -45,14 +46,7 @@ const sleepPresets = computed<Array<{ id: SleepTimerMode; label: string }>>(() =
   { id: '60', label: '60m' },
 ]);
 
-const honestSpecText = computed(() => {
-  const sp = player.activeAudioSpec;
-  if (!sp || !sp.codec) return '';
-  const sr = sp.sampleRate ? `${(sp.sampleRate / 1000).toFixed(sp.sampleRate % 1000 === 0 ? 0 : 1)} kHz` : '';
-  const bits = sp.bitDepth ? `${sp.bitDepth}-bit` : '';
-  const kbps = sp.bitrateKbps ? `${sp.bitrateKbps} kbps` : '';
-  return [sp.codec, [sr, bits].filter(Boolean).join(' / '), kbps].filter(Boolean).join(' · ');
-});
+const honestSpecText = computed(() => formatSpecLabel(player.activeAudioSpec));
 
 const displayedQuality = computed<AudioQuality>(() =>
   player.currentSong && player.activeStreamQuality ? player.activeStreamQuality : settings.quality,

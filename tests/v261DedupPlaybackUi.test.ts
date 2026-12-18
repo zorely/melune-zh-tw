@@ -18,12 +18,12 @@ describe('v2.6.1 spec labels', () => {
   it('landscape spec line: one line, no JOC, no output container', () => {
     expect(
       formatSpecLineLabel({ codec: 'EAC3-JOC', sampleRate: 48000, bitrateKbps: 768 }),
-    ).toBe('E-AC-3 · 48 kHz · 768 kbps');
+    ).toBe('E-AC-3 768 kbps 48 kHz');
     expect(formatSpecLineLabel({ codec: 'ALAC', bitDepth: 24, sampleRate: 48000 })).toBe(
-      '24-bit / 48 kHz · ALAC',
+      'ALAC 24 Bit 48 kHz',
     );
     expect(formatSpecLineLabel({ codec: 'AAC', sampleRate: 48000, bitrateKbps: 256 })).toBe(
-      'AAC · 48 kHz · 256 kbps',
+      'AAC 256 kbps 48 kHz',
     );
     expect(formatSpecLineLabel(null)).toBe('');
   });
@@ -44,7 +44,7 @@ describe('v2.6.1 spec labels', () => {
       outputBitDepth: 32,
       outputIsFloat: true,
     };
-    expect(formatQualityPillLabel(spec)).toBe('E-AC-3 48kHz · 768kbps');
+    expect(formatQualityPillLabel(spec)).toBe('E-AC-3 768 kbps 48 kHz');
     expect(formatQualityPillLabel(spec)).not.toContain('float32');
   });
 });

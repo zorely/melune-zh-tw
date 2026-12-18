@@ -104,7 +104,8 @@ describe('v2.4 now-playing transport + volume', () => {
     expect(src).toContain('player.specialSourceTag');
     expect(src).toContain('data-np-title-hr-badge');
     expect(src).not.toContain('data-np-hr-badge');
-    expect(src).not.toContain('Lossless');
-    expect(src).not.toContain('保真壓縮');
+    // v2.8.2: 進度列中央小標籤顯示保真壓縮標誌＋規格格式。
+    expect(src).toContain('data-np-spec-pill');
+    expect(src).toContain('kind="lossless"');
   });
 });

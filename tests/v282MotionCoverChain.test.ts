@@ -147,7 +147,7 @@ describe('v2.8.2 動態封面鏈接線', () => {
     expect(np).toContain('.np-content.is-motion-backdrop .np-shared-artwork .art-layer');
     const album = read('src/views/AlbumDetailView.vue');
     expect(album).toContain("pickMotionCoverSrc(albumMotionCoverPair.value, 'tall')");
-    expect(album).toContain('aspect-ratio: 3 / 4');
+    expect(album).toContain('height: min(calc(100vw * 4 / 3), 78dvh)');
     expect(album).toContain('object-contain album-motion-poster');
     const plugin = read(
       'android/app/src/main/java/com/xhd2005/puretone/plugins/MotionCoverPlugin.kt',

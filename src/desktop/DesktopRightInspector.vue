@@ -31,6 +31,7 @@ import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import KrcLyricsView from '@/components/KrcLyricsView.vue';
+import QueueRulesPanel from '@/components/QueueRulesPanel.vue';
 import DesktopSegmentedGlider from './components/DesktopSegmentedGlider.vue';
 import { useDesktopStore, type DesktopInspectorTab } from './desktopState';
 import { useDesktopVirtualList } from './useDesktopVirtualList';
@@ -898,6 +899,8 @@ onUnmounted(() => {
             </div>
           </div>
 
+          <QueueRulesPanel class="text-[var(--text-primary)]" />
+
           <div
             v-if="player.queue.length > 6"
             class="h-8 px-2.5 rounded-[10px] bg-[var(--bg-subtle)] border border-[var(--hairline)] flex items-center gap-2 focus-within:border-[var(--accent)]"
@@ -985,7 +988,13 @@ onUnmounted(() => {
                   >
                     {{ entry.song.title }}
                   </div>
-                  <div class="text-[11px] text-[var(--text-tertiary)] truncate">{{ entry.song.artist }}</div>
+                  <div class="text-[11px] text-[var(--text-tertiary)] truncate">
+                    {{ entry.song.artist }}
+                    <span
+                      v-if="entry.song.queueInsert"
+                      class="ml-1 px-1.5 py-px rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)] text-[9.5px] font-semibold align-middle"
+                    >{{ t('np.insertBadge') }}</span>
+                  </div>
                 </div>
 
                 <button

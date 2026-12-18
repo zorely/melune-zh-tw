@@ -980,7 +980,13 @@ onUnmounted(() => {
                   </div>
                   <div class="min-w-0 flex-1">
                     <div class="text-[13px] font-medium text-white truncate">{{ player.displayTextOf(row.item.title) }}</div>
-                    <div class="text-[11px] text-white/55 truncate">{{ player.displayTextOf(row.item.artist) }}</div>
+                    <div class="text-[11px] text-white/55 truncate">
+                      {{ player.displayTextOf(row.item.artist) }}
+                      <span
+                        v-if="row.item.queueInsert"
+                        class="ml-1 px-1.5 py-px rounded-full bg-white/16 text-white/85 text-[9.5px] font-semibold align-middle"
+                      >{{ t('np.insertBadge') }}</span>
+                    </div>
                   </div>
                   <button
                     type="button"

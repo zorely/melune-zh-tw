@@ -253,6 +253,12 @@ function playNext() {
   close();
 }
 
+function addToQueueEnd() {
+  if (!song.value) return;
+  player.addToQueueEnd(song.value);
+  close();
+}
+
 function toggleFav() {
   if (!song.value) return;
   const s = song.value;
@@ -630,6 +636,15 @@ async function openExternalTagEditor() {
                     <Icon :icon="iconDevices" class="w-4 h-4" />
                   </span>
                   <span class="truncate font-semibold">推送到「{{ connect.activeRemoteHost?.deviceName }}」下一首</span>
+                </span>
+                <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
+              </button>
+              <button type="button" class="sheet-item am-tap" data-song-action-queue-end @click="addToQueueEnd">
+                <span class="flex items-center gap-2.5 min-w-0">
+                  <span class="sas-row-icon bg-[#5856d6]/12 text-[#5856d6]">
+                    <Icon :icon="iconPlayerTrackNext" class="w-4 h-4" />
+                  </span>
+                  <span class="truncate">{{ t('song.addToQueueEnd') }}</span>
                 </span>
                 <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
               </button>

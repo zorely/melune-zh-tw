@@ -70,6 +70,19 @@ import {
   removeSongsFromPlaylistSnapshot,
   stampPlaylistSnapshotVersion,
 } from '@/services/playback/playlistSnapshotCache';
+import {
+  decideQueueAdvance,
+  firstPendingInsertIndex,
+  isQueueInsert,
+  pendingInsertIndices,
+  queueInsertionIndex,
+  sanitizeQueueRules,
+  shouldPreserveInsertTags,
+  stripQueueInsert,
+  tagQueueInsert,
+  DEFAULT_QUEUE_RULES,
+  type QueueRulesSettings,
+} from '@/services/playback/queueRules';
 import { useSettingsStore } from './settings';
 import { useStatsStore } from './stats';
 import { useUiStore } from './ui';
@@ -122,6 +135,8 @@ interface PersistedQueue {
   queue: Song[];
   currentIndex: number;
   playMode: PlayMode;
+  /** 插播佇列規則（v1.0.1）；舊存檔無此欄位時用預設。 */
+  queueRules?: QueueRulesSettings;
 }
 
 export function reorderQueueWithCurrentIndex<T>(
@@ -179,6 +194,23 @@ export const usePlayerStore = defineStore('player', () => {
   const queue = ref<Song[]>([]);
   const currentIndex = ref<number>(-1);
   const playMode = ref<PlayMode>('sequence');
+  /** 插播佇列規則（v1.0.1）：插入位置／播完行為／清空舊插播／忽略隨機。 */
+  const queueRules = ref<QueueRulesSettings>({ ...DEFAULT_QUEUE_RULES });
+  /** 待播插播數（目前曲目之後的插播條目）。 */
+  const pendingInsertCount = computed(
+    () => pendingInsertIndices(queue.value, currentIndex.value).length,
+  );
+
+  function isQueueInsertAt(index: number): boolean {
+    return index >= 0 && index < queue.value.length && isQueueInsert(queue.value[index]);
+  }
+
+  function setQueueRules(patch: Partial<QueueRulesSettings>) {
+    queueRules.value = sanitizeQueueRules({ ...queueRules.value, ...patch });
+    echoSystem.haptic('selection');
+    void persistQueue();
+    if (trackSeq > 0) scheduleNextTrackPrefetch(trackSeq, 300);
+  }
   const fmMode = ref<PersonalFmMode>('normal');
   const fmPoolId = ref<PersonalFmPoolId>(0);
   const fmStation = ref<FmStationSelection | null>(null);
@@ -462,6 +494,10 @@ export const usePlayerStore = defineStore('player', () => {
       return queue.value[currentIndex.value] || null;
     }
     if (playMode.value === 'shuffle') {
+      if (queueRules.value.ignoreShuffle) {
+        const pending = firstPendingInsertIndex(queue.value, currentIndex.value);
+        if (pending >= 0) return queue.value[pending] || null;
+      }
       const cached = shuffleNextIndexRef.value;
       if (cached >= 0 && cached < len && cached !== currentIndex.value) {
         return queue.value[cached] || null;
@@ -1080,6 +1116,7 @@ export const usePlayerStore = defineStore('player', () => {
         queue: queue.value,
         currentIndex: currentIndex.value,
         playMode: playMode.value,
+        queueRules: queueRules.value,
       });
       return;
     }
@@ -1089,6 +1126,7 @@ export const usePlayerStore = defineStore('player', () => {
       queue: sliced,
       currentIndex: Math.max(0, currentIndex.value - start),
       playMode: playMode.value,
+      queueRules: queueRules.value,
     });
   }
 
@@ -1105,11 +1143,11 @@ export const usePlayerStore = defineStore('player', () => {
 
   function pushRecent(song: Song) {
     const cleaned = cleanSongTitleAndArtist(song.title, song.artist);
-    const clean: Song = {
+    const clean: Song = stripQueueInsert({
       ...song,
       title: cleaned.title,
       artist: cleaned.artist,
-    };
+    });
     const filtered = recentPlays.value.filter((s) => s.id !== clean.id && s.hash !== clean.hash);
     recentPlays.value = [clean, ...filtered].slice(0, 120);
     void echoSystem.kvSetJson(RECENT_KEY, recentPlays.value);
@@ -1283,6 +1321,11 @@ export const usePlayerStore = defineStore('player', () => {
     if (queue.value.length <= 1) return -1;
     if (playMode.value === 'repeat-one') return currentIndex.value;
     if (playMode.value === 'shuffle') {
+      // 插播忽略隨機：待播插播依序優先，播完才恢復隨機。
+      if (queueRules.value.ignoreShuffle) {
+        const pending = firstPendingInsertIndex(queue.value, currentIndex.value);
+        if (pending >= 0) return pending;
+      }
       if (
         shuffleNextIndexCache >= 0 &&
         shuffleNextIndexCache < queue.value.length &&
@@ -1307,7 +1350,18 @@ export const usePlayerStore = defineStore('player', () => {
     const used = new Set<number>([currentIndex.value]);
 
     if (playMode.value === 'shuffle') {
+      if (queueRules.value.ignoreShuffle) {
+        // 預取窗與實際推進一致：待播插播先依序排入。
+        for (const idx of pendingInsertIndices(queue.value, currentIndex.value)) {
+          if (picked.length >= maxItems) break;
+          if (!used.has(idx)) {
+            used.add(idx);
+            picked.push(idx);
+          }
+        }
+      }
       if (
+        picked.length < maxItems &&
         shuffleNextIndexCache >= 0 &&
         shuffleNextIndexCache < queue.value.length &&
         !used.has(shuffleNextIndexCache)
@@ -1324,7 +1378,10 @@ export const usePlayerStore = defineStore('player', () => {
           picked.push(cand);
         }
       }
-      if (picked.length > 0) setShuffleNextIndex(picked[0]);
+      // 插播首位不寫入隨機快取，避免插播播完後隨機又跳回已播插播。
+      if (picked.length > 0 && !isQueueInsert(queue.value[picked[0]])) {
+        setShuffleNextIndex(picked[0]);
+      }
       return picked;
     }
 
@@ -2108,6 +2165,9 @@ export const usePlayerStore = defineStore('player', () => {
           ? 0
           : -1;
     playMode.value = savedQueue.playMode || 'sequence';
+    queueRules.value = sanitizeQueueRules(savedQueue.queueRules);
+    // 重啟後佇列（含待播插播）只還原、不自動啟動播放：
+    // isPlaying 維持 false，不呼叫 loadAndPlayCurrent，等使用者主動播放。
     if (playMode.value === 'fm' && queue.value.length > 0) {
       activeFmMode.value = fmMode.value;
       activeFmPoolId.value = fmPoolId.value;
@@ -2587,7 +2647,10 @@ export const usePlayerStore = defineStore('player', () => {
   async function playSong(song: Song, newQueue?: Song[]) {
     echoSystem.haptic('light');
     if (newQueue && newQueue.length > 0) {
-      queue.value = [...newQueue];
+      // 新清單清插播標記；佇列同參照重入（點佇列列）才保留。
+      queue.value = shouldPreserveInsertTags(newQueue, queue.value)
+        ? [...newQueue]
+        : newQueue.map(stripQueueInsert);
       const idx = queue.value.findIndex((s) => s.id === song.id && s.hash === song.hash);
       currentIndex.value = idx >= 0 ? idx : 0;
     } else {
@@ -2617,11 +2680,16 @@ export const usePlayerStore = defineStore('player', () => {
       startPositionMs?: number;
       autoPlay?: boolean;
       skipCrossfade?: boolean;
+      /** 跨裝置接力傳入的佇列保留插播標記。 */
+      preserveQueueInserts?: boolean;
     },
   ) {
     if (!songs.length) return;
     echoSystem.haptic('light');
-    queue.value = [...songs];
+    queue.value =
+      options?.preserveQueueInserts || shouldPreserveInsertTags(songs, queue.value)
+        ? [...songs]
+        : songs.map(stripQueueInsert);
     currentIndex.value = Math.max(0, Math.min(startIndex, songs.length - 1));
     if (mode) playMode.value = mode;
     else if (playMode.value === 'fm') playMode.value = 'sequence';
@@ -2694,6 +2762,7 @@ export const usePlayerStore = defineStore('player', () => {
       startPositionMs: targetPosMs,
       autoPlay: shouldPlay,
       skipCrossfade: true,
+      preserveQueueInserts: true,
     });
     return true;
   }
@@ -2815,6 +2884,22 @@ export const usePlayerStore = defineStore('player', () => {
     if (!isAutoAdvance) {
       autoSkipStreak = 0;
       echoSystem.haptic('light');
+    }
+    // 插播佇列播完行為（僅自然播完；手動切歌一律往下）：
+    // resume 回原清單、stop 停在最後一首插播、repeat-queue 重播插播段。
+    const queueDecision = decideQueueAdvance(queue.value, currentIndex.value, queueRules.value, isAutoAdvance);
+    if (queueDecision.action === 'stop') {
+      isPlaying.value = false;
+      void echoPlayer.clearNext();
+      void echoPlayer.pause();
+      useUiStore().showToast('插播佇列已播完，已停止播放');
+      void persistQueue();
+      return;
+    }
+    if (queueDecision.action === 'repeat-queue') {
+      currentIndex.value = queueDecision.index;
+      await loadAndPlayCurrent(true, undefined, { autoAdvance: true });
+      return;
     }
     if (playMode.value === 'shuffle' && queue.value.length > 1) {
       const nextIdx = pickUpcomingIndex();
@@ -3142,6 +3227,53 @@ export const usePlayerStore = defineStore('player', () => {
     if (trackSeq > 0) scheduleNextTrackPrefetch(trackSeq, 400);
   }
 
+  /** 移除全部待播插播（目前曲目之後的插播條目），原清單與目前曲目不動。 */
+  function clearPendingInserts(): number {
+    const pending = new Set(pendingInsertIndices(queue.value, currentIndex.value));
+    if (pending.size === 0) return 0;
+    queue.value = queue.value.filter((_, idx) => !pending.has(idx));
+    shuffleNextIndexCache = -1;
+    void persistQueue();
+    if (trackSeq > 0) scheduleNextTrackPrefetch(trackSeq, 300);
+    return pending.size;
+  }
+
+  function clearPendingInsertsWithToast() {
+    echoSystem.haptic('medium');
+    const removed = clearPendingInserts();
+    useUiStore().showToast(
+      removed > 0 ? `已清除 ${removed} 首待播插播` : '目前沒有待播插播',
+    );
+  }
+
+  /**
+   * 加入插播佇列共用邏輯。加入佇列不改原播放清單：
+   * 原清單已有同曲時插播標記副本、原條目保留；已在待播插播中則移到目標位置。
+   */
+  function enqueueInsert(song: Song, mode: 'play-next' | 'append'): boolean {
+    if (queueRules.value.clearPendingOnAdd) clearPendingInserts();
+    const sameSong = (s: Song) => s.id === song.id && s.hash === song.hash;
+    if (currentIndex.value >= 0 && queue.value[currentIndex.value] && sameSong(queue.value[currentIndex.value])) {
+      useUiStore().showToast('這首正在播放');
+      return false;
+    }
+    const existingPending = pendingInsertIndices(queue.value, currentIndex.value).find((idx) =>
+      sameSong(queue.value[idx]),
+    );
+    let entry: Song;
+    if (existingPending !== undefined) {
+      [entry] = queue.value.splice(existingPending, 1);
+    } else {
+      entry = tagQueueInsert(song);
+    }
+    const insertAt = queueInsertionIndex(queue.value, currentIndex.value, queueRules.value, mode);
+    queue.value.splice(insertAt, 0, entry);
+    shuffleNextIndexCache = -1;
+    void persistQueue();
+    if (trackSeq > 0) scheduleNextTrackPrefetch(trackSeq, 300);
+    return true;
+  }
+
   function addToQueueNext(song: Song) {
     echoSystem.haptic('light');
     const ui = useUiStore();
@@ -3149,17 +3281,28 @@ export const usePlayerStore = defineStore('player', () => {
       void playSong(song);
       return;
     }
-    const existing = queue.value.findIndex((s) => s.id === song.id && s.hash === song.hash);
-    if (existing >= 0 && existing !== currentIndex.value) {
-      queue.value.splice(existing, 1);
-      if (existing < currentIndex.value) currentIndex.value -= 1;
+    if (!enqueueInsert(song, 'play-next')) return;
+    ui.showToast(
+      queueRules.value.insertPosition === 'after-queue'
+        ? '已排入插播佇列（待播插播之後）'
+        : '已新增到下一首播放',
+    );
+  }
+
+  /** 加入插播佇列尾端（排在待播插播之後、回原清單之前）。 */
+  function addToQueueEnd(song: Song) {
+    echoSystem.haptic('light');
+    const ui = useUiStore();
+    if (!queue.value.length) {
+      // 無播放清單時只排入佇列、不自動啟動播放。
+      queue.value = [tagQueueInsert(song)];
+      currentIndex.value = 0;
+      void persistQueue();
+      ui.showToast('已加入佇列，點播放開始');
+      return;
     }
-    if (existing !== currentIndex.value) {
-      queue.value.splice(currentIndex.value + 1, 0, song);
-    }
-    void persistQueue();
-    if (trackSeq > 0) scheduleNextTrackPrefetch(trackSeq, 300);
-    ui.showToast('已新增到下一首播放');
+    if (!enqueueInsert(song, 'append')) return;
+    ui.showToast('已加入插播佇列尾端');
   }
 
   function moveQueueItemNext(index: number) {
@@ -3169,7 +3312,8 @@ export const usePlayerStore = defineStore('player', () => {
     if (index < currentIndex.value) {
       currentIndex.value -= 1;
     }
-    queue.value.splice(currentIndex.value + 1, 0, item);
+    // 置頂下一首即成為插播首位；原清單條目改為標記副本語意（原清單本身不變）。
+    queue.value.splice(currentIndex.value + 1, 0, tagQueueInsert(item));
     shuffleNextIndexCache = -1;
     void persistQueue();
     if (trackSeq > 0) scheduleNextTrackPrefetch(trackSeq, 300);
@@ -3863,7 +4007,13 @@ export const usePlayerStore = defineStore('player', () => {
     stopDlnaCast,
     syncDlnaState,
     cyclePlayMode,
+    queueRules,
+    pendingInsertCount,
+    isQueueInsertAt,
+    setQueueRules,
     addToQueueNext,
+    addToQueueEnd,
+    clearPendingInserts: clearPendingInsertsWithToast,
     moveQueueItemNext,
     reorderQueueItem,
     clearQueue,

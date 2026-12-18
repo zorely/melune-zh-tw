@@ -279,6 +279,122 @@ class MotionCoverPlugin : Plugin() {
         }
     }
 
+    // -----------------------------------------------------------------
+    // 抓取的動態封面快取（v2.8.1 第 19 條）
+    //
+    // 使用者主動按「抓動態封面」時，JS 先向第三方公開服務查到
+    // Apple Music 動態封面的 HLS 清單，再把解析出的單檔 mp4
+    // 網址交給這裡下載到 filesDir/animated-artwork。之後播放只
+    // 讀本地檔（show() 的本地來源守衛不變），離線照樣動。
+    // 寫不進專輯資料夾（SAF 授權範圍外）是預期行為，快取目錄
+    // 加 JS 側 mapping 對應關係就是正式落點。
+    // -----------------------------------------------------------------
+
+    private val artworkExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    private fun artworkCacheDir(): File =
+        File(context.filesDir, "animated-artwork").apply { mkdirs() }
+
+    /**
+     * 下載一個 mp4 到快取目錄。只接受 https 與單純的 .mp4 檔名
+     * （不含路徑分隔），上限 96MB，先寫 .part 再改名，
+     * 中斷不會留下半成品被當成完整封面。
+     */
+    @PluginMethod
+    fun downloadArtwork(call: PluginCall) {
+        val url = call.data.optString("url", "").trim()
+        val fileName = call.data.optString("fileName", "").trim()
+        if (!url.startsWith("https://", ignoreCase = true)) {
+            call.reject("artwork url must be https")
+            return
+        }
+        if (!fileName.matches(Regex("[A-Za-z0-9._-]+\\.mp4"))) {
+            call.reject("invalid artwork file name")
+            return
+        }
+        artworkExecutor.execute {
+            val dir = artworkCacheDir()
+            val target = File(dir, fileName)
+            val part = File(dir, "$fileName.part")
+            try {
+                val request = okhttp3.Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "MIYIN-Android")
+                    .build()
+                okhttp3.OkHttpClient().newCall(request).execute().use { res ->
+                    if (!res.isSuccessful) {
+                        throw IllegalStateException("HTTP ${res.code}")
+                    }
+                    val body = res.body ?: throw IllegalStateException("empty body")
+                    val maxBytes = 96L * 1024 * 1024
+                    if (body.contentLength() > maxBytes) {
+                        throw IllegalStateException("artwork too large")
+                    }
+                    var received = 0L
+                    body.byteStream().use { input ->
+                        java.io.BufferedOutputStream(
+                            java.io.FileOutputStream(part), 64 * 1024,
+                        ).use { output ->
+                            val buf = ByteArray(32 * 1024)
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                received += read
+                                if (received > maxBytes) {
+                                    throw IllegalStateException("artwork too large")
+                                }
+                                output.write(buf, 0, read)
+                            }
+                            output.flush()
+                        }
+                    }
+                    if (received <= 0L) throw IllegalStateException("empty download")
+                }
+                if (target.exists()) target.delete()
+                if (!part.renameTo(target)) {
+                    part.copyTo(target, overwrite = true)
+                    part.delete()
+                }
+                call.resolve(
+                    JSObject()
+                        .put("path", target.absolutePath)
+                        .put("bytes", target.length()),
+                )
+            } catch (e: Exception) {
+                runCatching { if (part.exists()) part.delete() }
+                call.reject(e.message ?: "artwork download failed", e)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun clearArtworkCache(call: PluginCall) {
+        artworkExecutor.execute {
+            val dir = artworkCacheDir()
+            var files = 0
+            dir.listFiles()?.forEach { file ->
+                if (file.isFile && file.delete()) files += 1
+            }
+            call.resolve(JSObject().put("cleared", true).put("files", files))
+        }
+    }
+
+    @PluginMethod
+    fun getArtworkCacheStats(call: PluginCall) {
+        artworkExecutor.execute {
+            val dir = artworkCacheDir()
+            var files = 0
+            var bytes = 0L
+            dir.listFiles()?.forEach { file ->
+                if (file.isFile && file.name.endsWith(".mp4")) {
+                    files += 1
+                    bytes += file.length()
+                }
+            }
+            call.resolve(JSObject().put("files", files).put("bytes", bytes))
+        }
+    }
+
     override fun handleOnPause() {
         super.handleOnPause()
         lifecyclePaused = true

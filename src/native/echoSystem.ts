@@ -1793,6 +1793,13 @@ interface MotionCoverPluginInterface {
   hide(options: { owner: string }): Promise<void>;
   release(options: { owner: string }): Promise<void>;
   preload(options: { src: string }): Promise<void>;
+  /** 下載抓取的動態封面 mp4 到 App 檔案目錄（v2.8.1 第 19 條）。 */
+  downloadArtwork(options: {
+    url: string;
+    fileName: string;
+  }): Promise<{ path: string; bytes: number }>;
+  clearArtworkCache(): Promise<{ cleared: boolean; files: number }>;
+  getArtworkCacheStats(): Promise<{ files: number; bytes: number }>;
   addListener(
     eventName: 'motionCoverError',
     listener: (ev: MotionCoverErrorEvent) => void,
@@ -1904,6 +1911,33 @@ export const motionCoverNative = {
     if (!isNativeMotionCoverSupported()) return;
     if (!isLocalMotionCoverNativeSrc(src)) return;
     void MotionCoverNative.preload({ src }).catch(() => {});
+  },
+
+  /**
+   * 下載使用者主動抓取的動態封面 mp4 到 App 檔案目錄
+   * （filesDir/animated-artwork），回傳本地路徑供之後離線播放。
+   * 只接受 https 網址與 .mp4 檔名（原生側再驗一次）。
+   */
+  async downloadArtwork(
+    url: string,
+    fileName: string,
+  ): Promise<{ path: string; bytes: number }> {
+    if (!isNativeMotionCoverSupported()) throw new Error('unsupported');
+    const res = await MotionCoverNative.downloadArtwork({ url, fileName });
+    return { path: String(res?.path || ''), bytes: Number(res?.bytes || 0) };
+  },
+
+  async clearArtworkCache(): Promise<{ cleared: boolean; files: number }> {
+    if (!isNativeMotionCoverSupported()) return { cleared: false, files: 0 };
+    const res = await MotionCoverNative.clearArtworkCache();
+    return { cleared: Boolean(res?.cleared), files: Number(res?.files || 0) };
+  },
+
+  async getArtworkCacheStats(): Promise<{ files: number; bytes: number } | null> {
+    if (!isNativeMotionCoverSupported()) return null;
+    const res = await MotionCoverNative.getArtworkCacheStats().catch(() => null);
+    if (!res) return null;
+    return { files: Number(res.files || 0), bytes: Number(res.bytes || 0) };
   },
 
   async onError(cb: (ev: MotionCoverErrorEvent) => void): Promise<() => void> {

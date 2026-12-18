@@ -26,6 +26,7 @@ import iconDevices from '@iconify/icons-tabler/devices';
 import iconEyeOff from '@iconify/icons-tabler/eye-off';
 import iconFolderOff from '@iconify/icons-tabler/folder-off';
 import iconTag from '@iconify/icons-tabler/tag';
+import iconMovie from '@iconify/icons-tabler/movie';
 import type { SleepTimerMode } from '@/types/music';
 import { usePlayerStore } from '@/stores/player';
 import { usePlaylistsStore } from '@/stores/playlists';
@@ -41,7 +42,13 @@ import { getItunesMetaOverride } from '@/services/itunes/itunesMeta';
 import { folderOfPath, isHiddenTrack, normalizeLibraryPath, songKeyOf } from '@/utils/libraryManagement';
 import { useDraggableSheet } from '@/composables/useDraggableSheet';
 import { openAlbumFromSong, openArtistProfileFromSong } from '@/services/playback/artistNavigation';
-import { echoSystem } from '@/native/echoSystem';
+import { echoSystem, motionCoverNative } from '@/native/echoSystem';
+import { useAnimatedArtworkFetch } from '@/composables/useAnimatedArtworkFetch';
+import {
+  animatedArtworkVersion,
+  ensureAnimatedArtworkLoaded,
+  getAnimatedArtworkRecord,
+} from '@/services/animatedArtwork/animatedArtwork';
 
 const router = useRouter();
 const player = usePlayerStore();
@@ -169,6 +176,39 @@ function openItunesMeta(mode: 'meta' | 'cover') {
   itunesMetaTarget.value = song.value;
   itunesMetaMode.value = mode;
   close();
+}
+
+// ---- v2.8.1 第 19 條：抓 Apple Music 動態封面 ----
+// 本地歌曲才顯示；已有本地動態影片或已抓過則顯示重新抓取。
+// 只在使用者主動點擊時連線，抓到後存 App 快取、播放讀本地檔。
+void ensureAnimatedArtworkLoaded();
+const { fetchingArtwork, fetchAnimatedArtworkFor } = useAnimatedArtworkFetch();
+const showFetchArtwork = computed(() => {
+  const s = song.value;
+  return Boolean(
+    settings.animatedArtworkEnabled &&
+      motionCoverNative.isSupported() &&
+      s &&
+      isLocalSong(s) &&
+      s.artist &&
+      s.album,
+  );
+});
+const fetchArtworkLabel = computed(() => {
+  void animatedArtworkVersion.value;
+  const s = song.value;
+  if (fetchingArtwork.value) return t('animatedArtwork.fetching');
+  const hasArtwork = Boolean(
+    s?.motionCover || (s && getAnimatedArtworkRecord(s.artist, s.album)),
+  );
+  return hasArtwork ? t('animatedArtwork.refetch') : t('animatedArtwork.fetch');
+});
+async function onFetchArtwork() {
+  const s = song.value;
+  if (!s) return;
+  echoSystem.haptic('light');
+  close();
+  await fetchAnimatedArtworkFor(s.artist, s.album);
 }
 
 function openAddToPlaylist() {
@@ -674,6 +714,22 @@ async function openExternalTagEditor() {
                     <Icon :icon="iconPhoto" class="w-4 h-4" />
                   </span>
                   <span class="truncate">{{ t('itunes.applyCover') }}</span>
+                </span>
+                <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
+              </button>
+              <button
+                v-if="showFetchArtwork"
+                type="button"
+                class="sheet-item am-tap disabled:opacity-50"
+                :disabled="fetchingArtwork"
+                data-song-action-animated-artwork
+                @click="onFetchArtwork"
+              >
+                <span class="flex items-center gap-2.5 min-w-0">
+                  <span class="sas-row-icon bg-[#fa2d48]/12 text-[#fa2d48]">
+                    <Icon :icon="iconMovie" class="w-4 h-4" />
+                  </span>
+                  <span class="truncate">{{ fetchArtworkLabel }}</span>
                 </span>
                 <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
               </button>

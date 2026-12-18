@@ -83,6 +83,14 @@ import { lyricPaletteFromCover } from '@/utils/lyricPalette';
 import { motionCoverNative } from '@/native/echoSystem';
 import MotionCover from './MotionCover.vue';
 import { MOTION_COVER_PRIORITY } from '@/utils/motionCover';
+import {
+  animatedArtworkVersion,
+  ensureAnimatedArtworkLoaded,
+  getAnimatedArtworkRecord,
+  pickMotionCoverSrc,
+  resolveMotionCoverPair,
+  type MotionCoverPair,
+} from '@/services/animatedArtwork/animatedArtwork';
 import { pickCoverUrl } from '@/utils/coverImage';
 import AlbumMetaLine from './AlbumMetaLine.vue';
 import { useUiStore } from '@/stores/ui';
@@ -183,11 +191,23 @@ onUnmounted(() => {
 // Local motion cover: only for the current local track, only when the
 // setting is on. Remote URLs are rejected inside resolveMotionCoverSrc
 // (local zero-network); load failure falls back to the static cover.
-const motionCoverSrc = computed(() => {
-  const song = player.currentSong;
-  if (!settings.motionCoverEnabled || !song?.motionCover || !isLocalSong(song)) return '';
-  return song.motionCover;
-});
+// v2.8.1 第 19 條：專輯資料夾本地影片優先；沒有本地影片時用使用者
+// 主動抓取快取的 Apple Music 動態封面（方形／直式雙版本，皆為本地
+// mp4，播放不連網）。方形框用方形、直屏沉浸 backdrop 用直式 tall。
+void ensureAnimatedArtworkLoaded();
+function motionCoverPairFor(song: typeof player.currentSong): MotionCoverPair {
+  void animatedArtworkVersion.value;
+  if (!settings.motionCoverEnabled || !song || !isLocalSong(song)) {
+    return { square: '', tall: '', fromCache: false };
+  }
+  const record = settings.animatedArtworkEnabled
+    ? getAnimatedArtworkRecord(song.artist, song.album)
+    : null;
+  return resolveMotionCoverPair({ localMotionCover: song.motionCover }, record);
+}
+const motionCoverPair = computed(() => motionCoverPairFor(player.currentSong));
+const motionCoverSrc = computed(() => pickMotionCoverSrc(motionCoverPair.value, 'square'));
+const motionCoverTallSrc = computed(() => pickMotionCoverSrc(motionCoverPair.value, 'tall'));
 const motionCoverActive = computed(
   // Lyrics page keeps the cover moving too (mini header / morphed
   // slot); only the queue page pauses it (v2.8.1).
@@ -290,7 +310,12 @@ const motionBackdropWanted = computed(
     !isTabletLandscapeSplit.value,
 );
 
-watch([motionCoverSrc, motionBackdropWanted, () => ui.nowPlayingOpen], () => {
+// 直屏沉浸（backdrop）用直式 tall，方形框用方形；缺版自動退回另一版。
+const motionCoverCenterSrc = computed(() =>
+  motionBackdropWanted.value ? motionCoverTallSrc.value : motionCoverSrc.value,
+);
+
+watch([motionCoverCenterSrc, motionBackdropWanted, () => ui.nowPlayingOpen], () => {
   motionBackdropReady.value = false;
 });
 
@@ -334,13 +359,21 @@ watch(
   () => [
     ui.nowPlayingOpen,
     settings.motionCoverEnabled,
+    settings.animatedArtworkEnabled,
+    animatedArtworkVersion.value,
     prevQueueSong.value?.motionCover,
+    prevQueueSong.value?.artist,
+    prevQueueSong.value?.album,
     nextQueueSong.value?.motionCover,
+    nextQueueSong.value?.artist,
+    nextQueueSong.value?.album,
   ],
-  ([open, enabled, prevSrc, nextSrc]) => {
+  ([open, enabled]) => {
     if (!open || !enabled) return;
-    if (typeof nextSrc === 'string' && nextSrc) motionCoverNative.preload(nextSrc);
-    else if (typeof prevSrc === 'string' && prevSrc) motionCoverNative.preload(prevSrc);
+    const nextSrc = pickMotionCoverSrc(motionCoverPairFor(nextQueueSong.value), 'square');
+    const prevSrc = pickMotionCoverSrc(motionCoverPairFor(prevQueueSong.value), 'square');
+    if (nextSrc) motionCoverNative.preload(nextSrc);
+    else if (prevSrc) motionCoverNative.preload(prevSrc);
   },
 );
 
@@ -2313,8 +2346,8 @@ onUnmounted(() => {
               </div>
 
               <MotionCover
-                v-if="slotId === centerSlotId && motionCoverSrc"
-                :src="motionCoverSrc"
+                v-if="slotId === centerSlotId && motionCoverCenterSrc"
+                :src="motionCoverCenterSrc"
                 :active="motionCoverActive"
                 :priority="MOTION_COVER_PRIORITY.nowPlaying"
                 :backdrop="motionBackdropWanted"

@@ -218,6 +218,8 @@ export interface PersistedSettings {
   itunesEnabled?: boolean;
   /** iTunes 商店地區（v2.8.1），預設 TW。 */
   itunesCountry?: ItunesCountry;
+  /** Apple Music 動態封面抓取（v2.8.1 第 19 條）。預設開；只在使用者主動抓取時連線。 */
+  animatedArtworkEnabled?: boolean;
   // ---- v2.8.1 播放介面 ----
   /** 歌詞字級數值（px，16–36）；缺失時由舊 lyricFontSize 分級換算。 */
   lyricFontSizePx?: number;
@@ -336,6 +338,7 @@ const DEFAULTS: PersistedSettings = {
   coverWallpaperEnabled: false,
   itunesEnabled: true,
   itunesCountry: 'TW',
+  animatedArtworkEnabled: true,
   lyricFontSizePx: 24,
   lyricCentered: false,
   fluidThemeMode: 'dark',
@@ -793,6 +796,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const coverWallpaperEnabled = ref<boolean>(false);
   const itunesEnabled = ref<boolean>(true);
   const itunesCountry = ref<ItunesCountry>('TW');
+  const animatedArtworkEnabled = ref<boolean>(true);
   // v2.8.1 播放介面
   const lyricFontSizePx = ref<number>(DEFAULTS.lyricFontSizePx ?? 24);
   const lyricCentered = ref<boolean>(false);
@@ -1689,6 +1693,8 @@ export const useSettingsStore = defineStore('settings', () => {
       saved.itunesCountry === 'HK' || saved.itunesCountry === 'US' || saved.itunesCountry === 'JP'
         ? saved.itunesCountry
         : 'TW';
+    animatedArtworkEnabled.value =
+      typeof saved.animatedArtworkEnabled === 'boolean' ? saved.animatedArtworkEnabled : true;
     // v2.8.1：數值字級優先，舊設定只有分級時換算（standard 24 / large 28 / xlarge 32）。
     lyricFontSizePx.value = sanitizeLyricFontPx(saved.lyricFontSizePx, lyricFontSize.value);
     lyricCentered.value = saved.lyricCentered === true;
@@ -1860,6 +1866,7 @@ export const useSettingsStore = defineStore('settings', () => {
       coverWallpaperEnabled,
       itunesEnabled,
       itunesCountry,
+      animatedArtworkEnabled,
       lyricFontSizePx,
       lyricCentered,
       fluidThemeMode,
@@ -2013,6 +2020,7 @@ export const useSettingsStore = defineStore('settings', () => {
       coverWallpaperEnabled: coverWallpaperEnabled.value,
       itunesEnabled: itunesEnabled.value,
       itunesCountry: itunesCountry.value,
+      animatedArtworkEnabled: animatedArtworkEnabled.value,
       lyricFontSizePx: sanitizeLyricFontPx(lyricFontSizePx.value, lyricFontSize.value),
       lyricCentered: lyricCentered.value,
       fluidThemeMode: sanitizeFluidThemeMode(fluidThemeMode.value),
@@ -2232,6 +2240,9 @@ export const useSettingsStore = defineStore('settings', () => {
       saved.itunesCountry === 'JP'
     ) {
       itunesCountry.value = saved.itunesCountry;
+    }
+    if (typeof saved.animatedArtworkEnabled === 'boolean') {
+      animatedArtworkEnabled.value = saved.animatedArtworkEnabled;
     }
     if (saved.lyricFontSizePx !== undefined || saved.lyricFontSize !== undefined) {
       lyricFontSizePx.value = sanitizeLyricFontPx(saved.lyricFontSizePx, lyricFontSize.value);
@@ -2543,6 +2554,7 @@ export const useSettingsStore = defineStore('settings', () => {
     coverWallpaperEnabled,
     itunesEnabled,
     itunesCountry,
+    animatedArtworkEnabled,
     lyricFontSizePx,
     lyricCentered,
     fluidThemeMode,

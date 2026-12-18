@@ -75,6 +75,7 @@ import ChangelogCardView from './ChangelogCardView.vue';
 import SmoothCollapse from './SmoothCollapse.vue';
 import LibraryManagementPanel from './LibraryManagementPanel.vue';
 import ItunesSettingsSection from './ItunesSettingsSection.vue';
+import AnimatedArtworkSettingsSection from './AnimatedArtworkSettingsSection.vue';
 import MotionCoverDiagnostics from './MotionCoverDiagnostics.vue';
 import { getSongEffectLabel } from '@/constants/songEffects';
 
@@ -2143,6 +2144,9 @@ async function handleCopyDiagnostics() {
 
   <!-- v2.8.1 iTunes 搜尋與補齊（尾部新分組） -->
   <ItunesSettingsSection />
+
+  <!-- v2.8.1 第 19 條 Apple Music 動態封面（尾部新分組） -->
+  <AnimatedArtworkSettingsSection />
 </template>
 
 <style scoped>

@@ -8,6 +8,7 @@ import iconArrowsShuffle from '@iconify/icons-tabler/arrows-shuffle';
 import iconDisc from '@iconify/icons-tabler/disc';
 import iconChevronRight from '@iconify/icons-tabler/chevron-right';
 import iconPlaylistAdd from '@iconify/icons-tabler/playlist-add';
+import iconMovie from '@iconify/icons-tabler/movie';
 import type { AlbumDetail, Song } from '@/types/music';
 import { kugouApi } from '@/services/kugou/kugouEngine';
 import { navigateToArtistRef } from '@/services/playback/artistNavigation';
@@ -28,6 +29,14 @@ import { isLocalSong } from '@/services/playback/localOfflineGuard';
 import { formatArtistDisplayName, formatReleaseDate } from '@/services/itunes/itunesClient';
 import { ensureItunesMetaLoaded, getItunesMetaOverride } from '@/services/itunes/itunesMeta';
 import { useCoverTheme } from '@/composables/useCoverTheme';
+import { useAnimatedArtworkFetch } from '@/composables/useAnimatedArtworkFetch';
+import {
+  animatedArtworkVersion,
+  ensureAnimatedArtworkLoaded,
+  getAnimatedArtworkRecord,
+  pickMotionCoverSrc,
+  resolveMotionCoverPair,
+} from '@/services/animatedArtwork/animatedArtwork';
 import { convertToTraditional, convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 const DesktopPlaylistHero = defineAsyncComponent(() => import('@/desktop/DesktopPlaylistHero.vue'));
 const DesktopSongTable = defineAsyncComponent(() => import('@/desktop/DesktopSongTable.vue'));
@@ -108,8 +117,57 @@ watch(
 );
 const albumMotionCoverSrc = computed(() => {
   if (!settings.motionCoverEnabled || isDesktop.value) return '';
-  const track = songs.value.find((s) => s.motionCover && isLocalSong(s));
-  return track?.motionCover || '';
+  return pickMotionCoverSrc(albumMotionCoverPair.value, 'square');
+});
+
+// ---- v2.8.1 第 19 條：Apple Music 動態封面抓取 ----
+// 本地專輯沒有動態影片時提供「抓動態封面」入口（已有本地影片或
+// 已抓過則顯示重新抓取）。只在使用者主動點擊時連線；抓到的方形／
+// 直式 mp4 存 App 快取，之後播放讀本地檔。查詢用原始標籤的
+// 歌手＋專輯名（不經繁簡轉換）。
+void ensureAnimatedArtworkLoaded();
+const { fetchingArtwork, fetchAnimatedArtworkFor } = useAnimatedArtworkFetch();
+const albumQueryArtist = computed(
+  () => album.value?.artist || fallbackArtist.value || songs.value[0]?.artist || '',
+);
+const albumQueryName = computed(
+  () => album.value?.name || fallbackName.value || songs.value[0]?.album || '',
+);
+const albumHasLocalSongs = computed(() => songs.value.some((s) => isLocalSong(s)));
+const albumLocalMotionCover = computed(
+  () => songs.value.find((s) => s.motionCover && isLocalSong(s))?.motionCover || '',
+);
+const albumArtworkRecord = computed(() => {
+  void animatedArtworkVersion.value;
+  if (!settings.animatedArtworkEnabled) return null;
+  return getAnimatedArtworkRecord(albumQueryArtist.value, albumQueryName.value);
+});
+const albumMotionCoverPair = computed(() =>
+  resolveMotionCoverPair(
+    { localMotionCover: albumLocalMotionCover.value },
+    albumArtworkRecord.value,
+  ),
+);
+const showFetchArtwork = computed(
+  () =>
+    !isDesktop.value &&
+    settings.animatedArtworkEnabled &&
+    albumHasLocalSongs.value &&
+    Boolean(albumQueryArtist.value && albumQueryName.value),
+);
+const fetchArtworkLabel = computed(() =>
+  fetchingArtwork.value
+    ? t('animatedArtwork.fetching')
+    : albumLocalMotionCover.value || albumArtworkRecord.value
+      ? t('animatedArtwork.refetch')
+      : t('animatedArtwork.fetch'),
+);
+function onFetchArtwork() {
+  echoSystem.haptic('light');
+  void fetchAnimatedArtworkFor(albumQueryArtist.value, albumQueryName.value);
+}
+watch(albumMotionCoverSrc, () => {
+  albumMotionReady.value = false;
 });
 
 // Group by disc only when the source carries disc numbers.
@@ -353,6 +411,27 @@ watch(albumId, () => void loadAlbum());
                 <Icon :icon="iconArrowsShuffle" class="w-4.5 h-4.5" />
                 <span>{{ t('common.shuffle') }}</span>
               </button>
+            </div>
+
+            <!-- v2.8.1 第 19 條：抓 Apple Music 動態封面（使用者主動觸發才連網） -->
+            <div v-if="showFetchArtwork" class="w-full max-w-sm md:max-w-[320px] mx-auto md:mx-0 pt-1 space-y-1.5">
+              <button
+                type="button"
+                class="w-full h-10 rounded-full bg-[var(--bg-subtle)] am-accent-text text-[13.5px] font-semibold border-0 inline-flex items-center justify-center gap-1.5 shadow-xs am-tap disabled:opacity-50"
+                :disabled="fetchingArtwork"
+                data-album-fetch-animated-artwork
+                @click="onFetchArtwork"
+              >
+                <Icon :icon="iconMovie" class="w-4 h-4" />
+                <span>{{ fetchArtworkLabel }}</span>
+              </button>
+              <p
+                v-if="albumMotionCoverPair.fromCache"
+                class="text-[11px] text-[var(--text-tertiary)] text-center md:text-left m-0"
+                data-album-animated-artwork-source
+              >
+                {{ t('animatedArtwork.source') }}
+              </p>
             </div>
           </div>
         </div>

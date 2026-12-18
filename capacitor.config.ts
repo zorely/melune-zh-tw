@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.meinmusic',
-  appName: '迷音',
+  appName: '迷音 Mein',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

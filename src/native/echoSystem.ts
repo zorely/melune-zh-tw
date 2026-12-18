@@ -1254,7 +1254,7 @@ export const echoSystem = {
     if (typeof document !== 'undefined') {
       const a = document.createElement('a');
       a.href = base64Image;
-      a.download = fileName || `Miyin_Poster_${Date.now()}.png`;
+      a.download = fileName || `Mein_Poster_${Date.now()}.png`;
       a.click();
       return true;
     }

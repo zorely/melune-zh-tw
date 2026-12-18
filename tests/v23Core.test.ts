@@ -51,9 +51,9 @@ describe('3-locale i18n (zh-CN / zh-TW / en)', () => {
     expect(twKeys).toEqual(cnKeys);
     expect(enKeys).toEqual(cnKeys);
 
-    expect(translateKey('zh-CN', 'about.authorTitle')).toContain('Miyin');
-    expect(translateKey('zh-TW', 'about.authorTitle')).toContain('Miyin');
-    expect(translateKey('en', 'about.authorTitle')).toContain('Miyin');
+    expect(translateKey('zh-CN', 'about.authorTitle')).toContain('Mein');
+    expect(translateKey('zh-TW', 'about.authorTitle')).toContain('Mein');
+    expect(translateKey('en', 'about.authorTitle')).toContain('Mein');
     expect(translateKey('en', 'common.totalSongs', { count: 42 })).toBe('42 tracks');
     // Ensure universal non-brand-specific media control wording
     expect(translateKey('zh-CN', 'settings.mediaControl').toLowerCase()).not.toContain('vivo');

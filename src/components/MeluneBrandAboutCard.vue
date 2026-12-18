@@ -87,11 +87,11 @@ function openGithub() {
       <PureToneMark :size="props.variant === 'car' ? 46 : 52" class="ml-brand-logo shrink-0" />
       <div class="min-w-0 flex-1">
         <div class="ml-brand-title-row">
-          <h3 class="ml-brand-title">迷音 · Miyin</h3>
+          <h3 class="ml-brand-title">迷音 Mein</h3>
           <span class="ml-brand-ver">v{{ appVersion }} · GPL-3.0</span>
         </div>
         <p class="ml-brand-slogan">
-          迷音 Miyin — me in music（迷 me＋音 in，沉浸在音樂裡）
+          me in music — 沉浸在我的音樂世界
         </p>
       </div>
     </div>

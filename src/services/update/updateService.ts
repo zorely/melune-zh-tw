@@ -448,7 +448,7 @@ export async function checkForAppUpdate(
         url: ep.url,
         headers: {
           Accept: ep.kind === 'manifest' ? 'application/json' : 'application/vnd.github+json',
-          'User-Agent': platform === 'desktop' ? `Miyin-Desktop/${currentVersion}` : `Miyin-Android/${currentVersion}`,
+          'User-Agent': platform === 'desktop' ? `Mein-Desktop/${currentVersion}` : `Mein-Android/${currentVersion}`,
           'Cache-Control': 'no-cache',
         },
         connectTimeoutMs: 4500,

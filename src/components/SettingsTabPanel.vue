@@ -671,7 +671,7 @@ async function handleCopyDiagnostics() {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown';
   const playbackDiag = await echoPlayer.getPlaybackDiagnostics().catch(() => null);
   const infoLines = [
-    `App: Miyin v${appVersion.value}`,
+    `App: Mein v${appVersion.value}`,
     `Channel: ${settings.updateChannel} (${settings.updateMirrorMode})`,
     `Theme: ${settings.appearance} / ${settings.accentMode} / Glass=${settings.liquidGlassPreset}`,
     `KeepScreenOn: ${settings.keepScreenOnMode}`,
@@ -1828,7 +1828,7 @@ async function handleCopyDiagnostics() {
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
                 <span class="text-[15px] font-bold text-[var(--text-primary)] tabular-nums truncate">
-                  Miyin v{{ appVersion }}
+                  Mein v{{ appVersion }}
                 </span>
                 <span class="px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[10px] font-semibold text-[var(--text-secondary)] shrink-0">
                   {{ settings.updateChannel === 'beta' ? t('update.releaseBetaShort') : t('update.releaseStable') }}

@@ -47,7 +47,7 @@ async function openUrl(url: string) {
 async function copyDiagnostics() {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown';
   const info = [
-    `App: Miyin Desktop v${appVersion.value}`,
+    `App: Mein Desktop v${appVersion.value}`,
     `Author: @${APP_AUTHOR} (https://github.com/zorely/melune-zh-tw)`,
     `Channel: ${settings.updateChannel} (${settings.updateMirrorMode})`,
     `Theme: ${settings.appearance} / ${settings.accentMode} / Scale ${settings.desktopUiScale}%`,

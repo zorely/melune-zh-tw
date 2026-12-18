@@ -135,7 +135,7 @@ describe('v2.8.4 專輯頁與 Craft 參數', () => {
     expect(gradle).toContain('applicationId "com.meinmusic"');
     expect(gradle).toContain('versionName "1.0.0"');
     expect(read('.github/workflows/zh-tw-build.yml')).toContain(
-      'Miyin-Android-ARM64-v1.0.0.apk',
+      'Mein-Android-ARM64-v1.0.0.apk',
     );
   });
 });

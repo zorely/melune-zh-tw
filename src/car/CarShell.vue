@@ -891,7 +891,7 @@ onUnmounted(() => {
       <button
         type="button"
         class="car-rail-brand"
-        aria-label="迷音 Miyin 車機"
+        aria-label="迷音 Mein 車機"
         data-car-brand
         @click="selectTab('discover')"
       >
@@ -953,7 +953,7 @@ onUnmounted(() => {
         </button>
 
         <div class="car-meta-block">
-          <h1 class="car-song-title">{{ song?.title || '迷音 Miyin' }}</h1>
+          <h1 class="car-song-title">{{ song?.title || '迷音 Mein' }}</h1>
           <p class="car-song-artist">{{ song?.artist || '車載駕駛艙 · 隨時啟程' }}</p>
         </div>
 
@@ -1897,7 +1897,7 @@ onUnmounted(() => {
         </div>
 
         <div class="w-full text-center min-w-0">
-          <div class="text-[21px] font-extrabold text-white truncate leading-snug">{{ song?.title || '迷音 Miyin' }}</div>
+          <div class="text-[21px] font-extrabold text-white truncate leading-snug">{{ song?.title || '迷音 Mein' }}</div>
           <div class="text-[14px] text-white/68 truncate mt-0.5">{{ song?.artist || '車載沉浸舞台' }}</div>
         </div>
 

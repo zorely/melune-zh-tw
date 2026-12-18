@@ -1,10 +1,10 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">迷音</string>
-    <string name="title_activity_main">迷音</string>
+    <string name="app_name">迷音 Mein</string>
+    <string name="title_activity_main">迷音 Mein</string>
     <string name="package_name">com.meinmusic</string>
     <string name="custom_url_scheme">com.meinmusic</string>
-    <string name="widget_description">Miyin 4×2 Music Player Widget</string>
+    <string name="widget_description">Mein 4×2 Music Player Widget</string>
     <string name="widget_idle_subtitle">Tap to start listening</string>
     <string name="widget_playing_badge">PLAYING</string>
     <string name="widget_paused_badge">PAUSED</string>

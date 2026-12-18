@@ -1115,7 +1115,7 @@ function bandHeightPct(db: number): number {
                       <Icon v-if="settings.desktopFontFamily === f.id" :icon="iconCheck" class="w-4 h-4 am-accent-text" />
                     </div>
                     <div class="text-[12px] text-[var(--text-secondary)] mt-1 truncate" :style="{ fontFamily: f.previewFont }">
-                      迷音 · Miyin Hi-Res 175Hz
+                      迷音 Mein Hi-Res 175Hz
                     </div>
                   </button>
                 </div>

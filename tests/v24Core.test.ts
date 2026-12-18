@@ -122,9 +122,9 @@ describe('MELUNE v2.4.0 brand, hot search, comments, artist, climax & i18n check
     expect(Object.keys(zhTW).sort()).toEqual(cnKeys);
     expect(Object.keys(enUS).sort()).toEqual(cnKeys);
 
-    expect(zhCN['app.fullName']).toBe('迷音 · Miyin');
-    expect(zhTW['app.fullName']).toBe('迷音 · Miyin');
-    expect(enUS['app.fullName']).toBe('Miyin');
+    expect(zhCN['app.fullName']).toBe('迷音 Mein');
+    expect(zhTW['app.fullName']).toBe('迷音 Mein');
+    expect(enUS['app.fullName']).toBe('Mein');
     expect(zhCN['app.slogan']).toBe('音乐终会停止，余音却可以绵延。');
     expect(zhTW['app.slogan']).toBe('音樂終會停止，餘音卻可以綿延。');
     expect(enUS['app.slogan']).toBe('Where Music Becomes Memory.');

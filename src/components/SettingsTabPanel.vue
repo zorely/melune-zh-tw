@@ -248,6 +248,22 @@ const lyricSizeOptions = computed<Array<{ id: LyricFontSize; label: string }>>((
   { id: 'xlarge', label: t('settings.lyricSize.xlarge') },
 ]);
 
+const spectrumDensityOptions = computed<
+  Array<{ id: 'compact' | 'standard' | 'dense'; label: string }>
+>(() => [
+  { id: 'compact', label: t('settings.spectrumBarsDensity.compact') },
+  { id: 'standard', label: t('settings.spectrumBarsDensity.standard') },
+  { id: 'dense', label: t('settings.spectrumBarsDensity.dense') },
+]);
+
+const spectrumHeightOptions = computed<
+  Array<{ id: 'compact' | 'standard' | 'tall'; label: string }>
+>(() => [
+  { id: 'compact', label: t('settings.spectrumBarsHeight.compact') },
+  { id: 'standard', label: t('settings.spectrumBarsHeight.standard') },
+  { id: 'tall', label: t('settings.spectrumBarsHeight.tall') },
+]);
+
 const defaultPlaylistSortOptions = computed<Array<{ id: 'default' | 'newest' | 'oldest' | 'title' | 'artist'; label: string }>>(() => [
   { id: 'default', label: t('sort.default') },
   { id: 'newest', label: t('sort.newest') },
@@ -1244,6 +1260,34 @@ async function handleCopyDiagnostics() {
                 <div class="text-[12.5px] font-semibold text-[var(--text-secondary)]">{{ t('settings.coverLyricSize') }}</div>
                 <SegmentedControl v-model="settings.coverLyricsFontSize" :options="lyricSizeOptions" />
               </div>
+
+              <label class="p-3 flex items-center justify-between gap-3 cursor-pointer" data-spectrum-bars-setting>
+                <div class="min-w-0">
+                  <div class="text-[13px] font-medium text-[var(--text-primary)] leading-snug">{{ t('settings.spectrumBars') }}</div>
+                  <div class="text-[11px] text-[var(--text-secondary)] leading-snug truncate mt-0.5">{{ t('settings.spectrumBarsSub') }}</div>
+                </div>
+                <input v-model="settings.spectrumBarsEnabled" type="checkbox" class="ios-switch shrink-0" />
+              </label>
+
+              <template v-if="settings.spectrumBarsEnabled">
+                <div class="p-3 space-y-2" data-spectrum-density-setting>
+                  <div class="text-[12.5px] font-semibold text-[var(--text-secondary)]">{{ t('settings.spectrumBarsDensity') }}</div>
+                  <SegmentedControl v-model="settings.spectrumBarsDensity" :options="spectrumDensityOptions" />
+                </div>
+
+                <div class="p-3 space-y-2" data-spectrum-height-setting>
+                  <div class="text-[12.5px] font-semibold text-[var(--text-secondary)]">{{ t('settings.spectrumBarsHeight') }}</div>
+                  <SegmentedControl v-model="settings.spectrumBarsHeight" :options="spectrumHeightOptions" />
+                </div>
+
+                <label class="p-3 flex items-center justify-between gap-3 cursor-pointer" data-spectrum-mirror-setting>
+                  <div class="min-w-0">
+                    <div class="text-[13px] font-medium text-[var(--text-primary)] leading-snug">{{ t('settings.spectrumBarsMirror') }}</div>
+                    <div class="text-[11px] text-[var(--text-secondary)] leading-snug truncate mt-0.5">{{ t('settings.spectrumBarsMirrorSub') }}</div>
+                  </div>
+                  <input v-model="settings.spectrumBarsMirror" type="checkbox" class="ios-switch shrink-0" />
+                </label>
+              </template>
 
               <div class="p-3 space-y-2" data-default-playlist-sort-setting>
                 <div class="text-[12.5px] font-semibold text-[var(--text-secondary)]">{{ t('settings.playlistSortDefault') }}</div>

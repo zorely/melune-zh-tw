@@ -986,6 +986,16 @@ export const usePlayerStore = defineStore('player', () => {
   );
 
   watch([palette, () => settingsStore.accentMode], ([p]) => applyPaletteToCss(p), { immediate: true });
+
+  watch(
+    () => settingsStore.spectrumBarsEnabled,
+    (enabled) => {
+      void echoPlayer.setSpectrumTapEnabled?.(enabled);
+      if (!enabled) {
+        audioSpectrum.value = Array.from({ length: 16 }, () => 0);
+      }
+    },
+  );
   watch(isCurrentFavorite, (fav) => {
     void echoPlayer.setFavoriteState(fav);
   });
@@ -1849,7 +1859,7 @@ export const usePlayerStore = defineStore('player', () => {
       } else {
         audioEnergy.value = ev.isPlaying ? 0.35 : 0;
       }
-      if (Array.isArray(ev.spectrum) && ev.spectrum.length === 16) {
+      if (Array.isArray(ev.spectrum) && ev.spectrum.length >= 8) {
         audioSpectrum.value = ev.spectrum.map((v) => Math.max(0, Math.min(1, Number(v || 0) / 255)));
       } else if (!ev.isPlaying) {
         audioSpectrum.value = Array.from({ length: 16 }, () => 0);
@@ -1999,6 +2009,21 @@ export const usePlayerStore = defineStore('player', () => {
         }
       }
     });
+
+    if (typeof echoPlayer.onSpectrum === 'function') {
+      await echoPlayer.onSpectrum((ev) => {
+        if (Array.isArray(ev.spectrum) && ev.spectrum.length >= 8) {
+          audioSpectrum.value = ev.spectrum.map((v) =>
+            Math.max(0, Math.min(1, Number(v || 0) / 255)),
+          );
+        }
+        if (typeof ev.energy === 'number' && Number.isFinite(ev.energy)) {
+          audioEnergy.value = Math.max(0, Math.min(1, ev.energy));
+        }
+      });
+    }
+    // 頻譜 tap 只在使用者開啟視覺化層時才在原生側運算（預設關、零成本）。
+    void echoPlayer.setSpectrumTapEnabled?.(settingsStore.spectrumBarsEnabled);
 
     if (typeof echoPlayer.onLoudnessStats === 'function') {
       await echoPlayer.onLoudnessStats((ev) => {

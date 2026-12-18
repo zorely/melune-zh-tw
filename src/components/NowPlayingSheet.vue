@@ -79,6 +79,8 @@ import { resolveFluidTheme, shouldHideStatusBar } from '@/utils/playerUi';
 import { lyricPaletteFromCover } from '@/utils/lyricPalette';
 import { motionCoverNative } from '@/native/echoSystem';
 import MotionCover from './MotionCover.vue';
+import SpectrumBars from './SpectrumBars.vue';
+import { SPECTRUM_BARS_HEIGHT_PX } from '@/utils/spectrumBars';
 import MotionCoverDiagnostics from './MotionCoverDiagnostics.vue';
 import {
   isMotionBackdropHeartbeatStale,
@@ -334,6 +336,13 @@ const motionBackdropSquareStyle = computed(() => {
   if (!w || !h || h <= w) return undefined;
   const topPct = Math.max(0, ((h - w) / 2 / h) * 100);
   return { '--np-motion-square-top': `${topPct.toFixed(2)}%` } as Record<string, string>;
+});
+// 頻譜 bars 開啟時，控制區上方多一條頻譜帶；封面／歌詞／佇列區
+// 同步多預留同等高度，版面往上讓位而不是被 bars 蓋住。
+const spectrumReserveStyle = computed(() => {
+  if (!settings.spectrumBarsEnabled) return undefined;
+  const reserve = SPECTRUM_BARS_HEIGHT_PX[settings.spectrumBarsHeight] + 10;
+  return { '--np-spectrum-reserve': `${reserve}px` } as Record<string, string>;
 });
 // 真直式版（抓取快取 tall）才用全寬 3:4 貼頂框；本地影片／方形退回
 // 維持全框 aspect-fit＋模糊延伸，不裁主體。
@@ -2380,8 +2389,9 @@ onUnmounted(() => {
             'is-motion-backdrop-square': motionBackdropReady && motionBackdropSquare,
             'is-motion-backdrop-tall': motionBackdropReady && motionCoverIsTall,
             'is-hud-hidden': immersiveHudHidden,
+            'has-spectrum': settings.spectrumBarsEnabled,
           }"
-          :style="motionBackdropSquareStyle"
+          :style="[motionBackdropSquareStyle, spectrumReserveStyle]"
           :data-motion-backdrop-variant="motionBackdropWanted ? motionBackdropVariant : undefined"
         >
         <div
@@ -2969,6 +2979,11 @@ onUnmounted(() => {
           }"
           data-np-controls
         >
+          <SpectrumBars
+            v-if="settings.spectrumBarsEnabled"
+            class="mb-1"
+            :active="ui.nowPlayingOpen && !isLyricsImmersive && !immersiveHudHidden"
+          />
           <div class="px-1">
             <div
               class="scrub-hit"
@@ -3369,6 +3384,12 @@ onUnmounted(() => {
               >
                 {{ currentSpecLabel }}
               </div>
+
+              <SpectrumBars
+                v-if="settings.spectrumBarsEnabled"
+                :active="ui.nowPlayingOpen"
+                :max-height-px="32"
+              />
 
               <!-- Scrubber -->
               <div class="w-full">
@@ -3939,6 +3960,20 @@ onUnmounted(() => {
 
 .np-pane-queue {
   padding-bottom: calc(var(--safe-bottom) + 208px);
+}
+
+/* 頻譜 bars 預留：各區底部多讓出頻譜帶高度，不遮封面與歌詞。 */
+.np-content.has-spectrum .np-cover-stage {
+  padding-bottom: calc(var(--safe-bottom) + 210px + var(--np-spectrum-reserve, 0px));
+}
+.np-content.is-immersive.has-spectrum .np-cover-stage {
+  padding-bottom: calc(var(--safe-bottom) + 238px + var(--np-spectrum-reserve, 0px));
+}
+.np-content.has-spectrum .np-pane-lyrics {
+  padding-bottom: calc(var(--safe-bottom) + 188px + var(--np-spectrum-reserve, 0px));
+}
+.np-content.has-spectrum .np-pane-queue {
+  padding-bottom: calc(var(--safe-bottom) + 208px + var(--np-spectrum-reserve, 0px));
 }
 
 .np-pane.is-active {

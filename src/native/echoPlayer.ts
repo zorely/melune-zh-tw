@@ -58,6 +58,13 @@ export interface PlayerTimeEvent {
   spectrum?: number[];
 }
 
+export interface SpectrumUpdateEvent {
+  /** 32 段對數頻帶（30Hz–16kHz），每段 0–255，來自 DSP tap FFT。 */
+  spectrum: number[];
+  /** 整體能量 0–1。 */
+  energy: number;
+}
+
 export interface PlayerStateEvent {
   isPlaying: boolean;
   isBuffering: boolean;
@@ -668,6 +675,7 @@ export interface EchoPlayerPluginInterface {
   deleteLocalSpatialEffect(options: { id: string }): Promise<{ ok: boolean }>;
   importLocalSpatialEffect(): Promise<ImportedSpatialEffectResult>;
   setOutputGainDb(options: { gainDb: number }): Promise<void>;
+  setSpectrumTapEnabled(options: { enabled: boolean }): Promise<void>;
   setVocalRemovalConfig(options: VocalRemovalConfigPayload): Promise<void>;
   getTrackVariantStatus(): Promise<TrackVariantStatus>;
   swapTrackVariantStream(options: {
@@ -800,6 +808,10 @@ export interface EchoPlayerPluginInterface {
   addListener(
     eventName: 'loudnessStats',
     listener: (ev: LoudnessStatsEvent) => void,
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'spectrumUpdate',
+    listener: (ev: SpectrumUpdateEvent) => void,
   ): Promise<PluginListenerHandle>;
   addListener(
     eventName: 'sleepTimerEnded',
@@ -1644,6 +1656,19 @@ export const echoPlayer = {
       return () => void h.remove();
     }
     return () => {};
+  },
+  async onSpectrum(cb: (ev: SpectrumUpdateEvent) => void): Promise<() => void> {
+    // 桌面頻譜走 timeUpdate 的 spectrum 欄位；Android 走專用事件。
+    if (Capacitor.isNativePlatform()) {
+      const h = await EchoPlayerNative.addListener('spectrumUpdate', cb);
+      return () => void h.remove();
+    }
+    return () => {};
+  },
+  async setSpectrumTapEnabled(enabled: boolean) {
+    if (Capacitor.isNativePlatform()) {
+      return EchoPlayerNative.setSpectrumTapEnabled({ enabled }).catch(() => {});
+    }
   },
   async onSleepTimerEnded(cb: (ev: { mode: string }) => void): Promise<() => void> {
     if (Capacitor.isNativePlatform()) {

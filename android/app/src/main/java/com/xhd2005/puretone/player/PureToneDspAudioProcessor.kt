@@ -261,6 +261,24 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
     @Volatile
     var dopPassthrough: Boolean = false
 
+    /**
+     * Spectrum visualisation tap (v1.0.1): read-only FFT over the input PCM,
+     * fed only while the user enabled the Now Playing bars. No microphone
+     * permission involved — the frames are already here. DoP frames are
+     * skipped (they are DSD markers, not PCM).
+     */
+    private val spectrumTap = SpectrumTap()
+
+    @Volatile
+    private var spectrumTapEnabled: Boolean = false
+
+    fun setSpectrumTapEnabled(enabled: Boolean) {
+        spectrumTapEnabled = enabled
+        if (!enabled) spectrumTap.reset()
+    }
+
+    fun spectrumSnapshot(): SpectrumTap.Snapshot = spectrumTap.snapshot()
+
     fun setCrossfeed(enabled: Boolean, strengthDb: Double, cutoffHz: Int) {
         crossfeed.enabled = enabled
         crossfeed.strengthDb = strengthDb
@@ -634,6 +652,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
         targetOutputGainLinear = dbToLinear(computeEffectiveOutputGainDb(desiredOutputGainDb, leveling, currentTargetLufs))
         currentOutputGainLinear = targetOutputGainLinear
         convolver.configureSampleRate(sampleRate.toDouble())
+        spectrumTap.configure(sampleRate)
         resetLoudnessState(resetTrackAccumulators = true)
         appliedVersion = configVersion.get()
         appliedCustomBandsVersion = customBandsVersion.get()
@@ -672,6 +691,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush() {
+        spectrumTap.reset()
         for (bank in channelBanks) {
             for (ch in bank) ch.reset()
         }
@@ -691,6 +711,7 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun onReset() {
+        spectrumTap.reset()
         channelBanks = emptyArray()
         kWeightBanks = emptyArray()
         convolver.reset()
@@ -821,6 +842,22 @@ class PureToneDspAudioProcessor : BaseAudioProcessor() {
             abs(targetOutputGainLinear - 1.0) < 1e-6 &&
             abs(currentOutputGainLinear - 1.0) < 1e-6 &&
             abs(currentMakeupLinear - 1.0) < 1e-6)
+
+        if (spectrumTapEnabled && !dopPassthrough && frameCount > 0) {
+            // Read-only tap on a duplicate: the real buffer position and the
+            // bit-perfect copy below are untouched.
+            val tapBuffer = inputBuffer.duplicate()
+            tapBuffer.order(ByteOrder.LITTLE_ENDIAN)
+            val mono = FloatArray(frameCount)
+            for (frame in 0 until frameCount) {
+                var sum = 0.0
+                for (c in 0 until channels) {
+                    sum += decodeSample(tapBuffer, inputEncoding)
+                }
+                mono[frame] = (sum / channels).toFloat()
+            }
+            spectrumTap.feed(mono, frameCount)
+        }
 
         val trailingBytes = remaining - frameCount * inputFrameBytes
         val outputSize = frameCount * outputFrameBytes +

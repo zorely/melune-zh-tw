@@ -27,7 +27,7 @@ describe('MELUNE v2.8.1-beta.4 — Audio Stability, Dynamic FM, Tray Console, Ha
   it('1. Migrates all GitHub URLs to HaydenXue while preserving permanent Android/Tauri package identities', () => {
     expect(APP_REPO).toBe('zorely/melune-zh-tw'); // zh-TW fork update channel
     expect(DEFAULT_PLUGIN_REGISTRY_URL).toContain('zorely/melune-zh-tw');
-    expect(FALLBACK_APP_VERSION).toBe('1.0.0');
+    expect(FALLBACK_APP_VERSION).toBe('1.0.1');
 
     const manifests = buildManifestCandidateUrls('auto', '', 'beta', 'android');
     expect(manifests.some((m) => m.url.includes('zorely/melune-zh-tw'))).toBe(true);
@@ -43,12 +43,12 @@ describe('MELUNE v2.8.1-beta.4 — Audio Stability, Dynamic FM, Tray Console, Ha
     // Permanent immutable identities MUST NOT change (breaks overwrite installs & Windows Keyring!)
     const gradle = read('android/app/build.gradle');
     expect(gradle).toContain('applicationId "com.meinmusic"');
-    expect(gradle).toContain('versionCode 1');
-    expect(gradle).toContain('versionName "1.0.0"');
+    expect(gradle).toContain('versionCode 2');
+    expect(gradle).toContain('versionName "1.0.1"');
 
     const tauriConf = JSON.parse(read('src-tauri/tauri.conf.json'));
     expect(tauriConf.identifier).toBe('com.meinmusic');
-    expect(tauriConf.version).toBe('1.0.0');
+    expect(tauriConf.version).toBe('1.0.1');
   });
 
   it('2. Hardens PC audio engine against crackling, weak-network stutter, and adds Bluetooth A2DP auto-routing', () => {

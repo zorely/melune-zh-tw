@@ -18,12 +18,13 @@ import { useI18n } from '@/i18n';
 import { useDraggableSheet } from '@/composables/useDraggableSheet';
 import { echoSystem } from '@/native/echoSystem';
 import { PLUGIN_PERMISSION_META, pluginVisualSurfaceStyle, resolvePluginVisual } from '@/services/plugins/pluginUiMeta';
+import { pluginDescriptionText } from '@/services/plugins/pluginDisplayText';
 import PluginPanelRenderer from './PluginPanelRenderer.vue';
 import MobileConnectPanel from './MobileConnectPanel.vue';
 
 const plugins = usePluginsStore();
 const ui = useUiStore();
-const { t } = useI18n();
+const { t, effectiveLocale } = useI18n();
 
 const bodyScrollRef = ref<HTMLElement | null>(null);
 const confirmClear = ref(false);
@@ -253,7 +254,7 @@ async function handleUninstall() {
                   {{
                     isManageMode && plugins.developerMode
                       ? plugin.manifest.author
-                      : plugin.manifest.tagline || plugin.manifest.description
+                      : pluginDescriptionText(plugin.manifest, effectiveLocale)
                   }}
                 </div>
               </div>

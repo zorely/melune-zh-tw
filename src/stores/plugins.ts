@@ -27,9 +27,12 @@ import { isDesktopUiMode } from '@/platform/runtime';
 import { useConnectStore } from '@/services/sync/meluneConnectService';
 import { executeFullWebDavSync, executeLanStatsSync } from '@/services/sync/meluneSyncRunner';
 import { pluginRuntime } from '@/services/plugins/pluginRuntime';
+import { withStoreTimeout } from '@/services/plugins/storeCatalog';
 import {
   DEFAULT_PLUGIN_REGISTRY_ID,
   DEFAULT_PLUGIN_REGISTRY_URL,
+  BROKEN_DEFAULT_PLUGIN_REGISTRY_URL,
+  BROKEN_DEFAULT_PLUGIN_REGISTRY_ID,
   LEGACY_PLUGIN_REGISTRY_ID,
   LEGACY_PLUGIN_REGISTRY_REPO,
   DEFAULT_PLUGIN_REGISTRY_REPO,
@@ -96,25 +99,42 @@ export interface PluginUpdateCandidate {
   isHotfixSameVersion: boolean;
 }
 
+/**
+ * 修復 1.0.0 誤改的擴充套件地址：當時把原本來源 HaydenXue/melune-plugins
+ * 改寫成 zorely/melune-zh-tw（該 repo 沒有 registry 與套件檔），商店與套件
+ * 更新全部失效。只修復擴充套件相關路徑，App 本身的 repo 連結不動。
+ */
 export function migrateLegacyGithubPluginUrl(url: string): string {
   if (!url) return url;
   return url
-    .replace(/github\.com\/(?:xhd2005|HaydenXue)\/melune-plugins/gi, `github.com/${DEFAULT_PLUGIN_REGISTRY_REPO}`)
-    .replace(/raw\.githubusercontent\.com\/HaydenXue\/melune-plugins/gi, `raw.githubusercontent.com/${DEFAULT_PLUGIN_REGISTRY_REPO}`)
-    .replace(/jsdelivr\.net\/gh\/HaydenXue\/melune-plugins/gi, `jsdelivr.net/gh/${DEFAULT_PLUGIN_REGISTRY_REPO}`)
-    .replace(/raw\.githubusercontent\.com\/xhd2005\/melune-plugins/gi, `raw.githubusercontent.com/${DEFAULT_PLUGIN_REGISTRY_REPO}`)
-    .replace(/jsdelivr\.net\/gh\/xhd2005\/melune-plugins/gi, `jsdelivr.net/gh/${DEFAULT_PLUGIN_REGISTRY_REPO}`)
-    .replace(new RegExp(LEGACY_PLUGIN_REGISTRY_REPO, 'gi'), DEFAULT_PLUGIN_REGISTRY_REPO);
+    .replace(
+      /raw\.githubusercontent\.com\/zorely\/melune-zh-tw\/(?:main|plugins)\/(melune-(?:desktop-)?registry\.json)/gi,
+      `raw.githubusercontent.com/${DEFAULT_PLUGIN_REGISTRY_REPO}/main/$1`,
+    )
+    .replace(
+      /raw\.githubusercontent\.com\/zorely\/melune-zh-tw\/(?:main|plugins)\/plugins\//gi,
+      `raw.githubusercontent.com/${DEFAULT_PLUGIN_REGISTRY_REPO}/main/plugins/`,
+    )
+    .replace(
+      /jsdelivr\.net\/gh\/zorely\/melune-zh-tw@[^/]+\/(melune-(?:desktop-)?registry\.json)/gi,
+      `jsdelivr.net/gh/${DEFAULT_PLUGIN_REGISTRY_REPO}@main/$1`,
+    )
+    .replace(
+      /jsdelivr\.net\/gh\/zorely\/melune-zh-tw@[^/]+\/plugins\//gi,
+      `jsdelivr.net/gh/${DEFAULT_PLUGIN_REGISTRY_REPO}@main/plugins/`,
+    );
 }
 
 export function isDefaultRegistryEntry(reg: Pick<SavedPluginRegistry, 'id' | 'url'>): boolean {
   const normalizedUrl = migrateLegacyGithubPluginUrl(reg.url || '');
   return (
     reg.id === DEFAULT_PLUGIN_REGISTRY_ID ||
+    reg.id === BROKEN_DEFAULT_PLUGIN_REGISTRY_ID ||
     reg.id === LEGACY_PLUGIN_REGISTRY_ID ||
     reg.id === 'haydenxue-melune-desktop-plugins' ||
     reg.id === 'xhd2005-melune-desktop-plugins' ||
     normalizedUrl === DEFAULT_PLUGIN_REGISTRY_URL ||
+    normalizedUrl === BROKEN_DEFAULT_PLUGIN_REGISTRY_URL ||
     normalizedUrl.endsWith('/melune-desktop-registry.json')
   );
 }
@@ -826,7 +846,7 @@ export const usePluginsStore = defineStore('plugins', () => {
       const nextUrl = migrateLegacyGithubPluginUrl(reg.url);
       const nextHome = reg.homepage ? migrateLegacyGithubPluginUrl(reg.homepage) : reg.homepage;
       const nextId =
-        reg.id === LEGACY_PLUGIN_REGISTRY_ID
+        reg.id === LEGACY_PLUGIN_REGISTRY_ID || reg.id === BROKEN_DEFAULT_PLUGIN_REGISTRY_ID
           ? DEFAULT_PLUGIN_REGISTRY_ID
           : reg.id === 'xhd2005-melune-desktop-plugins'
             ? 'haydenxue-melune-desktop-plugins'
@@ -847,6 +867,16 @@ export const usePluginsStore = defineStore('plugins', () => {
       return { ...reg, plugins: nextPlugins };
     });
 
+    // v1.0.2 修復：1.0.0 把預設源誤改到沒有 registry 檔的 repo，
+    // 存檔裡的預設源地址與套件下載地址一併遷移回原本來源；
+    // 已快取的套件清單與已安裝套件全部保留，不刪任何套件。
+    for (const reg of migratedRegs) {
+      if (isDefaultRegistryEntry(reg) && reg.url === BROKEN_DEFAULT_PLUGIN_REGISTRY_URL) {
+        reg.url = DEFAULT_PLUGIN_REGISTRY_URL;
+        reg.lastSyncedAt = undefined;
+        migratedLegacyUrls = true;
+      }
+    }
     registries.value = migratedRegs;
     installed.value = rawInstalled
       .filter((p) => !RETIRED_PLUGIN_IDS.has(p.manifest.id))
@@ -938,23 +968,19 @@ export const usePluginsStore = defineStore('plugins', () => {
    * Called ONLY when the user opens the "扩展插件" tab.
    * Never fires at cold start, never auto-installs any plugin, respects user dismissal.
    */
-  async function ensureDefaultRegistryLoaded(): Promise<boolean> {
-    if (defaultRegistryDismissed.value || hasDefaultRegistry.value) {
-      return false;
-    }
+  async function refreshDefaultRegistryFromRemote(): Promise<boolean> {
     if (defaultFetchPromise) return defaultFetchPromise;
-
     defaultLoading.value = true;
-    defaultLoadError.value = '';
     defaultFetchPromise = (async () => {
       try {
-        await addOrRefreshRegistry(DEFAULT_PLUGIN_REGISTRY_URL);
+        await withStoreTimeout(addOrRefreshRegistry(DEFAULT_PLUGIN_REGISTRY_URL));
         lastAutoSyncAt.value = Date.now();
         await persistMeta();
         defaultLoadError.value = '';
         return true;
       } catch (err: any) {
-        defaultLoadError.value = err?.message || '無法連線官方擴充套件源，請稍後重試';
+        // 同步失敗不清空商店：已快取清單與已安裝套件保留，只提示可重試
+        defaultLoadError.value = err?.message || '無法連線擴充商店，請稍後重試';
         return false;
       } finally {
         defaultLoading.value = false;
@@ -964,12 +990,31 @@ export const usePluginsStore = defineStore('plugins', () => {
     return defaultFetchPromise;
   }
 
+  async function ensureDefaultRegistryLoaded(): Promise<boolean> {
+    if (defaultRegistryDismissed.value) {
+      return false;
+    }
+    const existing = registries.value.find((r) => isDefaultRegistryEntry(r));
+    if (existing && existing.plugins.length && existing.lastSyncedAt) {
+      return false;
+    }
+    return refreshDefaultRegistryFromRemote();
+  }
+
+  /** 商店錯誤提示的重試按鈕：強制重新同步原本來源的清單。 */
+  async function retryDefaultRegistry(): Promise<boolean> {
+    defaultRegistryDismissed.value = false;
+    defaultLoadError.value = '';
+    return refreshDefaultRegistryFromRemote();
+  }
+
   /**
    * Silent independent OTA index check when opening the Plugins tab:
    * Refreshes cached registries if stale (>= 15 min), completely independent of App APK updates.
    */
   async function syncRegistriesIfStale(ttlMs = DEFAULT_STALE_TTL_MS): Promise<boolean> {
-    if (!hasDefaultRegistry.value && !defaultRegistryDismissed.value) {
+    const defaultEntry = registries.value.find((r) => isDefaultRegistryEntry(r));
+    if (!defaultRegistryDismissed.value && (!defaultEntry || !defaultEntry.plugins.length || !defaultEntry.lastSyncedAt)) {
       return ensureDefaultRegistryLoaded();
     }
     if (!registries.value.length) return false;
@@ -995,7 +1040,11 @@ export const usePluginsStore = defineStore('plugins', () => {
     defaultRegistryDismissed.value = false;
     defaultLoadError.value = '';
     await persistMeta();
-    return addOrRefreshRegistry(DEFAULT_PLUGIN_REGISTRY_URL);
+    const ok = await refreshDefaultRegistryFromRemote();
+    const entry = registries.value.find((r) => isDefaultRegistryEntry(r));
+    if (entry) return entry;
+    if (!ok) throw new Error(defaultLoadError.value || '恢復擴充商店來源失敗，請稍後重試');
+    throw new Error('恢復擴充商店來源失敗，請稍後重試');
   }
 
   async function setSafeMode(enabled: boolean) {
@@ -1581,6 +1630,7 @@ export const usePluginsStore = defineStore('plugins', () => {
     hydrate,
     persistAll,
     ensureDefaultRegistryLoaded,
+    retryDefaultRegistry,
     syncRegistriesIfStale,
     restoreDefaultRegistry,
     refreshAllRegistries,

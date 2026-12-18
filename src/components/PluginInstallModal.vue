@@ -8,9 +8,10 @@ import iconChevronDown from '@iconify/icons-tabler/chevron-down';
 import { usePluginsStore } from '@/stores/plugins';
 import { useI18n } from '@/i18n';
 import { PLUGIN_PERMISSION_META, pluginVisualSurfaceStyle, resolvePluginVisual } from '@/services/plugins/pluginUiMeta';
+import { pluginDescriptionText } from '@/services/plugins/pluginDisplayText';
 
 const plugins = usePluginsStore();
-const { t } = useI18n();
+const { t, effectiveLocale } = useI18n();
 
 const review = computed(() => plugins.pendingReview);
 const isInstalling = computed(() => Boolean(plugins.installingId));
@@ -57,7 +58,7 @@ watch(
         </div>
 
         <p class="text-[13px] leading-relaxed text-[var(--text-secondary)] m-0">
-          {{ review.manifest.tagline || review.manifest.description }}
+          {{ pluginDescriptionText(review.manifest, effectiveLocale) }}
         </p>
 
         <!-- Clean Verified Safety Badge (always friendly for normal users) -->

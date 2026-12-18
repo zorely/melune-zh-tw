@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Icon } from '@iconify/vue';
 import iconRefresh from '@iconify/icons-tabler/refresh';
 import iconTrash from '@iconify/icons-tabler/trash';
@@ -22,6 +22,12 @@ import { echoSystem } from '@/native/echoSystem';
 import { parseMeluneExtensionDeepLink } from '@/services/plugins/deepLink';
 import { PLUGIN_CATEGORIES, pluginVisualSurfaceStyle, resolvePluginVisual } from '@/services/plugins/pluginUiMeta';
 import {
+  filterStoreCatalog,
+  resolveStoreViewState,
+  STORE_LOAD_TIMEOUT_MS,
+} from '@/services/plugins/storeCatalog';
+import { pluginDescriptionText } from '@/services/plugins/pluginDisplayText';
+import {
   DEFAULT_PLUGIN_REGISTRY_REPO,
   type MelunePanelBadge,
   type MelunePluginCategory,
@@ -37,7 +43,7 @@ const props = withDefaults(
 
 const plugins = usePluginsStore();
 const ui = useUiStore();
-const { t } = useI18n();
+const { t, effectiveLocale } = useI18n();
 
 type HubSubTab = 'installed' | 'store';
 const activeSubTab = computed<HubSubTab>({
@@ -100,10 +106,49 @@ const featuredCatalog = computed<StoreItem[]>(() => {
   return explicit.length ? explicit : allStoreItems.value.slice(0, 3);
 });
 
-const storeCatalog = computed<StoreItem[]>(() => {
-  if (selectedCategory.value === 'all') return allStoreItems.value;
-  return allStoreItems.value.filter((item) => (item.manifest.category || 'utility') === selectedCategory.value);
+const storeCatalog = computed<StoreItem[]>(() => filterStoreCatalog(allStoreItems.value, selectedCategory.value));
+
+// 骨架逾時退場：載入超過時限就切到錯誤狀態，不會永遠轉骨架
+const storeLoadStartedAt = ref(0);
+const storeLoadElapsedMs = ref(0);
+let storeLoadTimer: ReturnType<typeof setInterval> | null = null;
+watch(
+  () => plugins.defaultLoading,
+  (loading) => {
+    if (loading) {
+      storeLoadStartedAt.value = Date.now();
+      storeLoadElapsedMs.value = 0;
+      if (storeLoadTimer) clearInterval(storeLoadTimer);
+      storeLoadTimer = setInterval(() => {
+        storeLoadElapsedMs.value = Date.now() - storeLoadStartedAt.value;
+        if (storeLoadElapsedMs.value >= STORE_LOAD_TIMEOUT_MS && storeLoadTimer) {
+          clearInterval(storeLoadTimer);
+          storeLoadTimer = null;
+        }
+      }, 500);
+    } else if (storeLoadTimer) {
+      clearInterval(storeLoadTimer);
+      storeLoadTimer = null;
+    }
+  },
+);
+onBeforeUnmount(() => {
+  if (storeLoadTimer) clearInterval(storeLoadTimer);
 });
+
+const storeViewState = computed(() =>
+  resolveStoreViewState({
+    loading: plugins.defaultLoading,
+    error: plugins.defaultLoadError,
+    catalogCount: allStoreItems.value.length,
+    elapsedMs: storeLoadElapsedMs.value,
+  }),
+);
+
+async function handleRetryStore() {
+  echoSystem.haptic('light');
+  await plugins.retryDefaultRegistry();
+}
 
 function syncInitialTab() {
   if (!plugins.installed.length && activeSubTab.value === 'installed') {
@@ -661,7 +706,7 @@ function fallbackSubtitle(id: string, enabled: boolean): string {
                 {{ item.manifest.name }}
               </div>
               <p class="text-[12px] text-white/85 mt-1 m-0 line-clamp-2 leading-snug">
-                {{ item.manifest.tagline || item.manifest.description }}
+                {{ pluginDescriptionText(item.manifest, effectiveLocale) }}
               </p>
             </div>
           </div>
@@ -688,7 +733,7 @@ function fallbackSubtitle(id: string, enabled: boolean): string {
 
       <!-- Loading Skeleton -->
       <div
-        v-if="plugins.defaultLoading && !storeCatalog.length"
+        v-if="storeViewState === 'loading'"
         class="rounded-[22px] bg-[var(--bg-card)] divide-y divide-[var(--hairline)] overflow-hidden shadow-xs"
       >
         <div v-for="n in 3" :key="n" class="px-4 py-3.5 flex items-center gap-3 animate-pulse">
@@ -703,7 +748,7 @@ function fallbackSubtitle(id: string, enabled: boolean): string {
 
       <!-- Error + Retry -->
       <div
-        v-else-if="plugins.defaultLoadError && !storeCatalog.length"
+        v-else-if="storeViewState === 'error'"
         class="rounded-[22px] bg-[var(--bg-card)] px-5 py-7 text-center shadow-xs space-y-3"
       >
         <div class="text-[14.5px] font-bold text-[var(--text-primary)]">{{ t('plugins.storeLoadFailed') }}</div>
@@ -711,9 +756,29 @@ function fallbackSubtitle(id: string, enabled: boolean): string {
         <button
           type="button"
           class="h-9.5 px-5 rounded-full am-accent-bg text-[var(--accent-fg)] text-[13px] font-semibold border-0 am-tap"
-          @click="plugins.ensureDefaultRegistryLoaded()"
+          @click="handleRetryStore"
         >
           {{ t('plugins.retrySync') }}
+        </button>
+      </div>
+
+      <!-- 遠端同步失敗但有內建清單時：提示 + 重試，清單照常可用 -->
+      <div
+        v-if="plugins.defaultLoadError && allStoreItems.length"
+        class="rounded-[18px] bg-[#ff9500]/12 px-3.5 py-2.5 flex items-center justify-between gap-2.5"
+        data-plugin-store-offline-banner
+      >
+        <div class="min-w-0 text-[12px] font-medium text-[var(--tone-warning-fg)]">
+          <div class="truncate">{{ t('plugins.storeOfflineNotice') }}</div>
+          <div class="truncate opacity-80">{{ plugins.defaultLoadError }}</div>
+        </div>
+        <button
+          type="button"
+          class="h-7.5 px-3.5 rounded-full bg-[#ff9500] text-white text-[12px] font-semibold border-0 shrink-0 am-tap"
+          :disabled="plugins.defaultLoading"
+          @click="handleRetryStore"
+        >
+          {{ plugins.defaultLoading ? t('plugins.storeSyncing') : t('plugins.retrySync') }}
         </button>
       </div>
 
@@ -747,7 +812,7 @@ function fallbackSubtitle(id: string, enabled: boolean): string {
               </span>
             </div>
             <p class="text-[12px] text-[var(--text-secondary)] mt-0.5 m-0 line-clamp-2 leading-snug">
-              {{ item.manifest.tagline || item.manifest.description }}
+              {{ pluginDescriptionText(item.manifest, effectiveLocale) }}
             </p>
           </div>
 

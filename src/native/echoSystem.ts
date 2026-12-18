@@ -811,9 +811,9 @@ export const echoSystem = {
       return EchoSystemNative.getLaunchFlags();
     }
     if (isDesktopUiMode()) {
-      return { openNowPlaying: false, pendingDeepLink: '', versionName: '1.0.1', versionCode: 2 };
+      return { openNowPlaying: false, pendingDeepLink: '', versionName: '1.0.2', versionCode: 3 };
     }
-    return { openNowPlaying: false, pendingDeepLink: '', versionName: '1.0.1', versionCode: 2 };
+    return { openNowPlaying: false, pendingDeepLink: '', versionName: '1.0.2', versionCode: 3 };
   },
 
   async checkNotificationPermission(): Promise<{ granted: boolean; systemEnabled: boolean; runtimeGranted: boolean }> {

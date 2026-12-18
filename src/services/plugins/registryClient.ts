@@ -193,14 +193,21 @@ export function buildMirroredHttpsCandidates(
 async function fetchUtf8WithMirrors(
   url: string,
   timeoutMs = 8000,
-  options: { bustCache?: boolean } = {},
+  options: { bustCache?: boolean; deadlineMs?: number } = {},
 ): Promise<{ body: string; via: string }> {
   const candidates = buildMirroredHttpsCandidates(url, options);
   if (!candidates.length) {
     throw new Error('僅支援 HTTPS 外掛源地址');
   }
+  // 總時限：鏡像逐一嘗試不能無限拖，逾時就退場讓上層顯示錯誤/備援清單
+  const deadline = Date.now() + (options.deadlineMs ?? 15_000);
   let lastErr = '網路不可達';
   for (const cand of candidates) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
+      lastErr = '連線逾時';
+      break;
+    }
     try {
       const res = await nativeHttpRequest({
         method: 'GET',
@@ -209,8 +216,8 @@ async function fetchUtf8WithMirrors(
           Accept: 'application/json, text/javascript, text/plain, */*',
           'Cache-Control': 'no-cache',
         },
-        connectTimeoutMs: 5000,
-        readTimeoutMs: timeoutMs,
+        connectTimeoutMs: Math.min(5000, remainingMs),
+        readTimeoutMs: Math.min(timeoutMs, remainingMs),
         followRedirects: true,
       });
       if (res.status >= 200 && res.status < 300 && res.body) {

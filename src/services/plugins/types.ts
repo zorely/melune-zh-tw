@@ -20,10 +20,14 @@ export const MELUNE_EXT_PROTOCOL = 'melune-ext/v1' as const;
 export const MELUNE_REGISTRY_PROTOCOL = 'melune-registry/v1' as const;
 export const LEGACY_PLUGIN_REGISTRY_ID = 'xhd2005-melune-plugins' as const;
 export const LEGACY_PLUGIN_REGISTRY_REPO = 'xhd2005/melune-plugins' as const;
-export const DEFAULT_PLUGIN_REGISTRY_ID = 'zorely-miyin-plugins' as const;
-export const DEFAULT_PLUGIN_REGISTRY_REPO = 'zorely/melune-zh-tw' as const;
+export const DEFAULT_PLUGIN_REGISTRY_ID = 'haydenxue-melune-plugins' as const;
+export const DEFAULT_PLUGIN_REGISTRY_REPO = 'HaydenXue/melune-plugins' as const;
 export const DEFAULT_PLUGIN_REGISTRY_URL =
+  'https://raw.githubusercontent.com/HaydenXue/melune-plugins/main/melune-registry.json' as const;
+/** 1.0.0 清除上游資訊時誤改的預設地址：該 repo 沒有 registry 檔，商店同步必失敗，須遷移回原本來源。 */
+export const BROKEN_DEFAULT_PLUGIN_REGISTRY_URL =
   'https://raw.githubusercontent.com/zorely/melune-zh-tw/main/melune-registry.json' as const;
+export const BROKEN_DEFAULT_PLUGIN_REGISTRY_ID = 'zorely-miyin-plugins' as const;
 
 export type PluginLogLevel = 'info' | 'warn' | 'error';
 

@@ -78,6 +78,8 @@ import {
 import { lyricPaletteFromCover } from '@/utils/lyricPalette';
 import { motionCoverNative } from '@/native/echoSystem';
 import MotionCover from './MotionCover.vue';
+import { MOTION_COVER_PRIORITY } from '@/utils/motionCover';
+import { pickCoverUrl } from '@/utils/coverImage';
 import AlbumMetaLine from './AlbumMetaLine.vue';
 import { useUiStore } from '@/stores/ui';
 import { useNetworkStore } from '@/stores/network';
@@ -119,7 +121,9 @@ const weakNetworkPill = computed<{ text: string; canRetry: boolean } | null>(() 
 function visibleCoverUrl(song: typeof player.currentSong): string {
   if (!song) return '';
   if (settings.localOfflineModeEnabled && isLocalSong(song) && isRemoteStreamUri(song.coverUrl)) return '';
-  return song.coverUrl || '';
+  // Player page is a large surface: large cover tier / upgraded remote
+  // size, never the 480px list URL stretched fullscreen (v2.8.1).
+  return pickCoverUrl(song, 420);
 }
 
 // Hi-Res / purchase badges use the actual file spec first (scanner/probe
@@ -157,7 +161,9 @@ const motionCoverSrc = computed(() => {
   return song.motionCover;
 });
 const motionCoverActive = computed(
-  () => ui.nowPlayingOpen && ui.nowPlayingMode === 'cover' && player.isPlaying,
+  // Lyrics page keeps the cover moving too (mini header / morphed
+  // slot); only the queue page pauses it (v2.8.1).
+  () => ui.nowPlayingOpen && ui.nowPlayingMode !== 'queue' && player.isPlaying,
 );
 
 // Immersive fullscreen cover (Apple-Music-style, v2.4 default): the ring
@@ -2279,6 +2285,7 @@ onUnmounted(() => {
                 v-if="slotId === centerSlotId && motionCoverSrc"
                 :src="motionCoverSrc"
                 :active="motionCoverActive"
+                :priority="MOTION_COVER_PRIORITY.nowPlaying"
                 :backdrop="motionBackdropWanted"
                 :backdrop-colors="player.palette.fluidColors"
                 @ready="motionBackdropReady = motionBackdropWanted"
@@ -2343,6 +2350,13 @@ onUnmounted(() => {
                   :src="displayedCoverUrl"
                   alt=""
                   class="np-mini-cover-img"
+                />
+                <MotionCover
+                  v-if="immersiveCover && ui.nowPlayingMode !== 'cover' && motionCoverSrc"
+                  :src="motionCoverSrc"
+                  :active="motionCoverActive"
+                  :priority="MOTION_COVER_PRIORITY.nowPlaying"
+                  data-np-mini-motion-cover
                 />
               </div>
               <div class="np-mini-meta min-w-0 flex-1">
@@ -3015,6 +3029,7 @@ onUnmounted(() => {
                     v-if="motionCoverSrc"
                     :src="motionCoverSrc"
                     :active="ui.nowPlayingOpen && player.isPlaying"
+                    :priority="MOTION_COVER_PRIORITY.nowPlaying"
                   />
                   <Transition name="heart-pop">
                     <div v-if="heartBurst" class="heart-burst-overlay">
@@ -3609,10 +3624,13 @@ onUnmounted(() => {
 }
 
 .np-mini-slot {
+  position: relative;
   width: 48px;
   height: 48px;
   flex-shrink: 0;
   pointer-events: none;
+  border-radius: 9px;
+  overflow: hidden;
 }
 
 .np-mini-meta {

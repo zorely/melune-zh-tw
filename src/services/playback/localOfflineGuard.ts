@@ -1,4 +1,5 @@
 import type { Song } from '@/types/music';
+import { pickCoverUrl } from '@/utils/coverImage';
 
 /**
  * Local-file offline guard (hard rule, 2026-12-15):
@@ -122,8 +123,11 @@ export function shouldPrefetchUpcoming(
 export function visibleCoverUrlFor(
   song: Partial<Song> | null | undefined,
   localOfflineModeEnabled: boolean,
+  displayCssPx = 56,
 ): string {
   if (!song) return '';
   if (localOfflineModeEnabled && isLocalSong(song) && isRemoteStreamUri(song.coverUrl)) return '';
-  return song.coverUrl || '';
+  // Resolution tier for this surface (thumb for rows, large/upgraded
+  // remote for player-sized art) — never an upscaled small image.
+  return pickCoverUrl(song, displayCssPx);
 }

@@ -74,6 +74,7 @@ import ChangelogCardView from './ChangelogCardView.vue';
 import SmoothCollapse from './SmoothCollapse.vue';
 import LibraryManagementPanel from './LibraryManagementPanel.vue';
 import ItunesSettingsSection from './ItunesSettingsSection.vue';
+import MotionCoverDiagnostics from './MotionCoverDiagnostics.vue';
 import { getSongEffectLabel } from '@/constants/songEffects';
 
 const props = defineProps<{
@@ -1072,6 +1073,10 @@ async function handleCopyDiagnostics() {
           data-motion-cover-toggle
         />
       </label>
+
+      <!-- Motion-cover diagnostics: findable here, not buried in the
+           signal-path panel (v2.8.1) -->
+      <MotionCoverDiagnostics :active="props.active" />
 
       <!-- HR badge style (v2.5, Salt-Player-style custom gold mark) -->
       <div class="px-4 py-3 space-y-2.5" data-hr-badge-style-setting>

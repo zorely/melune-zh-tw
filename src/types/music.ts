@@ -33,7 +33,10 @@ export interface Song {
   artists?: SongArtistRef[];
   album: string;
   duration: number; // seconds
+  /** Large-tier cover (original resolution locally; player/album pages). */
   coverUrl: string;
+  /** 480px list-thumb tier when the local scanner produced one. */
+  coverThumbUrl?: string;
   isVip?: boolean;
   isGray?: boolean;
   privilege?: number;

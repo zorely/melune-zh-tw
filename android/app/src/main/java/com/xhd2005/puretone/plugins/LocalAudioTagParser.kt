@@ -1537,7 +1537,7 @@ object LocalAudioTagParser {
     // decode capped at 480px), which the player page upscaled into a blur.
     // The cache is now tiered (full-resolution large + 320px thumb); bump
     // so every blurry v3 image is re-extracted once at full resolution.
-    const val COVER_CACHE_KEY_VERSION = "v4"
+    const val COVER_CACHE_KEY_VERSION = "v5"
 
     fun coverCacheKey(
         contentUri: String,

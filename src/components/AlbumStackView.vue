@@ -4,6 +4,7 @@ import { convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } fr
 import HrBadge from './HrBadge.vue';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
 import MotionCover from './MotionCover.vue';
+import { coverUrlAtSize } from '@/utils/coverImage';
 
 export interface AlbumStackItem {
   id: string;
@@ -171,7 +172,7 @@ onMounted(() => {
           <span class="album-slab-cover">
             <img
               v-if="item.coverUrl"
-              :src="item.coverUrl"
+              :src="coverUrlAtSize(item.coverUrl, 720)"
               alt=""
               loading="lazy"
               decoding="async"

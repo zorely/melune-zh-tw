@@ -5,6 +5,7 @@ import { convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } fr
 import HrBadge from './HrBadge.vue';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
 import MotionCover from './MotionCover.vue';
+import { coverUrlAtSize } from '@/utils/coverImage';
 
 export interface AlbumShelfItem {
   id: string;
@@ -305,12 +306,12 @@ onBeforeUnmount(() => {
             class="album-shelf-reflection"
             aria-hidden="true"
           >
-            <img :src="item.coverUrl" alt="" loading="lazy" decoding="async" draggable="false" />
+            <img :src="coverUrlAtSize(item.coverUrl, 720)" alt="" loading="lazy" decoding="async" draggable="false" />
           </span>
           <span class="album-shelf-cover">
             <img
               v-if="item.coverUrl"
-              :src="item.coverUrl"
+              :src="coverUrlAtSize(item.coverUrl, 720)"
               alt=""
               loading="lazy"
               decoding="async"

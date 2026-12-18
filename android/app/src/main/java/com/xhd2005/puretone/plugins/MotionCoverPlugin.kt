@@ -97,8 +97,14 @@ class MotionCoverPlugin : Plugin() {
     private var prepareStartedAtMs: Long = 0L
 
     private var currentOwner: String = ""
+    private var currentPriority: Int = 0
     private var currentSrc: String = ""
     private var failedSrc: String = ""
+    private var failedAtMs: Long = 0L
+    // Set when the TextureView surface is destroyed / the overlay is
+    // reparented; the next show() rebinds the player instead of
+    // rendering into a dead surface (frozen static cover).
+    private var needsSurfaceRebind: Boolean = false
     private var desiredVisible: Boolean = false
     private var desiredActive: Boolean = false
     private var lifecyclePaused: Boolean = false
@@ -135,6 +141,7 @@ class MotionCoverPlugin : Plugin() {
         val dpr = data.optDouble("dpr", 0.0)
         val badge = data.optJSONObject("badge")
         val backdrop = data.optBoolean("backdrop", false)
+        val priority = data.optInt("priority", 0)
         val backdropColors = data.optJSONArray("backdropColors")?.let { arr ->
             (0 until arr.length()).mapNotNull { i ->
                 arr.optString(i).takeIf { it.isNotEmpty() }
@@ -146,7 +153,7 @@ class MotionCoverPlugin : Plugin() {
             runCatching {
                 applyShow(
                     owner, src, x, y, width, height, cornerRadius, alpha,
-                    active, visible, dpr, backdrop, backdropColors,
+                    active, visible, dpr, backdrop, backdropColors, priority,
                     badge?.let {
                         doubleArrayOf(
                             it.optDouble("x", 0.0),
@@ -169,6 +176,7 @@ class MotionCoverPlugin : Plugin() {
             if (owner.isNotEmpty() && owner != currentOwner) return@runOnUiThread
             desiredVisible = false
             desiredActive = false
+            currentPriority = 0
             setBackdropMode(false)
             applyPlaybackState()
         }
@@ -185,6 +193,7 @@ class MotionCoverPlugin : Plugin() {
             // mode so the WebView background is always restored.
             desiredVisible = false
             desiredActive = false
+            currentPriority = 0
             setBackdropMode(false)
             applyPlaybackState()
         }
@@ -263,7 +272,9 @@ class MotionCoverPlugin : Plugin() {
                     .put("videoWidth", videoFormat?.width ?: 0)
                     .put("videoHeight", videoFormat?.height ?: 0)
                     .put("failed", src.isNotEmpty() && src == failedSrc)
-                    .put("error", lastError),
+                    .put("error", lastError)
+                    .put("priority", currentPriority)
+                    .put("srcScheme", uri?.scheme ?: ""),
             )
         }
     }
@@ -299,14 +310,23 @@ class MotionCoverPlugin : Plugin() {
         dpr: Double,
         backdrop: Boolean,
         backdropColors: List<String>,
+        priority: Int,
         badgeCss: DoubleArray?,
     ) {
         val act = activity ?: return
-        // Defense in depth (v2.6.2): an obscured background owner must
-        // never steal ownership with a visible=false show and hide the
-        // foreground owner's overlay. JS no longer sends these; if an
-        // older/other surface does, ignore it here too.
-        if (!visible && currentOwner.isNotEmpty() && owner != currentOwner) return
+        // Owner arbitration (v2.8.1): now-playing (100) outranks the
+        // album header (60) and shelf/stack previews (40). A
+        // lower-priority surface still mounted behind the sheet used
+        // to steal the overlay with its 500ms re-assert, pausing the
+        // foreground video; an obscured owner likewise never steals
+        // with a visible=false show (v2.6.2).
+        if (!MotionCover.shouldAcceptShow(
+                currentOwner, currentPriority, desiredVisible,
+                owner, priority, visible,
+            )
+        ) {
+            return
+        }
         val uri = localUriOrNull(src)
         if (uri == null || widthCss <= 0.0 || heightCss <= 0.0) {
             if (owner == currentOwner || currentOwner.isEmpty()) {
@@ -317,6 +337,7 @@ class MotionCoverPlugin : Plugin() {
             return
         }
         currentOwner = owner
+        currentPriority = priority
         lastRectCss = doubleArrayOf(xCss, yCss, widthCss, heightCss)
         desiredVisible = visible
         desiredActive = active
@@ -393,13 +414,41 @@ class MotionCoverPlugin : Plugin() {
                 // previous track's aspect.
                 videoAspect = 0f
                 videoRotationDeg = 0
-                if (src != failedSrc) {
+                // Retry a failed source after the cooldown (or when a
+                // new surface asks): the old latch made one transient
+                // error kill that album's cover until app restart.
+                if (src != failedSrc ||
+                    MotionCover.retryDue(failedAtMs, SystemClock.elapsedRealtime())
+                ) {
+                    if (src == failedSrc) {
+                        failedSrc = ""
+                        failedAtMs = 0L
+                    }
                     val exo = ensurePlayer(act)
                     prepareStartedAtMs = SystemClock.elapsedRealtime()
                     exo.setMediaItem(MediaItem.fromUri(uri))
                     exo.prepare()
                 }
             }
+        }
+        if (src == currentSrc && src == failedSrc &&
+            MotionCover.retryDue(failedAtMs, SystemClock.elapsedRealtime())
+        ) {
+            failedSrc = ""
+            failedAtMs = 0L
+            lastError = ""
+            firstFrameRendered = false
+            val exo = ensurePlayer(act)
+            prepareStartedAtMs = SystemClock.elapsedRealtime()
+            exo.setMediaItem(MediaItem.fromUri(uri))
+            exo.prepare()
+        }
+        // Rebind after surface teardown / reparenting (rotation,
+        // backdrop switch): rendering into the dead surface froze the
+        // cover on the static artwork.
+        if (needsSurfaceRebind) {
+            needsSurfaceRebind = false
+            textureView?.let { tex -> player?.setVideoTextureView(tex) }
         }
         // Cap track selection at the on-screen size: multi-rendition
         // files pick the smallest rendition that covers the rect.
@@ -444,6 +493,7 @@ class MotionCoverPlugin : Plugin() {
             savedWebViewBg = null
         }
         textureView?.let { tex -> player?.setVideoTextureView(tex) }
+        needsSurfaceRebind = true
         overlayView.requestLayout()
         applyTextureLayout()
         applyPlaybackState()
@@ -542,7 +592,10 @@ class MotionCoverPlugin : Plugin() {
                     applyTextureLayout()
                 }
 
-                override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = true
+                override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                    needsSurfaceRebind = true
+                    return true
+                }
 
                 override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
             }
@@ -644,6 +697,7 @@ class MotionCoverPlugin : Plugin() {
             override fun onPlayerError(error: PlaybackException) {
                 if (exo === player) {
                     failedSrc = currentSrc
+                    failedAtMs = SystemClock.elapsedRealtime()
                     lastError = error.message ?: "playback error"
                     emitError(currentOwner, currentSrc, error.message ?: "playback error")
                     applyPlaybackState()
@@ -712,8 +766,11 @@ class MotionCoverPlugin : Plugin() {
         overlay = null
         textureView = null
         currentOwner = ""
+        currentPriority = 0
         currentSrc = ""
         failedSrc = ""
+        failedAtMs = 0L
+        needsSurfaceRebind = false
         desiredVisible = false
         desiredActive = false
         firstFrameRendered = false

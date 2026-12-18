@@ -112,14 +112,19 @@ describe('v2.6.2 motion cover never-moved fix', () => {
   );
 
   it('obscured check treats ancestors as non-obscurers (pointer-events:none slot)', () => {
-    expect(mc).toContain('(hit as HTMLElement).contains(parent)');
+    // v2.8.1: hit classification extracted to utils (ancestor/chrome
+    // are non-obscurers, only unrelated modals hide the overlay).
+    expect(mc).toContain('hit.contains(parent)');
+    expect(mc).toContain('isMotionCoverObscuredHit(relation)');
   });
 
   it('obscured owners never send show() (no ownership steal)', () => {
     expect(mc).toContain('if (!visible) {');
     expect(mc).toContain('hideNative();\n    return true;');
     // Native defense in depth.
-    expect(plugin).toContain('if (!visible && currentOwner.isNotEmpty() && owner != currentOwner) return');
+    // v2.8.1: generalised to priority arbitration (obscured and
+    // lower-priority owners never steal).
+    expect(plugin).toContain('MotionCover.shouldAcceptShow(');
   });
 
   it('diagnostic getState wired native -> JS -> signal-path panel', () => {

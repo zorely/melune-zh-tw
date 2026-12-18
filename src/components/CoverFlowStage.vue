@@ -21,6 +21,7 @@ import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore } from '@/stores/settings';
 import { isLocalSong } from '@/services/playback/localOfflineGuard';
 import MotionCover from './MotionCover.vue';
+import { MOTION_COVER_PRIORITY } from '@/utils/motionCover';
 import HrBadge from './HrBadge.vue';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
 import { atmosBadgeLabel, qualityBadgeKind } from '@/services/playback/hiResBadge';
@@ -646,6 +647,7 @@ onUnmounted(() => {
             v-if="slot.index === centerIndex && centerMotionSrc(slot.song)"
             :src="centerMotionSrc(slot.song)"
             :active="active"
+            :priority="MOTION_COVER_PRIORITY.nowPlaying - 10"
             data-coverflow-motion-cover
           />
           <div data-cf-shade-l class="cf-shade-l" />

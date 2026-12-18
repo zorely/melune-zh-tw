@@ -2616,6 +2616,9 @@ class EchoSystemPlugin : Plugin() {
             val (baseRelPath, _) = parseSafTreeDocumentId(rootDocId)
             val queue = ArrayDeque<Triple<String, String, Int>>()
             queue.addLast(Triple(rootDocId, baseRelPath, 0))
+            // Album-folder motion covers by folder, so disc subfolders
+            // inherit the album root's cover.mp4 (BFS: parents first).
+            val motionCoverByFolder = HashMap<String, String>()
 
             while (queue.isNotEmpty() && count < limit && safAdded < safMaxAdded) {
                 if (android.os.SystemClock.elapsedRealtime() > deadlineMs) break
@@ -2642,7 +2645,14 @@ class EchoSystemPlugin : Plugin() {
                             if (childDocId.isEmpty()) continue
                             val displayName = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
                             val mimeType = if (mimeIdx >= 0) cursor.getString(mimeIdx).orEmpty() else ""
-                            val sizeBytes = if (sizeIdx >= 0) cursor.getLong(sizeIdx).coerceAtLeast(0L) else 0L
+                            // -1 = provider omitted COLUMN_SIZE (unknown,
+                            // not empty): motion-cover candidates with
+                            // unknown size must not be rejected.
+                            val sizeBytes = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                                cursor.getLong(sizeIdx).coerceAtLeast(0L)
+                            } else {
+                                -1L
+                            }
                             val lastMod = if (modIdx >= 0) cursor.getLong(modIdx).coerceAtLeast(0L) else 0L
 
                             if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
@@ -2750,7 +2760,7 @@ class EchoSystemPlugin : Plugin() {
                                 .put("artist", safMerged.artist)
                                 .put("album", safMerged.album.ifEmpty { folderDisplay })
                                 .put("duration", (safMerged.durationMs / 1000L).toInt())
-                                .put("sizeBytes", sizeBytes)
+                                .put("sizeBytes", sizeBytes.coerceAtLeast(0L))
                                 .put("fileName", displayName)
                                 .put("folder", folderDisplay)
                                 .put("relativePath", curRelPath)
@@ -2775,10 +2785,19 @@ class EchoSystemPlugin : Plugin() {
                             safAdded += 1
                         }
                     }
-                    if (dirTrackObjs.isNotEmpty() && dirMotionCandidates.isNotEmpty()) {
-                        val chosen = MotionCover.choose(dirMotionCandidates)
-                        if (chosen != null) {
-                            for (obj in dirTrackObjs) obj.put("motionCover", chosen.uri)
+                    if (dirMotionCandidates.isNotEmpty()) {
+                        MotionCover.choose(dirMotionCandidates)?.let { chosen ->
+                            motionCoverByFolder[curRelPath] = chosen.uri
+                        }
+                    }
+                    if (dirTrackObjs.isNotEmpty()) {
+                        // Own folder first, then the nearest ancestor
+                        // (album root cover for disc subfolders).
+                        val inherited = MotionCover.inheritFolderCover(
+                            curRelPath, motionCoverByFolder,
+                        )
+                        if (inherited != null) {
+                            for (obj in dirTrackObjs) obj.put("motionCover", inherited)
                         }
                     }
                 } catch (_: Exception) {
@@ -2813,7 +2832,23 @@ class EchoSystemPlugin : Plugin() {
         trackFolders: List<Pair<JSObject, String>>,
     ) {
         if (!isLocalVideoPermissionGranted()) return
-        val folders = trackFolders.map { it.second }.distinct()
+        // Query track folders plus their ancestors (up to 3 levels) so
+        // an album-root cover.mp4 is found for disc-subfolder tracks.
+        val folders = trackFolders
+            .flatMap { (_, folder) ->
+                val chain = ArrayList<String>()
+                var current = folder.trim().trim('/')
+                var levels = 0
+                while (current.isNotEmpty() && levels < 4) {
+                    chain.add(current)
+                    val cut = current.lastIndexOf('/')
+                    if (cut < 0) break
+                    current = current.substring(0, cut)
+                    levels += 1
+                }
+                chain
+            }
+            .distinct()
             .filter { it.isNotBlank() && it != "根目錄" }
         if (folders.isEmpty()) return
         val candidatesByFolder = HashMap<String, MutableList<MotionCover.Candidate>>()
@@ -2897,7 +2932,8 @@ class EchoSystemPlugin : Plugin() {
         }
         if (uriByFolder.isEmpty()) return
         for ((trackObj, folder) in trackFolders) {
-            uriByFolder[folder]?.let { trackObj.put("motionCover", it) }
+            MotionCover.inheritFolderCover(folder, uriByFolder)
+                ?.let { trackObj.put("motionCover", it) }
         }
     }
 
@@ -2954,7 +2990,7 @@ class EchoSystemPlugin : Plugin() {
     private data class LocalCoverResolution(
         /** Full-resolution cover for the player page. */
         val coverFilePath: String,
-        /** 320px cover for lists; falls back to [coverFilePath] when absent. */
+        /** 480px cover for lists/grids (≥2× card size); falls back to [coverFilePath]. */
         val coverThumbFilePath: String = "",
         val tags: ExtractedAudioTags? = null,
         val didExtractFresh: Boolean = false,
@@ -2971,9 +3007,10 @@ class EchoSystemPlugin : Plugin() {
         allowFreshExtract: Boolean,
     ): LocalCoverResolution {
         if (contentUri.isBlank()) return LocalCoverResolution("")
-        // v4 key: tiered cache (full-resolution large + 320px thumb).
-        // Bumping from v3 invalidates the old single 320px JPEGs that the
-        // player page upscaled into a blur; they are re-extracted once.
+        // v5 key: tiered cache (full-resolution large + 480px thumb).
+        // Bumping from v4 invalidates the old 320px thumbs (short of 2×
+        // on album-grid cards) and 320px system-thumbnail large tiers
+        // that the player page upscaled into a blur; re-extracted once.
         // Tags keep their v3 key so the bump does not force a tag rescan.
         val key = LocalAudioTagParser.coverCacheKey(contentUri, sizeBytes)
         val imgFile = File(coverDir, "$key.jpg")
@@ -3123,9 +3160,13 @@ class EchoSystemPlugin : Plugin() {
             var thumbBmp: Bitmap? = null
             if (coverBytes == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 try {
-                    // System thumbnail is only 320px: both tiers share it.
+                    // Ask the system for a player-sized thumbnail; the
+                    // old 320px request became the large tier and the
+                    // player page upscaled it ~3x into a blur. The
+                    // provider may still return smaller — that is the
+                    // best available when no embedded art parses.
                     thumbBmp = context.applicationContext.contentResolver
-                        .loadThumbnail(uri, Size(320, 320), null)
+                        .loadThumbnail(uri, Size(1200, 1200), null)
                 } catch (_: Exception) {
                     // No system thumbnail is not evidence the file is
                     // unreadable; it does not block the miss decision.
@@ -3183,7 +3224,8 @@ class EchoSystemPlugin : Plugin() {
 
     /**
      * Writes the tiered cover cache: [imgFile] at (near) original
-     * resolution for the player page, [thumbFile] at 320px for lists.
+     * resolution for the player page, [thumbFile] at 480px for
+     * lists/grids (at least 2x their CSS size).
      * A JPEG within sane bounds is stored byte-for-byte (no decode, no
      * re-encode loss); oversized or non-JPEG art is sampled down to at
      * most 1600px and re-encoded once at q90, which keeps scan memory
@@ -3219,16 +3261,19 @@ class EchoSystemPlugin : Plugin() {
                         bmp.recycle()
                     }
                 }
-                val thumb = decodeCoverBitmap(coverBytes, maxDimension = 480)
+                val thumb = decodeCoverBitmap(coverBytes, maxDimension = 960)
                     ?: return false
                 try {
-                    writeScaledJpeg(thumb, 320, 82, thumbTmp)
+                    writeScaledJpeg(thumb, 480, 85, thumbTmp)
                 } finally {
                     thumb.recycle()
                 }
             } else if (thumbBitmap != null) {
-                writeScaledJpeg(thumbBitmap, 320, 82, largeTmp)
-                largeTmp.copyTo(thumbTmp, overwrite = true)
+                // Large tier keeps the full system thumbnail (up to
+                // 1200px); thumb tier is its 480px downscale — the
+                // tiers must not share one small file again.
+                writeScaledJpeg(thumbBitmap, 1200, 90, largeTmp)
+                writeScaledJpeg(thumbBitmap, 480, 85, thumbTmp)
             } else {
                 return false
             }

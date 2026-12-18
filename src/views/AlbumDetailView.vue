@@ -227,10 +227,22 @@ async function loadAlbum() {
   }
 }
 
+function expandToNowPlaying() {
+  // 點播放無縫展開全屏：同一原生播放器 owner 交接（專輯 60 →
+  // 全屏 100），影片不重建、不暫停、不黑屏；迷你矩形供展開轉場。
+  const pill = document.querySelector('.mini-pill');
+  const rect = pill?.getBoundingClientRect();
+  ui.miniPlayerRect = rect
+    ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+    : null;
+  ui.openNowPlaying('cover');
+}
+
 function playAll() {
   if (!songs.value.length) return;
   echoSystem.haptic('medium');
   void player.playQueue(songs.value, 0);
+  expandToNowPlaying();
 }
 
 function shufflePlay() {
@@ -238,6 +250,7 @@ function shufflePlay() {
   echoSystem.haptic('medium');
   const idx = Math.floor(Math.random() * songs.value.length);
   void player.playQueue(songs.value, idx, 'shuffle');
+  expandToNowPlaying();
 }
 
 function playSong(song: Song) {
@@ -349,10 +362,13 @@ watch(albumId, () => void loadAlbum());
         <MotionCover
           :src="albumMotionCoverSrc"
           :active="!ui.nowPlayingOpen"
+          :claim="!ui.nowPlayingOpen"
+          label="album"
           :priority="MOTION_COVER_PRIORITY.albumHeader"
           :tall-frame="albumMotionIsTall"
           data-album-motion-cover
           @ready="albumMotionReady = true"
+          @error="albumMotionReady = false"
         />
         <div class="album-motion-legibility" aria-hidden="true" />
         <!-- Bottom gradient melts the header into the page background
@@ -394,7 +410,7 @@ watch(albumId, () => void loadAlbum());
               <span class="inline-block px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[10px] font-extrabold am-accent-text tracking-wider">
                 {{ t('album.badge') }}
               </span>
-              <h1 class="album-hero-title text-[20px] md:text-[28px] font-bold tracking-tight leading-snug m-0">
+              <h1 class="album-hero-title text-[32px] md:text-[32px] font-bold tracking-tight leading-snug m-0">
                 {{ displayTitle }}
               </h1>
               <button
@@ -544,7 +560,8 @@ watch(albumId, () => void loadAlbum());
   transition: opacity 0.45s ease;
 }
 .album-motion-header.is-motion-ready .album-motion-poster {
-  opacity: 0.35;
+  /* 首幀就緒後靜幀完全退場，影片全幅鋪滿不蒙霧 */
+  opacity: 0;
 }
 .album-motion-header {
   height: min(68vw, 460px);
@@ -654,5 +671,33 @@ watch(albumId, () => void loadAlbum());
   filter: blur(28px) saturate(160%) brightness(0.72);
   transform: scale(1.18);
   pointer-events: none;
+}
+
+/* v2.8.4 Craft 專輯頁：uber 比例 3.2 參考（非 tall 動態封面
+   頂部全幅高約寬/1.47 與 3:4 tall 協調）、底部漸層 150px、
+   標題 32 置中、歌手 20、類型·年份 11、播放藥丸高 44 圓角 30、
+   播放圖標區 36。學版面參數獨立實作。 */
+.album-motion-header {
+  --album-uber-ratio: 3.2;
+  --album-gradient-height: 150px;
+}
+.album-hero-over-motion .album-hero-title {
+  font-size: 32px;
+  line-height: 1.15;
+  text-align: center;
+}
+.album-hero-over-motion .album-hero-artist {
+  font-size: 20px;
+  justify-content: center;
+}
+.album-hero-over-motion .album-hero-meta {
+  font-size: 11px;
+  justify-content: center;
+}
+.album-pill-btn svg {
+  width: 36px;
+  height: 36px;
+  padding: 7px;
+  box-sizing: border-box;
 }
 </style>

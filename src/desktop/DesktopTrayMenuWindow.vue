@@ -207,7 +207,7 @@ onUnmounted(() => {
 
           <div class="min-w-0 flex-1">
             <div class="tray-song-title">
-              {{ state.title || '迷音 · MIYIN' }}
+              {{ state.title || '迷音 · Miyin' }}
             </div>
             <div class="tray-song-artist">
               {{ state.artist || '準備好沉浸於純淨無損之聲' }}
@@ -358,7 +358,7 @@ onUnmounted(() => {
           <span class="tray-row-icon">
             <Icon :icon="iconPower" class="w-4 h-4" />
           </span>
-          <span class="tray-row-label">退出迷音 · MIYIN</span>
+          <span class="tray-row-label">退出迷音 · Miyin</span>
         </button>
       </div>
     </div>

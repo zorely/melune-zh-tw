@@ -113,7 +113,8 @@ const hasAny = computed(
 .audio-badges {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  /* Craft 參數：徽章圖標間距 5、文字 11 */
+  gap: 5px;
   flex-wrap: wrap;
   pointer-events: none;
 }
@@ -123,7 +124,7 @@ const hasAny = computed(
   align-items: center;
   color: inherit;
   opacity: 0.92;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;

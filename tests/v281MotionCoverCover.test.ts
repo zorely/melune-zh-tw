@@ -183,7 +183,7 @@ describe('v2.8.1 motion-cover wiring', () => {
     const plugin = read(
       'android/app/src/main/java/com/xhd2005/puretone/plugins/MotionCoverPlugin.kt',
     );
-    expect(plugin).toContain('MotionCover.shouldAcceptShow(');
+    expect(plugin).toContain('MotionCover.electOwner(');
     expect(plugin).toContain('MotionCover.retryDue(');
     expect(plugin).toContain('needsSurfaceRebind');
     const scanner = read(

@@ -127,7 +127,7 @@ describe('v2.8.3-beta.6 Multi-Form-Factor & PC Dock Popover Polish', () => {
     expect(carShell).toContain('data-car-local-folders');
     expect(carShell).toContain('data-car-charts-grid');
 
-    expect(brandCard).toContain('HaydenXue');
+    expect(brandCard).toContain('zorely');
     expect(brandCard).toContain('GPL-3.0');
 
     // Android WebView CSS Guard across TV + Car + BrandCard styles
@@ -163,11 +163,11 @@ describe('v2.8.3-beta.6 Multi-Form-Factor & PC Dock Popover Polish', () => {
     const tauri = JSON.parse(readSrc('src-tauri/tauri.conf.json'));
     const gradle = readSrc('android/app/build.gradle');
     const cargo = readSrc('src-tauri/Cargo.toml');
-    expect(pkg.version).toBe('2.8.3');
-    expect(tauri.version).toBe('2.8.3');
-    expect(gradle).toContain('versionCode 97');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.8.3"');
-    expect(cargo).toContain('version = "2.8.3"');
+    expect(pkg.version).toBe('1.0.0');
+    expect(tauri.version).toBe('1.0.0');
+    expect(gradle).toContain('versionCode 1');
+    expect(gradle).toContain('versionName "1.0.0"');
+    expect(cargo).toContain('version = "1.0.0"');
   });
 
   it('wires multi-source search pills, free-order + origin-first routing, qr-card imageUrl, and keeps Home strictly pure', () => {

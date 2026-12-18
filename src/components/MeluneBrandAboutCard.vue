@@ -87,11 +87,11 @@ function openGithub() {
       <PureToneMark :size="props.variant === 'car' ? 46 : 52" class="ml-brand-logo shrink-0" />
       <div class="min-w-0 flex-1">
         <div class="ml-brand-title-row">
-          <h3 class="ml-brand-title">迷音 · MIYIN</h3>
+          <h3 class="ml-brand-title">迷音 · Miyin</h3>
           <span class="ml-brand-ver">v{{ appVersion }} · GPL-3.0</span>
         </div>
         <p class="ml-brand-slogan">
-          流光入耳，純粹如初 · 跨手機 / 平板 / PC / TV / 車機五端一體化原生無損音樂播放器
+          迷音 Miyin — me in music（迷 me＋音 in，沉浸在音樂裡）
         </p>
       </div>
     </div>
@@ -108,14 +108,14 @@ function openGithub() {
     </div>
 
     <div class="ml-brand-author" data-melune-brand-author>
-      <span class="ml-author-avatar">HX</span>
+      <span class="ml-author-avatar">迷</span>
       <div class="min-w-0 flex-1">
         <div class="ml-author-name-row">
           <span class="ml-author-name">{{ APP_AUTHOR }}</span>
-          <span class="ml-author-handle">@HaydenXue</span>
-          <span class="ml-author-role">獨立作者 · 開源維護</span>
+          <span class="ml-author-handle">@zorely</span>
+          <span class="ml-author-role">台灣正體中文版 · 開源維護</span>
         </div>
-        <div class="ml-author-repo">基於上游 github.com/HaydenXue/puretone（彌音 · MELUNE）· GPL-3.0 修改版，可與原版共存</div>
+        <div class="ml-author-repo">github.com/zorely/melune-zh-tw · GPL-3.0 開源授權</div>
       </div>
     </div>
 

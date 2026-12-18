@@ -416,7 +416,7 @@ onUnmounted(() => {
       <DesktopPlaybackOptionsPopover :open="desktop.activeDockPopover === 'playbackOptions'" />
     </div>
 
-    <!-- Anchored MIYIN Connect Zero-Friction Device Handoff Popover -->
+    <!-- Anchored Miyin Connect Zero-Friction Device Handoff Popover -->
     <div
       class="absolute right-2 bottom-[80px] z-[96] pointer-events-auto"
       data-dock-popover-layer="connect"
@@ -772,7 +772,7 @@ onUnmounted(() => {
           <Icon :icon="iconMessageCircle" class="w-[17px] h-[17px]" />
         </button>
 
-        <!-- Plugin-Gated MIYIN Connect Device Handoff Button -->
+        <!-- Plugin-Gated Miyin Connect Device Handoff Button -->
         <button
           v-if="plugins.hasDeviceConnectCapability"
           ref="connectAnchorRef"

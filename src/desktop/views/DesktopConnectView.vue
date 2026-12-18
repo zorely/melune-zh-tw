@@ -517,7 +517,7 @@ async function handleSyncWebDavNow() {
       <header class="dt-page-header">
         <div class="min-w-0">
           <div class="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-tertiary)] mb-1">
-            MIYIN CONTINUITY
+            Miyin CONTINUITY
           </div>
           <h1 class="dt-apple-title truncate">迷音接力</h1>
           <p class="text-[13px] text-[var(--text-secondary)] mt-1.5 mb-0">

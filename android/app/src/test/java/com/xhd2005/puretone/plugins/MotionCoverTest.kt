@@ -298,4 +298,76 @@ class MotionCoverTest {
             MotionCover.trackCapForRect(1070, 2400),
         )
     }
+
+    // --- v2.8.4 surface-claim arbitration ---------------------------
+    // Mini first, immersive takes over, back to mini: the elected
+    // owner must always be the highest-priority visible claim.
+
+    private fun claim(owner: String, priority: Int, seq: Long, visible: Boolean = true) =
+        MotionCover.SurfaceClaim(owner, priority, visible, true, seq)
+
+    @Test
+    fun miniThenImmersiveThenBackToMini() {
+        val mini = claim("motion-cover-mini-1", 50, 1)
+        assertEquals(mini.owner, MotionCover.electOwner(listOf(mini))?.owner)
+        val immersive = claim("motion-cover-np-cover-2", 100, 2)
+        assertEquals(
+            immersive.owner,
+            MotionCover.electOwner(listOf(mini, immersive))?.owner,
+        )
+        assertEquals(
+            immersive.owner,
+            MotionCover.electOwner(listOf(immersive, mini))?.owner,
+        )
+        // Immersive leaves: mini is promoted again, never ownerless
+        // while a visible claim remains.
+        assertEquals(mini.owner, MotionCover.electOwner(listOf(mini))?.owner)
+    }
+
+    @Test
+    fun albumOutranksMiniAndInvisibleClaimsNeverElect() {
+        val mini = claim("mini", 50, 3)
+        val album = claim("album", 60, 2)
+        val hiddenImmersive = claim("np", 100, 1, visible = false)
+        assertEquals(
+            "album",
+            MotionCover.electOwner(listOf(mini, album, hiddenImmersive))?.owner,
+        )
+        assertNull(MotionCover.electOwner(listOf(hiddenImmersive)))
+        assertNull(MotionCover.electOwner(emptyList()))
+    }
+
+    @Test
+    fun samePriorityLatestClaimWins() {
+        val cover = claim("np-cover", 100, 1)
+        val lyricsMini = claim("np-mini", 100, 2)
+        assertEquals(
+            "np-mini",
+            MotionCover.electOwner(listOf(cover, lyricsMini))?.owner,
+        )
+    }
+
+    @Test
+    fun loadWatchdogRetriesOnceThenFails() {
+        assertEquals(
+            MotionCover.LoadAction.WAIT,
+            MotionCover.loadAction(1000, false, 0),
+        )
+        assertEquals(
+            MotionCover.LoadAction.RETRY,
+            MotionCover.loadAction(6000, false, 0),
+        )
+        assertEquals(
+            MotionCover.LoadAction.WAIT,
+            MotionCover.loadAction(7000, false, 1),
+        )
+        assertEquals(
+            MotionCover.LoadAction.FAIL,
+            MotionCover.loadAction(14000, false, 1),
+        )
+        assertEquals(
+            MotionCover.LoadAction.WAIT,
+            MotionCover.loadAction(20000, true, 1),
+        )
+    }
 }

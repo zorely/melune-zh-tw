@@ -186,6 +186,6 @@ describe('v2.4.9 Smart Playlist Version Sync, Incremental Mutations & Home Daily
       expect(zhTW[k].trim().length).toBeGreaterThan(0);
       expect(enUS[k].trim().length).toBeGreaterThan(0);
     }
-    expect(FALLBACK_APP_VERSION).toMatch(/^2\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
+    expect(FALLBACK_APP_VERSION).toMatch(/^1\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
   });
 });

@@ -61,7 +61,7 @@ describe('v2.6.4-beta.4 Plugin Tab Switch Fix, Folia Lyrics Removal & Chip Wrapp
     expect(krcVue).not.toContain('isFoliaKineticActive');
     expect(krcVue).not.toContain('isFoliaTransitioning');
 
-    expect(FALLBACK_APP_VERSION).toMatch(/^2\.\d+\.\d+/);
+    expect(FALLBACK_APP_VERSION).toMatch(/^1\.\d+\.\d+/);
   });
 
   it('wraps plugin filter-chips cleanly on narrow mobile viewports without Chromium 80+ flex gap', () => {

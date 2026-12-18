@@ -20,8 +20,8 @@ import {
 
 describe('v2.4.6 Brand Philosophy & Splash Replay', () => {
   it('stores the verbatim 5-line 弥音 · MELUNE brand manifesto in zh-CN and localized variants', () => {
-    expect(zhCN['app.fullName']).toBe('迷音 · MIYIN');
-    expect(zhCN['about.miLine']).toBe('弥，是绵延，是充盈，也是声音穿越时间后的余韵。');
+    expect(zhCN['app.fullName']).toBe('迷音 · Miyin');
+    expect(zhCN['about.miLine']).toBe('迷，是沉浸，是心动，也是旋律响起时忘我的瞬间。');
     expect(zhCN['about.yinLine']).toBe('音，是旋律，是情感，也是每个人独一无二的精神世界。');
     expect(zhCN['about.vision']).toBe('迷音，希望让每一段旋律都拥有自己的空间，让每一种情绪都能找到共鸣。');
     expect(zhCN['about.closing']).toBe('音乐终会停止，余音却可以绵延。');
@@ -53,7 +53,7 @@ describe('v2.4.6 Brand Philosophy & Splash Replay', () => {
   });
 
   it('reports a valid v2.4.x fallback app version', () => {
-    expect(FALLBACK_APP_VERSION).toMatch(/^2\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
+    expect(FALLBACK_APP_VERSION).toMatch(/^1\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
   });
 });
 

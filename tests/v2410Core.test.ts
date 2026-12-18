@@ -158,6 +158,6 @@ describe('v2.4.10 zero-auto-skip in-place recovery state machine', () => {
     expect(source).not.toContain('upstreamFactory.setDefaultRequestProperties');
     expect(source).toContain('computeEffectiveIsPlaying(');
     expect(source).toContain('override fun onPlayWhenReadyChanged');
-    expect(FALLBACK_APP_VERSION).toMatch(/^2\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
+    expect(FALLBACK_APP_VERSION).toMatch(/^1\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
   });
 });

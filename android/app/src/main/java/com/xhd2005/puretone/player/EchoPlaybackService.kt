@@ -7360,8 +7360,8 @@ class EchoPlaybackService : MediaLibraryService() {
         private const val CACHE_PREFS_NAME = "melune_cache_prefs"
         private const val KEY_AUDIO_CACHE_MAX_MB = "audio_cache_max_mb"
         const val MAX_PREVIOUS_TRACK_HISTORY = 15
-        const val ACTION_TOGGLE_FAVORITE = "tw.zorely.miyin.ACTION_TOGGLE_FAVORITE"
-        const val ACTION_CYCLE_PLAY_MODE = "tw.zorely.miyin.ACTION_CYCLE_PLAY_MODE"
+        const val ACTION_TOGGLE_FAVORITE = "com.meinmusic.ACTION_TOGGLE_FAVORITE"
+        const val ACTION_CYCLE_PLAY_MODE = "com.meinmusic.ACTION_CYCLE_PLAY_MODE"
         private const val DEFAULT_NOTIFICATION_ACCENT = 0xFF1A2D70.toInt()
 
         private val desktopLyricsListeners = CopyOnWriteArraySet<DesktopLyricsStateListener>()
@@ -7946,7 +7946,7 @@ class EchoPlaybackService : MediaLibraryService() {
             }
         }
 
-        const val ACTION_SLEEP_TIMER_EXPIRED = "tw.zorely.miyin.action.SLEEP_TIMER_EXPIRED"
+        const val ACTION_SLEEP_TIMER_EXPIRED = "com.meinmusic.action.SLEEP_TIMER_EXPIRED"
 
         fun computeSleepRemainingMs(deadlineElapsedMs: Long, nowElapsedMs: Long): Long {
             if (deadlineElapsedMs <= 0L) return 0L

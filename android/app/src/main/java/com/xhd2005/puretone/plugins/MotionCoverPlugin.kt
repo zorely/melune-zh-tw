@@ -109,6 +109,37 @@ class MotionCoverPlugin : Plugin() {
 
     private var currentOwner: String = ""
     private var currentPriority: Int = 0
+    // Surface-claim registry (v2.8.4): every visible surface's last
+    // show payload, so the highest-priority claim is always elected
+    // and a leaving owner is replaced immediately (mini -> immersive
+    // -> mini) instead of pausing at priority 0 with nobody promoted.
+    private data class ClaimPayload(
+        val owner: String,
+        val src: String,
+        val xCss: Double,
+        val yCss: Double,
+        val widthCss: Double,
+        val heightCss: Double,
+        val cornerRadiusCss: Double,
+        val alpha: Double,
+        val active: Boolean,
+        val dpr: Double,
+        val backdrop: Boolean,
+        val backdropColors: List<String>,
+        val priority: Int,
+        val badgeCss: DoubleArray?,
+        val seq: Long,
+    )
+
+    private val claims = LinkedHashMap<String, ClaimPayload>()
+    private var claimSeq: Long = 0L
+    private val takeoverLog = mutableListOf<String>()
+    private var lastRejectedPair: String = ""
+    // Load watchdog (v2.8.4): first-frame deadline with one retry.
+    private var loadStartedAtMs: Long = 0L
+    private var loadRetries: Int = 0
+    private val watchdogHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var watchdogRunning: Boolean = false
     private var currentSrc: String = ""
     private var failedSrc: String = ""
     private var failedAtMs: Long = 0L
@@ -163,7 +194,7 @@ class MotionCoverPlugin : Plugin() {
         val act = activity ?: return
         act.runOnUiThread {
             runCatching {
-                applyShow(
+                registerShow(
                     owner, src, x, y, width, height, cornerRadius, alpha,
                     active, visible, dpr, backdrop, backdropColors, priority,
                     badge?.let {
@@ -184,15 +215,7 @@ class MotionCoverPlugin : Plugin() {
     fun hide(call: PluginCall) {
         val owner = call.data.optString("owner", "")
         call.resolve()
-        activity?.runOnUiThread {
-            if (owner.isNotEmpty() && owner != currentOwner) return@runOnUiThread
-            desiredVisible = false
-            desiredActive = false
-            currentPriority = 0
-            beginPauseGrace()
-            setBackdropMode(false)
-            applyPlaybackState()
-        }
+        activity?.runOnUiThread { removeClaim(owner, "hide") }
     }
 
     @PluginMethod
@@ -200,16 +223,10 @@ class MotionCoverPlugin : Plugin() {
         val owner = call.data.optString("owner", "")
         call.resolve()
         activity?.runOnUiThread {
-            if (owner.isNotEmpty() && owner != currentOwner) return@runOnUiThread
             // v2.5: keep the player warm for the next open (decoder init
-            // is the slow part); just hide + pause and leave backdrop
-            // mode so the WebView background is always restored.
-            desiredVisible = false
-            desiredActive = false
-            currentPriority = 0
-            beginPauseGrace()
-            setBackdropMode(false)
-            applyPlaybackState()
+            // is the slow part). v2.8.4: releasing one surface promotes
+            // the next registered claim instead of pausing outright.
+            removeClaim(owner, "release")
         }
     }
 
@@ -302,7 +319,37 @@ class MotionCoverPlugin : Plugin() {
                     .put(
                         "durationMs",
                         exo?.duration?.takeIf { it > 0L } ?: 0L,
-                    ),
+                    )
+                    .put(
+                        "playbackStateName",
+                        when (exo?.playbackState ?: 0) {
+                            Player.STATE_IDLE -> "IDLE"
+                            Player.STATE_BUFFERING -> "BUFFERING"
+                            Player.STATE_READY -> "READY"
+                            Player.STATE_ENDED -> "ENDED"
+                            else -> "UNKNOWN"
+                        },
+                    )
+                    .put("surfaceAvailable", textureView?.isAvailable ?: false)
+                    .put(
+                        "loadElapsedMs",
+                        if (loadStartedAtMs > 0L && !firstFrameRendered) {
+                            SystemClock.elapsedRealtime() - loadStartedAtMs
+                        } else {
+                            0L
+                        },
+                    )
+                    .put("loadRetries", loadRetries)
+                    .put(
+                        "claims",
+                        claims.values
+                            .sortedByDescending { it.priority }
+                            .joinToString("；") {
+                                "${shortOwner(it.owner)}·${it.priority}" +
+                                    if (it.active) "·播放中" else "·待命"
+                            },
+                    )
+                    .put("takeoverLog", takeoverLog.joinToString(" / ")),
             )
         }
     }
@@ -440,7 +487,23 @@ class MotionCoverPlugin : Plugin() {
         super.handleOnDestroy()
     }
 
-    private fun applyShow(
+    private fun logTakeover(entry: String) {
+        takeoverLog.add(entry)
+        while (takeoverLog.size > 6) takeoverLog.removeAt(0)
+    }
+
+    private fun shortOwner(owner: String): String =
+        owner.removePrefix("motion-cover-").ifEmpty { "無" }
+
+    /**
+     * Registry arbitration (v2.8.4): register this surface's claim,
+     * elect the highest-priority visible claim, and apply only the
+     * elected payload. A lower-priority re-assert (mini behind the
+     * sheet, album header, shelf preview) is recorded but never
+     * steals or pauses the foreground surface; a higher-priority
+     * surface appearing takes over immediately in the same call.
+     */
+    private fun registerShow(
         owner: String,
         src: String,
         xCss: Double,
@@ -457,20 +520,112 @@ class MotionCoverPlugin : Plugin() {
         priority: Int,
         badgeCss: DoubleArray?,
     ) {
-        val act = activity ?: return
-        // Owner arbitration (v2.8.1): now-playing (100) outranks the
-        // album header (60) and shelf/stack previews (40). A
-        // lower-priority surface still mounted behind the sheet used
-        // to steal the overlay with its 500ms re-assert, pausing the
-        // foreground video; an obscured owner likewise never steals
-        // with a visible=false show (v2.6.2).
-        if (!MotionCover.shouldAcceptShow(
-                currentOwner, currentPriority, desiredVisible,
-                owner, priority, visible,
-            )
-        ) {
+        if (owner.isEmpty()) return
+        if (!visible) {
+            removeClaim(owner, "hidden")
             return
         }
+        val previous = claims[owner]
+        // Bump the sequence only on a genuinely new claim shape, so
+        // 500ms re-asserts from two same-priority surfaces cannot
+        // flip-flop the election.
+        val seq = if (previous == null ||
+            previous.priority != priority ||
+            previous.src != src ||
+            previous.backdrop != backdrop
+        ) {
+            ++claimSeq
+        } else {
+            previous.seq
+        }
+        val claim = ClaimPayload(
+            owner, src, xCss, yCss, widthCss, heightCss, cornerRadiusCss,
+            alpha, active, dpr, backdrop, backdropColors, priority, badgeCss, seq,
+        )
+        claims[owner] = claim
+        val elected = MotionCover.electOwner(
+            claims.values.map {
+                MotionCover.SurfaceClaim(it.owner, it.priority, true, it.active, it.seq)
+            },
+        ) ?: return
+        if (elected.owner != owner) {
+            val pair = "$owner<${elected.owner}"
+            if (pair != lastRejectedPair) {
+                lastRejectedPair = pair
+                logTakeover(
+                    "${shortOwner(owner)}($priority) 讓給 " +
+                        "${shortOwner(elected.owner)}(${elected.priority})",
+                )
+            }
+            return
+        }
+        lastRejectedPair = ""
+        if (currentOwner.isNotEmpty() && currentOwner != owner) {
+            logTakeover(
+                "${shortOwner(currentOwner)}($currentPriority) → " +
+                    "${shortOwner(owner)}($priority)",
+            )
+        }
+        applyShowInternal(claim)
+    }
+
+    /**
+     * A surface leaves (hide / release / obscured): drop its claim
+     * and immediately promote the next highest-priority registered
+     * surface, re-applying its stored payload so playback continues
+     * on the same player/source without pausing. Only when no claim
+     * remains does the overlay hide with the pause grace.
+     */
+    private fun removeClaim(owner: String, reason: String) {
+        if (owner.isEmpty()) {
+            claims.clear()
+        } else {
+            claims.remove(owner)
+        }
+        if (owner.isNotEmpty() && owner != currentOwner) return
+        val next = MotionCover.electOwner(
+            claims.values.map {
+                MotionCover.SurfaceClaim(it.owner, it.priority, true, it.active, it.seq)
+            },
+        )
+        val nextClaim = next?.let { claims[it.owner] }
+        if (nextClaim != null) {
+            logTakeover(
+                "${shortOwner(owner)} 退場($reason) → " +
+                    "${shortOwner(nextClaim.owner)}(${nextClaim.priority}) 接管",
+            )
+            applyShowInternal(nextClaim)
+            return
+        }
+        if (currentOwner.isNotEmpty()) {
+            logTakeover("${shortOwner(currentOwner)} 退場($reason)，無表面接管")
+        }
+        currentOwner = ""
+        currentPriority = 0
+        desiredVisible = false
+        desiredActive = false
+        beginPauseGrace()
+        setBackdropMode(false)
+        applyPlaybackState()
+    }
+
+    private fun applyShowInternal(claim: ClaimPayload) {
+        val owner = claim.owner
+        val src = claim.src
+        val xCss = claim.xCss
+        val yCss = claim.yCss
+        val widthCss = claim.widthCss
+        val heightCss = claim.heightCss
+        val cornerRadiusCss = claim.cornerRadiusCss
+        val alpha = claim.alpha
+        val active = claim.active
+        val visible = true
+        val dpr = claim.dpr
+        val backdrop = claim.backdrop
+        val backdropColors = claim.backdropColors
+        val priority = claim.priority
+        val badgeCss = claim.badgeCss
+        val act = activity ?: return
         val uri = localUriOrNull(src)
         if (uri == null || widthCss <= 0.0 || heightCss <= 0.0) {
             if (owner == currentOwner || currentOwner.isEmpty()) {
@@ -579,8 +734,11 @@ class MotionCoverPlugin : Plugin() {
                     }
                     val exo = ensurePlayer(act)
                     prepareStartedAtMs = SystemClock.elapsedRealtime()
+                    loadStartedAtMs = prepareStartedAtMs
+                    loadRetries = 0
                     exo.setMediaItem(MediaItem.fromUri(uri))
                     exo.prepare()
+                    scheduleLoadWatchdog()
                 }
             }
         }
@@ -594,8 +752,11 @@ class MotionCoverPlugin : Plugin() {
             firstFrameRendered = false
             val exo = ensurePlayer(act)
             prepareStartedAtMs = SystemClock.elapsedRealtime()
+            loadStartedAtMs = prepareStartedAtMs
+            loadRetries = 0
             exo.setMediaItem(MediaItem.fromUri(uri))
             exo.prepare()
+            scheduleLoadWatchdog()
         }
         // Rebind after surface teardown / reparenting (rotation,
         // backdrop switch): rendering into the dead surface froze the
@@ -625,6 +786,16 @@ class MotionCoverPlugin : Plugin() {
         // and the static cover stays over the playing video.
         if (src == currentSrc && firstFrameRendered && src != failedSrc) {
             emitFirstFrame(owner, src, 0L)
+        }
+        // Owner 交接同來源但首幀未畫出：重綁 surface 並啟動看門狗，
+        // 新表面必須真的起播，不能繼承舊表面的暫停／載入死狀態。
+        if (src == currentSrc && !firstFrameRendered && src != failedSrc) {
+            textureView?.let { tex -> player?.setVideoTextureView(tex) }
+            if (loadStartedAtMs <= 0L) {
+                loadStartedAtMs = SystemClock.elapsedRealtime()
+            }
+            scheduleLoadWatchdog()
+            applyPlaybackState()
         }
     }
 
@@ -739,11 +910,77 @@ class MotionCoverPlugin : Plugin() {
     private fun applyPlaybackState() {
         val exo = player
         val playable = currentSrc.isNotEmpty() && currentSrc != failedSrc
+        // v2.8.4 首幀死鎖修正：舊版 overlay 在首幀前 INVISIBLE，
+        // TextureView surface 可能因此一直不就緒，解碼器等不到
+        // surface 就永遠 BUFFERING、無首幀、無錯誤（真機「載入中」
+        // 卡死）。TextureView 未畫幀時是透明的（isOpaque=false），
+        // 直接 VISIBLE 不會遮住底下靜態封面，surface 才能建立。
         overlay?.visibility =
-            if (desiredVisible && firstFrameRendered && playable) View.VISIBLE else View.INVISIBLE
+            if (desiredVisible && playable) View.VISIBLE else View.INVISIBLE
         val inGrace = SystemClock.elapsedRealtime() < pauseGraceUntilMs
+        // 首幀前強制起播：音樂暫停／owner 交接瞬間 desiredActive
+        // 為 false 時，paused prepare 可能不推首幀；先播到首幀
+        // 畫出再依 desiredActive 暫停，交接不黑屏也不卡載入。
+        val firstFrameBoost = desiredVisible && !firstFrameRendered
         exo?.playWhenReady =
-            playable && !lifecyclePaused && ((desiredVisible && desiredActive) || inGrace)
+            playable && !lifecyclePaused &&
+            ((desiredVisible && (desiredActive || firstFrameBoost)) || inGrace)
+    }
+
+    /**
+     * Load watchdog (v2.8.4): while a visible surface waits for the
+     * first frame, check the deadline once a second. Retry prepare
+     * once (surface rebind included), then fail with LOAD_TIMEOUT
+     * so JS falls back to the static cover and diagnostics say why,
+     * instead of BUFFERING forever with no error.
+     */
+    private fun scheduleLoadWatchdog() {
+        if (watchdogRunning) return
+        watchdogRunning = true
+        watchdogHandler.postDelayed(object : Runnable {
+            override fun run() {
+                val waiting = desiredVisible && currentSrc.isNotEmpty() &&
+                    currentSrc != failedSrc && !firstFrameRendered &&
+                    currentOwner.isNotEmpty()
+                if (!waiting) {
+                    watchdogRunning = false
+                    return
+                }
+                if (loadStartedAtMs <= 0L) {
+                    loadStartedAtMs = SystemClock.elapsedRealtime()
+                }
+                val elapsed = SystemClock.elapsedRealtime() - loadStartedAtMs
+                when (MotionCover.loadAction(elapsed, firstFrameRendered, loadRetries)) {
+                    MotionCover.LoadAction.RETRY -> {
+                        loadRetries += 1
+                        logTakeover("首幀逾時 ${elapsed}ms，自動重試第 $loadRetries 次")
+                        val uri = localUriOrNull(currentSrc)
+                        val act = activity
+                        if (uri != null && act != null) {
+                            textureView?.let { tex -> player?.setVideoTextureView(tex) }
+                            val exo = ensurePlayer(act)
+                            prepareStartedAtMs = SystemClock.elapsedRealtime()
+                            exo.setMediaItem(MediaItem.fromUri(uri))
+                            exo.prepare()
+                            applyPlaybackState()
+                        }
+                    }
+                    MotionCover.LoadAction.FAIL -> {
+                        watchdogRunning = false
+                        failedSrc = currentSrc
+                        failedAtMs = SystemClock.elapsedRealtime()
+                        lastError = "載入逾時（${elapsed}ms，已重試 $loadRetries 次）"
+                        lastErrorCode = "LOAD_TIMEOUT"
+                        logTakeover("載入逾時退回靜態封面（${elapsed}ms）")
+                        emitError(currentOwner, currentSrc, "LOAD_TIMEOUT: $lastError")
+                        applyPlaybackState()
+                        return
+                    }
+                    MotionCover.LoadAction.WAIT -> Unit
+                }
+                watchdogHandler.postDelayed(this, 1000L)
+            }
+        }, 1000L)
     }
 
     private fun ensureOverlay(act: android.app.Activity): MotionCoverOverlayView {
@@ -990,6 +1227,8 @@ class MotionCoverPlugin : Plugin() {
         overlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
         overlay = null
         textureView = null
+        claims.clear()
+        takeoverLog.clear()
         currentOwner = ""
         currentPriority = 0
         currentSrc = ""

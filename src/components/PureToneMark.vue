@@ -10,14 +10,14 @@ const boxSize = computed(() => props.size || 32);
 </script>
 
 <template>
-  <!-- MIYIN official icon: hand-drawn character with orange headphones
+  <!-- Miyin official icon: hand-drawn character with orange headphones
        around the neck on a purple-pink starry background. The artwork
        itself carries the squircle corners (transparent outside). -->
   <img
     :src="miyinIcon"
     alt=""
     role="img"
-    aria-label="MIYIN Logo"
+    aria-label="Miyin Logo"
     class="ml-mark"
     :style="{
       width: `${boxSize}px`,

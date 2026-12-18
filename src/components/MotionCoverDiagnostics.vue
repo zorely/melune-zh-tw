@@ -224,6 +224,26 @@ const rows = computed(() => [
     label: t('settings.motionCoverDiagOverlay'),
     value: yesNo(state.value?.overlayVisible),
   },
+  {
+    label: t('settings.motionCoverDiagClaims'),
+    value: state.value?.claims || '—',
+  },
+  {
+    label: t('settings.motionCoverDiagTakeover'),
+    value: state.value?.takeoverLog || '—',
+  },
+  {
+    label: t('settings.motionCoverDiagPlayer'),
+    value: state.value
+      ? `${state.value.playbackStateName || state.value.playbackState || 0} · playWhenReady ${yesNo(state.value.playWhenReady)} · surface ${yesNo(state.value.surfaceAvailable)}`
+      : '—',
+  },
+  {
+    label: t('settings.motionCoverDiagLoad'),
+    value: state.value
+      ? `${state.value.loadElapsedMs || 0}ms / ${state.value.loadRetries || 0}`
+      : '—',
+  },
   { label: t('settings.motionCoverDiagError'), value: errorText.value },
 ]);
 </script>

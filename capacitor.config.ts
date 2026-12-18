@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'tw.zorely.miyin',
+  appId: 'com.meinmusic',
   appName: '迷音',
   webDir: 'dist',
   server: {

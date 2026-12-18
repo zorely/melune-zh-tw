@@ -20,11 +20,11 @@ android {
     ndkVersion "27.3.13750724"
 
     defaultConfig {
-        applicationId "tw.zorely.miyin"
+        applicationId "com.meinmusic"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 97
-        versionName "2.8.3-miyin.2.8.3"
+        versionCode 1
+        versionName "1.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {

@@ -2,9 +2,9 @@
 <resources>
     <string name="app_name">迷音</string>
     <string name="title_activity_main">迷音</string>
-    <string name="package_name">com.xhd2005.puretone</string>
-    <string name="custom_url_scheme">com.xhd2005.puretone</string>
-    <string name="widget_description">MIYIN 4×2 Music Player Widget</string>
+    <string name="package_name">com.meinmusic</string>
+    <string name="custom_url_scheme">com.meinmusic</string>
+    <string name="widget_description">Miyin 4×2 Music Player Widget</string>
     <string name="widget_idle_subtitle">Tap to start listening</string>
     <string name="widget_playing_badge">PLAYING</string>
     <string name="widget_paused_badge">PAUSED</string>

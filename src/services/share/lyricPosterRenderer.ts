@@ -25,7 +25,7 @@ export interface PosterRenderOptions {
   date?: Date;
 }
 
-const MELUNE_GLYPH_PATH_108 =
+const MIYIN_GLYPH_PATH_108 =
   'M53.16,54.41 L53.16,30.16 C53.16,26.58 56.11,24.05 59.70,24.79 C67.93,26.47 75.31,31.01 79.32,37.44 C81.00,40.18 80.05,43.77 77.21,45.14 C74.78,46.30 71.93,45.46 70.35,43.35 C67.61,39.66 64.34,37.44 61.17,36.49 L61.17,67.92 A15.40,15.40 0 1,1 30.39,67.36 A11.18,11.18 0 1,0 44.55,52.57 A15.40,15.40 0 0,1 53.16,54.41 Z';
 
 const EN_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -221,7 +221,7 @@ function drawMeluneGlyph(
   ctx.scale(ratio, ratio);
   ctx.fillStyle = fillStyle;
   if (typeof Path2D !== 'undefined') {
-    ctx.fill(new Path2D(MELUNE_GLYPH_PATH_108));
+    ctx.fill(new Path2D(MIYIN_GLYPH_PATH_108));
   } else {
     ctx.beginPath();
     ctx.arc(54, 54, 24, 0, Math.PI * 2);

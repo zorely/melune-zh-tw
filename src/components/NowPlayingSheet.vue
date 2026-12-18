@@ -2328,6 +2328,20 @@ onUnmounted(() => {
         data-np-cover-blur-bg
         aria-hidden="true"
       />
+      <!-- 靜態封面獨立墊底層（v2.8.4）：不依賴環形槽位量測／
+           slotUrls，沉浸模式影片未就緒時一定顯示本地封面
+           （全寬 3:4 貼頂完整不裁＋模糊延伸填滿下半部），
+           永不棕色空白；首幀心跳就緒才淡出露出原生影片。 -->
+      <div
+        v-if="displayedCoverUrl && immersiveCover && ui.nowPlayingMode === 'cover' && !renderedLandscape"
+        class="np-static-poster"
+        :class="{ 'is-video-ready': motionBackdropReady }"
+        data-np-static-poster
+        aria-hidden="true"
+      >
+        <img :src="displayedCoverUrl" alt="" class="np-static-poster-blur" decoding="async" />
+        <img :src="displayedCoverUrl" alt="" class="np-static-poster-art" decoding="async" />
+      </div>
       <FluidCoverBackground
         v-if="!motionBackdropReady"
         :active="fluidBgActive && !(renderedLandscape && activeLandscapeOpaque)"
@@ -2488,6 +2502,7 @@ onUnmounted(() => {
                 :src="motionCoverCenterSrc"
                 :active="motionCoverActive"
                 :priority="MOTION_COVER_PRIORITY.nowPlaying"
+                label="np-cover"
                 :backdrop="motionBackdropWanted"
                 :backdrop-colors="player.palette.fluidColors"
                 :tall-frame="motionCoverIsTall"
@@ -2569,6 +2584,7 @@ onUnmounted(() => {
                   v-if="immersiveCover && ui.nowPlayingMode !== 'cover' && motionCoverSrc"
                   :src="motionCoverSrc"
                   :active="motionCoverActive"
+                  label="np-mini"
                   :priority="MOTION_COVER_PRIORITY.nowPlaying"
                   data-np-mini-motion-cover
                 />
@@ -3246,6 +3262,7 @@ onUnmounted(() => {
                     v-if="motionCoverSrc"
                     :src="motionCoverSrc"
                     :active="ui.nowPlayingOpen && player.isPlaying"
+                    label="np-tablet"
                     :priority="MOTION_COVER_PRIORITY.nowPlaying"
                   />
                   <Transition name="heart-pop">
@@ -4850,5 +4867,68 @@ onUnmounted(() => {
 }
 .np-content {
   transition: background-color 600ms ease;
+}
+
+/* ===== v2.8.4 Craft 參數＋整體設計協調（學參數獨立實作） =====
+   封面控制重疊融合 150px、主色漸層 alpha 0.94/0.45/0.18/0.08、
+   控制區約佔屏高 34.5%、sheet 圓角 16px。守既定規則：徽章緊跟
+   歌名、規格一處格式在前、無音量滑桿、無頂部小橫條、歌詞居中
+   加大主色、封面完整不裁、進度條加粗、橫屏無時間。 */
+.np-overlay {
+  border-radius: 16px 16px 0 0;
+  --np-vibrant-alpha-1: 0.94;
+  --np-vibrant-alpha-2: 0.45;
+  --np-vibrant-alpha-3: 0.18;
+  --np-vibrant-alpha-4: 0.08;
+  --np-cover-control-overlap: 150px;
+  --np-controls-height-percent: 34.5%;
+}
+.np-static-poster {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 320ms ease;
+}
+.np-static-poster.is-video-ready {
+  opacity: 0;
+}
+.np-static-poster-blur {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(56px) saturate(150%) brightness(0.62);
+  transform: scale(1.18);
+}
+.np-static-poster-art {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: min(calc(100vw * 4 / 3), 100%);
+  object-fit: contain;
+  object-position: center top;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 150px), transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 150px), transparent 100%);
+}
+/* 沉浸 scrim 四階漸層：頂部近乎透明露出封面，底部深至 0.94
+   承托歌名與控制，150px 重疊區完成融合不留硬邊。 */
+.np-content.is-motion-backdrop .np-immersive-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(8, 8, 12, 0.08) 0%,
+    rgba(8, 8, 12, 0.18) 42%,
+    rgba(8, 8, 12, 0.45) 68%,
+    rgba(8, 8, 12, 0.94) 100%
+  );
+}
+/* 控制區佔屏高約 34.5%：歌名／進度／播放控制成組落在下三分之一，
+   與封面 150px 重疊融合，間距呼吸感一致。 */
+.np-content.is-immersive .np-pane-cover.is-active {
+  min-height: var(--np-controls-height-percent);
 }
 </style>

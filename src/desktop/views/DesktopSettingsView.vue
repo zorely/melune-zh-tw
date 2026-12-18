@@ -227,7 +227,7 @@ const categories = computed<
     icon: iconInfoCircle,
     gradient: 'linear-gradient(135deg, #3456be 0%, #fa2d48 100%)',
     keywords:
-      'network update mirror channel stable beta github about brand philosophy author haydenxue xhd2005 melune changelog diagnostics disclaimer 更新 鏡像 渠道 關於 迷音 品牌釋義 作者 官網 日誌 診斷',
+      'network update mirror channel stable beta github about brand philosophy author zorely miyin changelog diagnostics disclaimer 更新 鏡像 渠道 關於 迷音 品牌釋義 作者 官網 日誌 診斷',
   },
 ]);
 
@@ -851,7 +851,7 @@ function bandHeightPct(db: number): number {
                       class="px-2 py-[1px] rounded-full text-[8.5px] font-bold text-[var(--accent-fg)]"
                       style="background: var(--accent);"
                     >
-                      MIYIN
+                      Miyin
                     </span>
                   </div>
                   <!-- Concentric floating bottom player capsule preview -->
@@ -1115,7 +1115,7 @@ function bandHeightPct(db: number): number {
                       <Icon v-if="settings.desktopFontFamily === f.id" :icon="iconCheck" class="w-4 h-4 am-accent-text" />
                     </div>
                     <div class="text-[12px] text-[var(--text-secondary)] mt-1 truncate" :style="{ fontFamily: f.previewFont }">
-                      迷音 · MIYIN Hi-Res 175Hz
+                      迷音 · Miyin Hi-Res 175Hz
                     </div>
                   </button>
                 </div>
@@ -1638,7 +1638,7 @@ function bandHeightPct(db: number): number {
                   {{ liveLyricsPreviewText }}
                 </div>
                 <div v-if="settings.desktopLyricsDualLine" class="text-[11.5px] text-white/70 truncate mt-0.5">
-                  Where Music Becomes Memory · MIYIN
+                  Where Music Becomes Memory · Miyin
                 </div>
               </div>
             </div>
@@ -1892,7 +1892,7 @@ function bandHeightPct(db: number): number {
               </div>
             </div>
 
-            <!-- Sub-Group B: MIYIN Data Backup & Restore Center -->
+            <!-- Sub-Group B: Miyin Data Backup & Restore Center -->
             <div class="space-y-2.5">
               <div class="dt-settings-outer-label">{{ t('desktop.settings.backupTitle') }}</div>
 
@@ -2041,7 +2041,7 @@ function bandHeightPct(db: number): number {
             </div>
           </section>
 
-          <!-- ==================== 7. UPDATES & ABOUT MIYIN ==================== -->
+          <!-- ==================== 7. UPDATES & ABOUT Miyin ==================== -->
           <section v-if="shows('about')" class="space-y-4">
             <!-- Isolated Desktop OTA Updates -->
             <div class="space-y-2.5">

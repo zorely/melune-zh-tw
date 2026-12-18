@@ -153,7 +153,7 @@ async function startInAppDownload() {
 
     const res = await tauriSystemBridge.downloadDesktopUpdate({
       version: rel.latestVersion,
-      fileName: rel.apkFileName || `MIYIN-v${rel.latestVersion}-x64-setup.exe`,
+      fileName: rel.apkFileName || `Miyin-v${rel.latestVersion}-x64-setup.exe`,
       expectedSha256: rel.apkSha256 || undefined,
       candidates,
     });

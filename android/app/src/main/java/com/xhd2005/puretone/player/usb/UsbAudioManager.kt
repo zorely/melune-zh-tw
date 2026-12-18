@@ -716,7 +716,7 @@ class UsbAudioManager(private val appContext: Context) {
     }
 
     companion object {
-        private const val ACTION_USB_PERMISSION = "tw.zorely.miyin.USB_PERMISSION"
+        private const val ACTION_USB_PERMISSION = "com.meinmusic.USB_PERMISSION"
         private const val DEFAULT_HARDWARE_VOLUME_DB = -20.0
     }
 }

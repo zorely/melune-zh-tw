@@ -92,10 +92,10 @@ class PureToneWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        const val ACTION_TOGGLE = "tw.zorely.miyin.widget.ACTION_TOGGLE"
-        const val ACTION_NEXT = "tw.zorely.miyin.widget.ACTION_NEXT"
-        const val ACTION_PREV = "tw.zorely.miyin.widget.ACTION_PREV"
-        const val ACTION_FAV = "tw.zorely.miyin.widget.ACTION_FAV"
+        const val ACTION_TOGGLE = "com.meinmusic.widget.ACTION_TOGGLE"
+        const val ACTION_NEXT = "com.meinmusic.widget.ACTION_NEXT"
+        const val ACTION_PREV = "com.meinmusic.widget.ACTION_PREV"
+        const val ACTION_FAV = "com.meinmusic.widget.ACTION_FAV"
 
         private const val DEFAULT_ACCENT = 0xFF1A2D70.toInt()
 

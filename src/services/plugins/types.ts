@@ -20,10 +20,10 @@ export const MELUNE_EXT_PROTOCOL = 'melune-ext/v1' as const;
 export const MELUNE_REGISTRY_PROTOCOL = 'melune-registry/v1' as const;
 export const LEGACY_PLUGIN_REGISTRY_ID = 'xhd2005-melune-plugins' as const;
 export const LEGACY_PLUGIN_REGISTRY_REPO = 'xhd2005/melune-plugins' as const;
-export const DEFAULT_PLUGIN_REGISTRY_ID = 'haydenxue-melune-plugins' as const;
-export const DEFAULT_PLUGIN_REGISTRY_REPO = 'HaydenXue/melune-plugins' as const;
+export const DEFAULT_PLUGIN_REGISTRY_ID = 'zorely-miyin-plugins' as const;
+export const DEFAULT_PLUGIN_REGISTRY_REPO = 'zorely/melune-zh-tw' as const;
 export const DEFAULT_PLUGIN_REGISTRY_URL =
-  'https://raw.githubusercontent.com/HaydenXue/melune-plugins/main/melune-registry.json' as const;
+  'https://raw.githubusercontent.com/zorely/melune-zh-tw/main/melune-registry.json' as const;
 
 export type PluginLogLevel = 'info' | 'warn' | 'error';
 

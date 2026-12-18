@@ -129,7 +129,7 @@
   --spring-bounce: cubic-bezier(0.32, 1.22, 0.42, 1);
   --ios-curve: cubic-bezier(0.32, 0.72, 0, 1);
   --tabbar-height: 60px;
-  --miniplayer-height: 64px;
+  --miniplayer-height: 59px; /* Craft 參數：迷你播放器高 59 */
 }
 
 .dark {

@@ -671,7 +671,7 @@ async function handleCopyDiagnostics() {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown';
   const playbackDiag = await echoPlayer.getPlaybackDiagnostics().catch(() => null);
   const infoLines = [
-    `App: MIYIN v${appVersion.value}`,
+    `App: Miyin v${appVersion.value}`,
     `Channel: ${settings.updateChannel} (${settings.updateMirrorMode})`,
     `Theme: ${settings.appearance} / ${settings.accentMode} / Glass=${settings.liquidGlassPreset}`,
     `KeepScreenOn: ${settings.keepScreenOnMode}`,
@@ -1828,7 +1828,7 @@ async function handleCopyDiagnostics() {
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
                 <span class="text-[15px] font-bold text-[var(--text-primary)] tabular-nums truncate">
-                  MIYIN v{{ appVersion }}
+                  Miyin v{{ appVersion }}
                 </span>
                 <span class="px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[10px] font-semibold text-[var(--text-secondary)] shrink-0">
                   {{ settings.updateChannel === 'beta' ? t('update.releaseBetaShort') : t('update.releaseStable') }}
@@ -2029,7 +2029,7 @@ async function handleCopyDiagnostics() {
             <div class="rounded-[20px] bg-[var(--bg-subtle)] p-3.5 space-y-2.5" data-about-author-card>
               <div class="flex items-center gap-2.5">
                 <span class="w-9 h-9 rounded-xl am-accent-bg text-[var(--accent-fg)] text-[12px] font-extrabold flex items-center justify-center shrink-0">
-                  HX
+                  迷
                 </span>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1.5 flex-wrap">
@@ -2045,7 +2045,7 @@ async function handleCopyDiagnostics() {
                 <button
                   type="button"
                   class="h-8 px-2 rounded-xl bg-[var(--bg-card)] border-0 inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-[var(--text-primary)] am-tap truncate"
-                  @click="openExternalLink('https://melune.eu.cc')"
+                  @click="openGithubRepo"
                 >
                   <Icon :icon="iconWorld" class="w-3.5 h-3.5 am-accent-text shrink-0" />
                   <span class="truncate">{{ t('about.websiteLabel') }}</span>
@@ -2061,7 +2061,7 @@ async function handleCopyDiagnostics() {
                 <button
                   type="button"
                   class="h-8 px-2 rounded-xl bg-[var(--bg-card)] border-0 inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-[var(--text-primary)] am-tap truncate"
-                  @click="openExternalLink('https://github.com/HaydenXue/melune-plugins')"
+                  @click="openGithubRepo"
                 >
                   <Icon :icon="iconSparkles" class="w-3.5 h-3.5 am-accent-text shrink-0" />
                   <span class="truncate">{{ t('about.pluginRepoLabel') }}</span>
@@ -2105,7 +2105,7 @@ async function handleCopyDiagnostics() {
                   <Icon :icon="iconBrandGithub" class="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                   <span class="truncate">{{ t('about.repoTitle') }}</span>
                 </span>
-                <span class="text-[11.5px] text-[var(--text-tertiary)] font-mono shrink-0">HaydenXue/puretone · ★ Star ↗</span>
+                <span class="text-[11.5px] text-[var(--text-tertiary)] font-mono shrink-0">zorely/melune-zh-tw · ★ Star ↗</span>
               </button>
               <button
                 type="button"

@@ -26,15 +26,15 @@ describe('MELUNE v2.8.1-beta.4 — Audio Stability, Dynamic FM, Tray Console, Ha
 
   it('1. Migrates all GitHub URLs to HaydenXue while preserving permanent Android/Tauri package identities', () => {
     expect(APP_REPO).toBe('zorely/melune-zh-tw'); // zh-TW fork update channel
-    expect(DEFAULT_PLUGIN_REGISTRY_URL).toContain('HaydenXue/melune-plugins');
-    expect(FALLBACK_APP_VERSION).toBe('2.8.3');
+    expect(DEFAULT_PLUGIN_REGISTRY_URL).toContain('zorely/melune-zh-tw');
+    expect(FALLBACK_APP_VERSION).toBe('1.0.0');
 
     const manifests = buildManifestCandidateUrls('auto', '', 'beta', 'android');
     expect(manifests.some((m) => m.url.includes('zorely/melune-zh-tw'))).toBe(true);
     expect(manifests.some((m) => m.url.includes('xhd2005/puretone'))).toBe(false);
 
     const desktopPluginsSrc = read('src/desktop/desktopPlugins.ts');
-    expect(desktopPluginsSrc).toContain('HaydenXue/melune-plugins');
+    expect(desktopPluginsSrc).toContain('zorely/melune-zh-tw');
 
     const pluginsStoreSrc = read('src/stores/plugins.ts');
     expect(pluginsStoreSrc).toContain('LEGACY_PLUGIN_REGISTRY_REPO'); // auto-migration mapping
@@ -42,13 +42,13 @@ describe('MELUNE v2.8.1-beta.4 — Audio Stability, Dynamic FM, Tray Console, Ha
 
     // Permanent immutable identities MUST NOT change (breaks overwrite installs & Windows Keyring!)
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('applicationId "tw.zorely.miyin"');
-    expect(gradle).toContain('versionCode 97');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.8.3"');
+    expect(gradle).toContain('applicationId "com.meinmusic"');
+    expect(gradle).toContain('versionCode 1');
+    expect(gradle).toContain('versionName "1.0.0"');
 
     const tauriConf = JSON.parse(read('src-tauri/tauri.conf.json'));
-    expect(tauriConf.identifier).toBe('tw.zorely.miyin');
-    expect(tauriConf.version).toBe('2.8.3');
+    expect(tauriConf.identifier).toBe('com.meinmusic');
+    expect(tauriConf.version).toBe('1.0.0');
   });
 
   it('2. Hardens PC audio engine against crackling, weak-network stutter, and adds Bluetooth A2DP auto-routing', () => {

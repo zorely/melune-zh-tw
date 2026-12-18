@@ -811,9 +811,9 @@ export const echoSystem = {
       return EchoSystemNative.getLaunchFlags();
     }
     if (isDesktopUiMode()) {
-      return { openNowPlaying: false, pendingDeepLink: '', versionName: '2.8.3-miyin.2.5', versionCode: 88 };
+      return { openNowPlaying: false, pendingDeepLink: '', versionName: '1.0.0', versionCode: 1 };
     }
-    return { openNowPlaying: false, pendingDeepLink: '', versionName: '2.8.3-miyin.2.5', versionCode: 88 };
+    return { openNowPlaying: false, pendingDeepLink: '', versionName: '1.0.0', versionCode: 1 };
   },
 
   async checkNotificationPermission(): Promise<{ granted: boolean; systemEnabled: boolean; runtimeGranted: boolean }> {
@@ -1254,7 +1254,7 @@ export const echoSystem = {
     if (typeof document !== 'undefined') {
       const a = document.createElement('a');
       a.href = base64Image;
-      a.download = fileName || `MELUNE_Poster_${Date.now()}.png`;
+      a.download = fileName || `Miyin_Poster_${Date.now()}.png`;
       a.click();
       return true;
     }
@@ -1831,6 +1831,14 @@ export interface MotionCoverState {
   /** Player position / duration in ms (loop progress, diagnostics). */
   positionMs?: number;
   durationMs?: number;
+  /** ExoPlayer 狀態名（IDLE／BUFFERING／READY／ENDED，診斷）。 */
+  playbackStateName?: string;
+  surfaceAvailable?: boolean;
+  loadElapsedMs?: number;
+  loadRetries?: number;
+  /** 各表面 claim 登記摘要（owner·優先權·狀態，診斷）。 */
+  claims?: string;
+  takeoverLog?: string;
 }
 
 interface MotionCoverPluginInterface {

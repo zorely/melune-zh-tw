@@ -165,8 +165,8 @@ onUnmounted(() => {
       </div>
 
       <!-- Bottom Subtle Signature -->
-      <div class="pb-[calc(var(--safe-bottom)+26px)] text-[11px] tracking-[0.18em] uppercase text-white/35 relative z-10">
-        MIYIN · AUDIO SANCTUARY
+      <div class="pb-[calc(var(--safe-bottom)+26px)] text-[11px] tracking-[0.08em] text-white/45 relative z-10">
+        迷音 Miyin — me in music
       </div>
     </div>
   </Transition>

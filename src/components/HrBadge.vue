@@ -128,13 +128,15 @@ const showFruitMark = computed(() => props.kind === 'adm' || props.kind === 'mas
   height: 11px;
 }
 .hr-badge-letters {
-  font-size: 10.5px;
+  /* Craft 參數：徽章文字 11 */
+  font-size: 11px;
 }
 .is-md {
   gap: 4.5px;
 }
 .is-md .hr-badge-mark {
-  height: 11px;
+  /* Craft 參數：徽章圖標 16 */
+  height: 16px;
 }
 .is-md .hr-badge-mark.is-fruit {
   height: 13px;

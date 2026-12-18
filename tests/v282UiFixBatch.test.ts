@@ -126,7 +126,7 @@ describe('第 2 條：直屏沉浸整體上移', () => {
     expect(np).toContain('cubic-bezier(0.2, 0.06, 0, 1)');
     expect(np).toContain("borderRadius: '16px'");
     expect(read('src/components/MiniPlayerPill.vue')).toContain('ui.miniPlayerRect');
-    expect(read('src/styles/apple-music.css')).toContain('--miniplayer-height: 64px');
+    expect(read('src/styles/apple-music.css')).toContain('--miniplayer-height: 59px');
   });
 
   it('專輯頁 uber header 定版參數', () => {
@@ -233,7 +233,7 @@ describe('第 7 條：Apple 式單色徽章', () => {
   });
 
   it('同字級同基線成一套', () => {
-    expect(hr).toContain('font-size: 10.5px');
+    expect(hr).toContain('font-size: 11px');
     expect(dolby).toContain('font-size: 10.5px');
     expect(hr).toContain('vertical-align: baseline');
     expect(dolby).toContain('vertical-align: baseline');

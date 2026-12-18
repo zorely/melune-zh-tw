@@ -29,11 +29,11 @@ import { md5Hex } from '@/services/v27/v27Core';
 const read = (path: string) => readFileSync(path, 'utf8');
 
 describe('v2.8 version', () => {
-  it('versionCode 97 / 2.8 everywhere', () => {
+  it('versionCode 1 / 2.8 everywhere', () => {
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 97');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.8.3"');
-    expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v2.8');
+    expect(gradle).toContain('versionCode 1');
+    expect(gradle).toContain('versionName "1.0.0"');
+    expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v1.0.0');
   });
 
   it('new deps carry license notice', () => {

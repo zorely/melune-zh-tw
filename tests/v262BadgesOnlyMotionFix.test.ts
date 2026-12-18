@@ -125,7 +125,7 @@ describe('v2.6.2 motion cover never-moved fix', () => {
     // Native defense in depth.
     // v2.8.1: generalised to priority arbitration (obscured and
     // lower-priority owners never steal).
-    expect(plugin).toContain('MotionCover.shouldAcceptShow(');
+    expect(plugin).toContain('MotionCover.electOwner(');
   });
 
   it('diagnostic getState wired native -> JS -> signal-path panel', () => {
@@ -153,10 +153,10 @@ describe('v2.6.2 motion cover never-moved fix', () => {
 });
 
 describe('v2.6.2 version', () => {
-  it('versionCode 97 / 2.6.2 everywhere', () => {
+  it('versionCode 1 / 2.6.2 everywhere', () => {
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 97');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.8.3"');
-    expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v2.8');
+    expect(gradle).toContain('versionCode 1');
+    expect(gradle).toContain('versionName "1.0.0"');
+    expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v1.0.0');
   });
 });

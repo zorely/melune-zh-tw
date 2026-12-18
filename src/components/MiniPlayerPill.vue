@@ -221,6 +221,8 @@ function onTouchCancel() {
             v-if="miniMotionCoverSrc"
             :src="miniMotionCoverSrc"
             :active="player.isPlaying && !ui.nowPlayingOpen"
+            :claim="!ui.nowPlayingOpen"
+            label="mini"
             :priority="MOTION_COVER_PRIORITY.miniPlayer"
             data-mini-motion-cover
           />
@@ -403,9 +405,9 @@ function onTouchCancel() {
 
 .mini-cover {
   position: relative;
-  /* 定版：迷你封面 48、圓角 5 */
-  width: 48px;
-  height: 48px;
+  /* Craft 參數：迷你縮圖 41、圓角 5（v2.8.4） */
+  width: 41px;
+  height: 41px;
   border-radius: 5px;
   overflow: hidden;
   flex-shrink: 0;

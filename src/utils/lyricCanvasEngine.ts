@@ -88,7 +88,8 @@ export function resolveCanvasLyricMetrics(options: {
     transFontSize = Math.max(13, Math.round(mainFontSize * 0.56));
   }
 
-  const mainLineHeight = Math.round(mainFontSize * 1.32);
+  // Craft 參數：歌詞 24sp 行距 32dp（比例 32/24），字級放大時等比。
+  const mainLineHeight = Math.max(32, Math.round(mainFontSize * (32 / 24)));
   const romaFontSize = Math.max(11.5, Math.round((transFontSize - 1) * 10) / 10);
   const romaLineHeight = Math.round(romaFontSize * 1.38);
   const transLineHeight = Math.round(transFontSize * 1.42);
@@ -620,10 +621,22 @@ export function renderLyricCanvas(params: CanvasRenderParams): void {
       }
     } else {
       ctx.fillStyle = `rgba(${isActive ? activeRgb : inkRgb}, ${baseAlpha.toFixed(3)})`;
+      // Craft 參數：非高亮行縮放 0.98、高亮 1.0，焦點自然浮出。
+      const inactiveScale = isActive ? 1 : 0.98;
+      const canScale = inactiveScale !== 1 && typeof ctx.translate === 'function' && typeof ctx.scale === 'function';
+      if (canScale) {
+        const cx = viewportWidth / 2;
+        const cy = screenY + metrics.mainLineHeight / 2;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(inactiveScale, inactiveScale);
+        ctx.translate(-cx, -cy);
+      }
       for (let r = 0; r < line.mainRows.length; r += 1) {
         const row = line.mainRows[r];
         ctx.fillText(row.text, row.x, screenY + row.y);
       }
+      if (canScale) ctx.restore();
     }
 
     ctx.shadowColor = 'transparent';

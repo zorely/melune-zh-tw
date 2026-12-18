@@ -327,7 +327,7 @@ watch(
       <header class="flex items-end justify-between gap-4 pb-4 border-b border-[var(--hairline)]">
         <div class="min-w-0">
           <div class="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-tertiary)] mb-1">
-            {{ todayLabel }} · MIYIN
+            {{ todayLabel }} · Miyin
           </div>
           <h1 class="dt-apple-title truncate">
             {{ greetingText }}
@@ -395,7 +395,7 @@ watch(
               <div v-else class="absolute inset-x-0 top-0 bottom-[66px] px-5 pt-4 pb-2 flex flex-col justify-between pointer-events-none">
                 <div class="flex items-center gap-1.5 text-white/85 text-[10.5px] font-bold tracking-[0.14em] uppercase">
                   <Icon :icon="iconSparkles" class="w-3.5 h-3.5" />
-                  <span>MIYIN CURATED</span>
+                  <span>Miyin CURATED</span>
                 </div>
                 <div class="text-white/95 text-[28px] font-black tracking-tight leading-[1.04] drop-shadow-sm">
                   Daily<br />Mix

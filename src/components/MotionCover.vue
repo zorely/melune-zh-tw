@@ -67,6 +67,14 @@ const props = withDefaults(
      * 維持全框 aspect-fit＋模糊延伸。
      */
     tallFrame?: boolean;
+    /**
+     * 是否登記仲裁 claim（v2.8.4）：迷你播放器在全屏開啟時、專輯
+     * 頁在全屏開啟時 claim=false，背景表面不登記、不佔 owner、
+     * 不暫停前景；退回時 claim 恢復並由原生登記表推舉接管。
+     */
+    claim?: boolean;
+    /** 表面標籤（診斷 owner 顯示，如 mini／np-cover／album）。 */
+    label?: string;
   }>(),
   {
     src: '',
@@ -75,6 +83,8 @@ const props = withDefaults(
     backdropColors: undefined,
     priority: MOTION_COVER_PRIORITY.preview,
     tallFrame: false,
+    claim: true,
+    label: 'surface',
   },
 );
 
@@ -84,7 +94,7 @@ const props = withDefaults(
 const emit = defineEmits<{ ready: [src: string]; error: [src: string] }>();
 
 const useNative = motionCoverNative.isSupported();
-const owner = `motion-cover-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+const owner = `motion-cover-${props.label}-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 const pageHidden = ref(false);
 const failedSrc = ref('');
 let failedRetryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -199,6 +209,11 @@ function checkModalObscured(parent: HTMLElement, rect: DOMRect, maxFraction = 1)
 function measureAndSync(): boolean {
   const el = rootRef.value;
   const parent = el?.parentElement;
+  if (!props.claim) {
+    // 背景表面不登記 claim：只撤銷自己，絕不佔 owner 或暫停前景。
+    hideNative();
+    return true;
+  }
   if (!el || !parent || !nativeVisible.value) {
     hideNative();
     return false;
@@ -363,7 +378,14 @@ function startLoop() {
       hideNative();
       return;
     }
-    const onScreen = measureAndSync();
+    let onScreen = true;
+    try {
+      onScreen = measureAndSync();
+    } catch {
+      // 量測例外不能殺死 rAF 迴圈：舊版迴圈一死，全屏表面永遠
+      // 不送 show，原生停在迷你 owner 優先權 0 的死狀態。
+      onScreen = true;
+    }
     if (!onScreen && !pageHidden.value) {
       // Cover off screen / display:none ancestor (sheet closed,
       // hidden stage): drop to a slow recheck instead of stopping
@@ -415,7 +437,7 @@ watch(nativeVisible, () => {
   startLoop();
 }, { flush: 'post' });
 watch(
-  () => [props.src, props.active, props.backdrop, props.backdropColors?.join(','), props.priority],
+  () => [props.src, props.active, props.backdrop, props.backdropColors?.join(','), props.priority, props.claim],
   (next, prev) => {
     // Returning to this surface (sheet reopened, rotation back,
     // lyrics -> cover) retries a previously failed source at once

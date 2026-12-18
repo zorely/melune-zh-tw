@@ -47,8 +47,8 @@ async function openUrl(url: string) {
 async function copyDiagnostics() {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown';
   const info = [
-    `App: MIYIN Desktop v${appVersion.value}`,
-    `Author: @${APP_AUTHOR} (https://melune.eu.cc)`,
+    `App: Miyin Desktop v${appVersion.value}`,
+    `Author: @${APP_AUTHOR} (https://github.com/zorely/melune-zh-tw)`,
     `Channel: ${settings.updateChannel} (${settings.updateMirrorMode})`,
     `Theme: ${settings.appearance} / ${settings.accentMode} / Scale ${settings.desktopUiScale}%`,
     `Quality: ${settings.quality} / EQ: ${settings.eqPreset}`,
@@ -167,7 +167,7 @@ async function copyDiagnostics() {
             <div
               class="w-12 h-12 rounded-2xl am-accent-bg text-[var(--accent-fg)] text-[16px] font-black tracking-tight flex items-center justify-center shrink-0 shadow-[0_10px_22px_color-mix(in_srgb,var(--accent)_34%,transparent)]"
             >
-              HX
+              迷
             </div>
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2 flex-wrap">
@@ -189,14 +189,14 @@ async function copyDiagnostics() {
               type="button"
               class="dt-liquid-card dt-liquid-card-interactive dt-spring-press h-9.5 px-3.5 rounded-xl flex items-center justify-between gap-2.5 text-left cursor-pointer"
               data-about-link-website
-              @click="openUrl('https://melune.eu.cc')"
+              @click="openUrl('https://github.com/zorely/melune-zh-tw')"
             >
               <span class="flex items-center gap-2.5 min-w-0 text-[12.5px] font-semibold text-[var(--text-primary)]">
                 <Icon :icon="iconWorld" class="w-4 h-4 am-accent-text shrink-0" />
                 <span class="whitespace-nowrap">{{ t('about.websiteLabel') }}</span>
               </span>
               <span class="flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-tertiary)] shrink-0">
-                <span>melune.eu.cc</span>
+                <span>zorely/melune-zh-tw</span>
                 <Icon :icon="iconExternalLink" class="w-3.5 h-3.5" />
               </span>
             </button>
@@ -221,14 +221,14 @@ async function copyDiagnostics() {
               type="button"
               class="dt-liquid-card dt-liquid-card-interactive dt-spring-press h-9.5 px-3.5 rounded-xl flex items-center justify-between gap-2.5 text-left cursor-pointer"
               data-about-link-plugins
-              @click="openUrl('https://github.com/HaydenXue/melune-plugins')"
+              @click="openUrl('https://github.com/zorely/melune-zh-tw')"
             >
               <span class="flex items-center gap-2.5 min-w-0 text-[12.5px] font-semibold text-[var(--text-primary)]">
                 <Icon :icon="iconSparkles" class="w-4 h-4 am-accent-text shrink-0" />
                 <span class="whitespace-nowrap">{{ t('about.pluginRepoLabel') }}</span>
               </span>
               <span class="flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-tertiary)] shrink-0">
-                <span>melune-plugins</span>
+                <span>zorely/melune-zh-tw</span>
                 <Icon :icon="iconExternalLink" class="w-3.5 h-3.5" />
               </span>
             </button>
@@ -244,7 +244,7 @@ async function copyDiagnostics() {
                 <span class="whitespace-nowrap">{{ t('about.repoTitle') }}</span>
               </span>
               <span class="flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-tertiary)] shrink-0">
-                <span>HaydenXue/puretone · ★ Star</span>
+                <span>zorely/melune-zh-tw · ★ Star</span>
                 <Icon :icon="iconExternalLink" class="w-3.5 h-3.5" />
               </span>
             </button>
@@ -271,7 +271,7 @@ async function copyDiagnostics() {
           </span>
           <div>
             <div class="text-[13.5px] font-semibold text-[var(--text-primary)]">喜歡迷音？去 GitHub 點顆 Star 支援開源</div>
-            <div class="text-[11.5px] text-[var(--text-secondary)]">完全免費無廣告 · HaydenXue/puretone</div>
+            <div class="text-[11.5px] text-[var(--text-secondary)]">完全免費無廣告 · zorely/melune-zh-tw</div>
           </div>
         </div>
         <span class="px-3 h-7 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] text-[11.5px] font-semibold inline-flex items-center gap-1 shrink-0">

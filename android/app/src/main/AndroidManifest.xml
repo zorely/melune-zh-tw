@@ -172,7 +172,7 @@
             android:name=".overlay.DesktopLyricsUnlockReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="tw.zorely.miyin.ACTION_UNLOCK_DESKTOP_LYRICS" />
+                <action android:name="com.meinmusic.ACTION_UNLOCK_DESKTOP_LYRICS" />
             </intent-filter>
         </receiver>
 

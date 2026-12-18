@@ -6,13 +6,12 @@ export type { UpdateChannel };
 
 export type UpdatePlatform = 'android' | 'desktop';
 
-// zh-TW fork: update checks point at this fork so upstream releases cannot overwrite the Traditional Chinese build.
-// Upstream project: https://github.com/HaydenXue/puretone (author Hayden Xue, GPL-3.0).
+// 迷音 · MIYIN：更新檢查指向迷音自己的倉庫。
 export const APP_REPO = 'zorely/melune-zh-tw';
 export const APP_REPO_URL = `https://github.com/${APP_REPO}`;
 export const APP_RELEASES_URL = `${APP_REPO_URL}/releases`;
-export const APP_AUTHOR = 'HaydenXue';
-export const FALLBACK_APP_VERSION = '2.8.3';
+export const APP_AUTHOR = 'zorely';
+export const FALLBACK_APP_VERSION = '1.0.0';
 
 const LAST_CHECK_KEY = 'update.lastCheckAt.v1';
 const SKIPPED_VERSION_KEY = 'update.skippedVersion.v1';
@@ -449,7 +448,7 @@ export async function checkForAppUpdate(
         url: ep.url,
         headers: {
           Accept: ep.kind === 'manifest' ? 'application/json' : 'application/vnd.github+json',
-          'User-Agent': platform === 'desktop' ? `MELUNE-Desktop/${currentVersion}` : `MELUNE-Android/${currentVersion}`,
+          'User-Agent': platform === 'desktop' ? `Miyin-Desktop/${currentVersion}` : `Miyin-Android/${currentVersion}`,
           'Cache-Control': 'no-cache',
         },
         connectTimeoutMs: 4500,

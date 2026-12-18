@@ -172,6 +172,50 @@ object MotionCover {
         else -> 2 // webm
     }
 
+    // --- Surface-claim registry arbitration (v2.8.4) -----------------
+    // Mirrors electMotionCoverOwner in utils/motionCover.ts. The old
+    // single-owner state deadlocked on device: the mini player
+    // (48x48, priority 50) hid under the sheet, which zeroed the
+    // priority and paused playback while the owner field still named
+    // the mini surface; if the fullscreen surface's show was delayed
+    // by measurement/obscured checks, nothing was ever promoted and
+    // diagnostics sat at "owner mini, priority 0, paused, loading".
+    // Now every visible surface registers a claim and the highest
+    // priority claim is always elected; when the owner leaves, the
+    // next claim is promoted immediately and playback continues.
+
+    data class SurfaceClaim(
+        val owner: String,
+        val priority: Int,
+        val visible: Boolean,
+        val active: Boolean,
+        val seq: Long,
+    )
+
+    /** Highest-priority visible claim; ties go to the latest claim. */
+    fun electOwner(claims: Collection<SurfaceClaim>): SurfaceClaim? =
+        claims
+            .filter { it.visible && it.owner.isNotEmpty() }
+            .maxWithOrNull(compareBy<SurfaceClaim>({ it.priority }, { it.seq }))
+
+    // --- Load watchdog (v2.8.4) --------------------------------------
+    // A 35MB-class fMP4 that stalls before the first frame (surface
+    // not ready, decoder contention, moov-at-end seek) used to sit
+    // in BUFFERING forever with no error. Retry prepare once, then
+    // fail explicitly (LOAD_TIMEOUT) so the static cover returns.
+
+    const val LOAD_RETRY_MS = 6000L
+    const val LOAD_TIMEOUT_MS = 14000L
+
+    enum class LoadAction { WAIT, RETRY, FAIL }
+
+    fun loadAction(elapsedMs: Long, firstFrameRendered: Boolean, retries: Int): LoadAction {
+        if (firstFrameRendered || elapsedMs < 0L) return LoadAction.WAIT
+        if (elapsedMs >= LOAD_TIMEOUT_MS) return LoadAction.FAIL
+        if (elapsedMs >= LOAD_RETRY_MS && retries < 1) return LoadAction.RETRY
+        return LoadAction.WAIT
+    }
+
     /**
      * Track-selection size cap for a cover rect. The cap is floored at
      * 1080x1080 so a small square/mini rect never excludes the only

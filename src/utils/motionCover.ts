@@ -175,3 +175,89 @@ export function tallCoverExtensionLayout(
     blurOpaqueFromPx: (viewportWidthPx * 4) / 3 + 24,
   };
 }
+
+/**
+ * 表面仲裁登記表（v2.8.4，真機根因修正）：舊仲裁只記「目前 owner」
+ * 一個狀態，迷你播放器（48×48、優先權 50）被全屏蓋住後 hide 把
+ * 優先權歸零、播放暫停，但 owner 欄位還留著迷你；全屏表面若因
+ * 量測／遮擋判定一時沒送 show，原生就停在「迷你 owner、優先權 0、
+ * 已暫停、載入中」的死狀態，沒有任何表面被推舉接管。
+ * 新仲裁登記每個可見表面的 claim，永遠推舉優先權最高者；
+ * owner 退場（hide／release／被蓋住）立即由次高表面接管並起播，
+ * 迷你先佔 → 沉浸接管 → 退回迷你全程不暫停、不重建播放器。
+ * 原生 MotionCover.kt 同步同一套規則。
+ */
+export interface MotionCoverClaim {
+  owner: string;
+  priority: number;
+  visible: boolean;
+  active: boolean;
+  /** 登記序號：同優先權時最後登記的可見表面勝出。 */
+  seq: number;
+}
+
+/** 推舉目前應持有共享 overlay 的表面；無可見 claim 時回 null。 */
+export function electMotionCoverOwner(
+  claims: readonly MotionCoverClaim[],
+): MotionCoverClaim | null {
+  let best: MotionCoverClaim | null = null;
+  for (const claim of claims) {
+    if (!claim.visible || !claim.owner) continue;
+    if (
+      !best ||
+      claim.priority > best.priority ||
+      (claim.priority === best.priority && claim.seq > best.seq)
+    ) {
+      best = claim;
+    }
+  }
+  return best;
+}
+
+/**
+ * 載入看門狗（v2.8.4）：35MB 級 fMP4 若起播卡住（surface 未就緒、
+ * 解碼器被佔、moov 在檔尾需 seek），舊版永遠「載入中」且無錯誤。
+ * 首幀逾時先自動重試一次（重新 prepare＋重綁 surface），再逾時
+ * 明確失敗退回靜態封面，診斷寫明 LOAD_TIMEOUT，不無限載入。
+ */
+export const MOTION_COVER_LOAD_RETRY_MS = 6000;
+export const MOTION_COVER_LOAD_TIMEOUT_MS = 14000;
+
+export type MotionCoverLoadAction = 'wait' | 'retry' | 'fail';
+
+export function motionCoverLoadAction(
+  elapsedMs: number,
+  firstFrameRendered: boolean,
+  retries: number,
+): MotionCoverLoadAction {
+  if (firstFrameRendered || elapsedMs < 0) return 'wait';
+  if (elapsedMs >= MOTION_COVER_LOAD_TIMEOUT_MS) return 'fail';
+  if (elapsedMs >= MOTION_COVER_LOAD_RETRY_MS && retries < 1) return 'retry';
+  return 'wait';
+}
+
+/**
+ * Craft Anything 分析參數（學版面參數獨立實作，v2.8.4 套用）：
+ * 封面與控制區重疊融合 150dp、主色漸層四階 alpha、控制區佔屏高
+ * 約 34.5%、歌詞 24sp／行距 32dp／非高亮縮放 0.98、徽章文字
+ * 11sp／圖標 16dp、迷你播放器高 59dp／縮圖 41dp、sheet 圓角
+ * 16dp、專輯頁 uber 比例 3.2／底部漸層 150dp／標題 32sp／
+ * 播放鈕 36dp。CSS 與測試共用這組常數，避免各處寫死漂移。
+ */
+export const CRAFT_PLAYER_PARAMS = {
+  coverControlOverlapPx: 150,
+  vibrantAlphas: [0.94, 0.45, 0.18, 0.08],
+  controlsHeightPercent: 0.345,
+  lyricsFontPx: 24,
+  lyricsLineHeightPx: 32,
+  lyricsInactiveScale: 0.98,
+  badgeTextPx: 11,
+  badgeIconPx: 16,
+  miniPlayerHeightPx: 59,
+  miniThumbPx: 41,
+  sheetCornerRadiusPx: 16,
+  albumUberRatio: 3.2,
+  albumGradientPx: 150,
+  albumTitlePx: 32,
+  albumPlayButtonPx: 36,
+} as const;

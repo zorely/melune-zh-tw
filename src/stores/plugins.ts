@@ -99,7 +99,9 @@ export interface PluginUpdateCandidate {
 export function migrateLegacyGithubPluginUrl(url: string): string {
   if (!url) return url;
   return url
-    .replace(/github\.com\/xhd2005\/melune-plugins/gi, `github.com/${DEFAULT_PLUGIN_REGISTRY_REPO}`)
+    .replace(/github\.com\/(?:xhd2005|HaydenXue)\/melune-plugins/gi, `github.com/${DEFAULT_PLUGIN_REGISTRY_REPO}`)
+    .replace(/raw\.githubusercontent\.com\/HaydenXue\/melune-plugins/gi, `raw.githubusercontent.com/${DEFAULT_PLUGIN_REGISTRY_REPO}`)
+    .replace(/jsdelivr\.net\/gh\/HaydenXue\/melune-plugins/gi, `jsdelivr.net/gh/${DEFAULT_PLUGIN_REGISTRY_REPO}`)
     .replace(/raw\.githubusercontent\.com\/xhd2005\/melune-plugins/gi, `raw.githubusercontent.com/${DEFAULT_PLUGIN_REGISTRY_REPO}`)
     .replace(/jsdelivr\.net\/gh\/xhd2005\/melune-plugins/gi, `jsdelivr.net/gh/${DEFAULT_PLUGIN_REGISTRY_REPO}`)
     .replace(new RegExp(LEGACY_PLUGIN_REGISTRY_REPO, 'gi'), DEFAULT_PLUGIN_REGISTRY_REPO);
@@ -113,7 +115,7 @@ export function isDefaultRegistryEntry(reg: Pick<SavedPluginRegistry, 'id' | 'ur
     reg.id === 'haydenxue-melune-desktop-plugins' ||
     reg.id === 'xhd2005-melune-desktop-plugins' ||
     normalizedUrl === DEFAULT_PLUGIN_REGISTRY_URL ||
-    normalizedUrl.endsWith('/HaydenXue/melune-plugins/main/melune-desktop-registry.json')
+    normalizedUrl.endsWith('/melune-desktop-registry.json')
   );
 }
 

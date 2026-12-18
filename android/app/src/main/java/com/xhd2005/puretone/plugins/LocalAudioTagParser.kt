@@ -1153,33 +1153,61 @@ object LocalAudioTagParser {
                 // Type-only match: apID/ownr values are never read out.
                 type in ITUNES_PURCHASE_ATOMS -> purchase = true
                 type == "----" -> {
-                    // Freeform mean/name only; iTunSMPB etc. prove nothing.
+                    // Freeform name/value only; iTunSMPB etc. prove nothing.
+                    // ADM requires an explicit marker phrase in the name or
+                    // the data value — purchase atoms alone never imply ADM,
+                    // and no public file-side atom distinguishes a plain
+                    // iTunes purchase from an Apple Digital Master purchase.
                     var sub = pos + 8
-                    var name = ""
+                    var markerText = ""
                     while (sub + 8 <= atomEnd) {
                         val subSize = readBigEndianInt(bytes, sub).toLong() and 0xFFFFFFFFL
                         val subType = String(bytes, sub + 4, 4, StandardCharsets.ISO_8859_1)
                         if (subSize < 8L) break
                         val subEnd = minOf(atomEnd.toLong(), sub + subSize).toInt()
-                        if (subType == "name" && sub + 16 <= subEnd) {
-                            name = String(bytes, sub + 16, subEnd - (sub + 16), StandardCharsets.UTF_8)
-                                .lowercase()
+                        if ((subType == "name" || subType == "data") && sub + 16 <= subEnd) {
+                            markerText += " " + String(
+                                bytes, sub + 16, subEnd - (sub + 16), StandardCharsets.UTF_8,
+                            ).lowercase()
                         }
                         sub = (sub + subSize).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                     }
-                    val squashed = name.filter { it.isLetterOrDigit() }
-                    if (squashed.contains("appledigitalmaster") ||
-                        squashed.contains("masteredforitunes") ||
-                        squashed.contains("ismasteredforitunes")
-                    ) {
-                        adm = true
-                    }
+                    if (containsAdmMarker(markerText)) adm = true
+                }
+                // \u00A9too encoder text carrying an explicit ADM phrase.
+                type == "\u00A9too" -> {
+                    val encoderText = readIlstDataText(bytes, pos + 8, atomEnd)
+                    if (containsAdmMarker(encoderText)) adm = true
                 }
             }
             pos = (pos + size32).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             if (size32 >= (end - start).toLong()) break
         }
         return Mp4AudioProbe(isItunesPurchase = purchase, isAppleDigitalMaster = adm)
+    }
+
+    /** Explicit Apple Digital Master marker phrases only (squashed compare). */
+    private fun containsAdmMarker(text: String): Boolean {
+        val squashed = text.lowercase().filter { it.isLetterOrDigit() }
+        return squashed.contains("appledigitalmaster") ||
+            squashed.contains("masteredforitunes") ||
+            squashed.contains("ismasteredforitunes")
+    }
+
+    /** Text of the first 'data' sub-atom inside an ilst item, or "". */
+    private fun readIlstDataText(bytes: ByteArray, start: Int, end: Int): String {
+        var sub = start
+        while (sub + 8 <= end) {
+            val subSize = readBigEndianInt(bytes, sub).toLong() and 0xFFFFFFFFL
+            val subType = String(bytes, sub + 4, 4, StandardCharsets.ISO_8859_1)
+            if (subSize < 8L) break
+            val subEnd = minOf(end.toLong(), sub + subSize).toInt()
+            if (subType == "data" && sub + 16 <= subEnd) {
+                return String(bytes, sub + 16, subEnd - (sub + 16), StandardCharsets.UTF_8)
+            }
+            sub = (sub + subSize).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
+        return ""
     }
 
     /** WAV (RIFF, little-endian sizes) / AIFF (FORM, big-endian sizes) 'id3 ' chunk. */

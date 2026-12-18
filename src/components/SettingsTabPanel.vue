@@ -38,6 +38,7 @@ import {
   type AudioCacheLimitMb,
   type DesktopLyricsColorPreset,
   type DesktopLyricsStyle,
+  type FluidThemeMode,
   type KeepScreenOnMode,
   type LandscapeStageMode,
   type LiquidGlassPreset,
@@ -267,10 +268,20 @@ const effectiveLyricRenderMode = computed<LyricRenderMode>({
 const lyricsSummaryBadge = computed(() => {
   const modeLabel =
     effectiveLyricRenderMode.value === 'line' ? t('settings.lyricModeLine') : t('settings.lyricModeKaraoke');
-  const sizeFound = lyricSizeOptions.value.find((o) => o.id === settings.lyricFontSize);
-  const sizeLabel = sizeFound?.label || t('settings.lyricSize.standard');
-  return `${modeLabel} · ${sizeLabel}`;
+  return `${modeLabel} · ${settings.lyricFontSizePx}`;
 });
+
+// v2.8.1 播放介面設定
+const fluidThemeOptions = computed<Array<{ id: FluidThemeMode; label: string }>>(() => [
+  { id: 'light', label: t('settings.fluidThemeLight') },
+  { id: 'dark', label: t('settings.fluidThemeDark') },
+  { id: 'system', label: t('settings.fluidThemeSystem') },
+]);
+
+function onLyricFontPxInput(event: Event) {
+  const value = Number((event.target as HTMLInputElement).value);
+  settings.setLyricFontSizePx(value);
+}
 
 const landscapeDefaultModeOptions = computed<Array<{ id: LandscapeStageMode; label: string }>>(() => {
   const list: Array<{ id: LandscapeStageMode; label: string }> = [];
@@ -1347,6 +1358,127 @@ async function handleCopyDiagnostics() {
     </div>
   </section>
 
+  <!-- Group: 播放介面 (v2.8.1 歌詞字級/置中、流光主題、隱藏狀態欄) -->
+  <section class="space-y-2" data-settings-player-ui>
+    <div class="st-group-head">
+      <span class="st-group-dot st-tone-indigo">
+        <Icon :icon="iconSparkles" class="w-3.5 h-3.5" />
+      </span>
+      <span class="st-group-title">{{ t('settings.playerUiGroup') }}</span>
+    </div>
+
+    <div class="st-card divide-y divide-[var(--hairline)]">
+      <!-- 歌詞字級滑桿（帶數字，即時生效） -->
+      <div class="px-4 py-3.5 space-y-2.5" data-lyric-font-px-setting>
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-[14px] font-medium text-[var(--text-primary)] leading-snug">
+              {{ t('settings.lyricFontPx') }}
+            </div>
+            <div class="text-[11px] text-[var(--text-secondary)] leading-snug mt-0.5">
+              {{ t('settings.lyricFontPxSub') }}
+            </div>
+          </div>
+          <span
+            class="px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] text-[13px] font-bold tabular-nums text-[var(--text-primary)] shrink-0"
+            data-lyric-font-px-value
+          >
+            {{ settings.lyricFontSizePx }}
+          </span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="text-[11px] text-[var(--text-tertiary)] tabular-nums shrink-0">16</span>
+          <input
+            type="range"
+            min="16"
+            max="36"
+            step="1"
+            :value="settings.lyricFontSizePx"
+            class="st-range flex-1"
+            :aria-label="t('settings.lyricFontPx')"
+            data-lyric-font-px-slider
+            @input="onLyricFontPxInput"
+          />
+          <span class="text-[11px] text-[var(--text-tertiary)] tabular-nums shrink-0">36</span>
+        </div>
+        <p
+          class="text-center font-bold text-[var(--text-primary)] leading-snug m-0 transition-[font-size] duration-150"
+          :style="{ fontSize: `${settings.lyricFontSizePx}px` }"
+          data-lyric-font-px-preview
+        >
+          {{ t('settings.lyricFontPx') }}
+        </p>
+      </div>
+
+      <!-- 歌詞置中對齊 -->
+      <label class="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer" data-lyric-centered-setting>
+        <div class="min-w-0">
+          <div class="text-[14px] font-medium text-[var(--text-primary)] leading-snug">
+            {{ t('settings.lyricCentered') }}
+          </div>
+          <div class="text-[11px] text-[var(--text-secondary)] leading-snug mt-0.5">
+            {{ t('settings.lyricCenteredSub') }}
+          </div>
+        </div>
+        <input
+          v-model="settings.lyricCentered"
+          type="checkbox"
+          class="ios-switch shrink-0"
+          data-lyric-centered-toggle
+        />
+      </label>
+
+      <!-- 流光主題三選 -->
+      <div class="px-4 py-3.5 space-y-2.5" data-fluid-theme-setting>
+        <div class="min-w-0">
+          <div class="text-[14px] font-medium text-[var(--text-primary)] leading-snug">
+            {{ t('settings.fluidTheme') }}
+          </div>
+          <div class="text-[11px] text-[var(--text-secondary)] leading-snug mt-0.5">
+            {{ t('settings.fluidThemeSub') }}
+          </div>
+        </div>
+        <SegmentedControl v-model="settings.fluidThemeMode" :options="fluidThemeOptions" />
+      </div>
+
+      <!-- 動態流光開關 -->
+      <label class="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer" data-fluid-dynamic-setting>
+        <div class="min-w-0">
+          <div class="text-[14px] font-medium text-[var(--text-primary)] leading-snug">
+            {{ t('settings.fluidDynamic') }}
+          </div>
+          <div class="text-[11px] text-[var(--text-secondary)] leading-snug mt-0.5">
+            {{ t('settings.fluidDynamicSub') }}
+          </div>
+        </div>
+        <input
+          v-model="settings.fluidDynamicEnabled"
+          type="checkbox"
+          class="ios-switch shrink-0"
+          data-fluid-dynamic-toggle
+        />
+      </label>
+
+      <!-- 播放時隱藏狀態欄 -->
+      <label class="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer" data-hide-status-bar-setting>
+        <div class="min-w-0">
+          <div class="text-[14px] font-medium text-[var(--text-primary)] leading-snug">
+            {{ t('settings.hideStatusBar') }}
+          </div>
+          <div class="text-[11px] text-[var(--text-secondary)] leading-snug mt-0.5">
+            {{ t('settings.hideStatusBarSub') }}
+          </div>
+        </div>
+        <input
+          v-model="settings.hideStatusBarInPlayer"
+          type="checkbox"
+          class="ios-switch shrink-0"
+          data-hide-status-bar-toggle
+        />
+      </label>
+    </div>
+  </section>
+
   <!-- Group: 曲庫管理 (v2.6 Local Library Management & Annual Report) -->
   <section class="space-y-2" data-settings-library>
     <div class="st-group-head">
@@ -2286,6 +2418,44 @@ async function handleCopyDiagnostics() {
 
 .dark .st-glass-bloom-c {
   background: radial-gradient(circle, rgba(45, 212, 191, 0.48) 0%, rgba(45, 212, 191, 0) 70%);
+}
+
+/* v2.8.1 歌詞字級滑桿 */
+.st-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+}
+.st-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+}
+.st-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 0.5px solid var(--hairline);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+.st-range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+}
+.st-range::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 0.5px solid var(--hairline);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
 }
 
 .st-glass-fluid-dock {

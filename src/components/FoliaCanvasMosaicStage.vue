@@ -15,9 +15,11 @@ import {
   computeActiveLineSweepRatio,
   computeCenteredHeroCamera,
   computeFolia2DLayout,
+  computeFoliaHeroPanelRect,
   computeMosaicSpriteCapacity,
   computeVisibleFoliaCells,
   computeZoomedFoliaCamera,
+  foliaHeroLyricFontPx,
   hitTestFoliaCanvasPoint,
   resolveFoliaTileSize,
   type Folia2DLayout,
@@ -480,34 +482,50 @@ function recenterCamera(smooth = true) {
   }
 }
 
-function drawPlayIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number, playing: boolean) {
+function drawPlayIcon(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  playing: boolean,
+  scale = 1,
+) {
   ctx.fillStyle = '#ffffff';
   if (playing) {
-    ctx.fillRect(cx - 4.5, cy - 5.5, 3, 11);
-    ctx.fillRect(cx + 1.5, cy - 5.5, 3, 11);
+    ctx.fillRect(cx - 4.5 * scale, cy - 5.5 * scale, 3 * scale, 11 * scale);
+    ctx.fillRect(cx + 1.5 * scale, cy - 5.5 * scale, 3 * scale, 11 * scale);
   } else {
     ctx.beginPath();
-    ctx.moveTo(cx - 4, cy - 6);
-    ctx.lineTo(cx + 6, cy);
-    ctx.lineTo(cx - 4, cy + 6);
+    ctx.moveTo(cx - 4 * scale, cy - 6 * scale);
+    ctx.lineTo(cx + 6 * scale, cy);
+    ctx.lineTo(cx - 4 * scale, cy + 6 * scale);
     ctx.closePath();
     ctx.fill();
   }
 }
 
-function drawPrevNextIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number, isNext: boolean) {
+function drawPrevNextIcon(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  isNext: boolean,
+  scale = 1,
+) {
   ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
   const dir = isNext ? 1 : -1;
   ctx.beginPath();
-  ctx.moveTo(cx - 5 * dir, cy - 4.5);
-  ctx.lineTo(cx + 3 * dir, cy);
-  ctx.lineTo(cx - 5 * dir, cy + 4.5);
+  ctx.moveTo(cx - 5 * scale * dir, cy - 4.5 * scale);
+  ctx.lineTo(cx + 3 * scale * dir, cy);
+  ctx.lineTo(cx - 5 * scale * dir, cy + 4.5 * scale);
   ctx.closePath();
   ctx.fill();
-  ctx.fillRect(cx + (dir > 0 ? 3.5 : -5.5), cy - 4.5, 2, 9);
+  ctx.fillRect(cx + (dir > 0 ? 3.5 * scale : -5.5 * scale), cy - 4.5 * scale, 2 * scale, 9 * scale);
 }
 
-function drawPlayModeBadge(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
+function drawPlayModeBadge(ctx: CanvasRenderingContext2D, cx: number, cy: number, scale = 1) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.translate(-cx, -cy);
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
@@ -524,11 +542,13 @@ function drawPlayModeBadge(ctx: CanvasRenderingContext2D, cx: number, cy: number
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('1', cx, cy + 0.5);
+    ctx.restore();
     return;
   } else {
     ctx.arc(cx, cy, 4.5, 0.25, Math.PI * 1.85);
   }
   ctx.stroke();
+  ctx.restore();
 }
 
 function renderCanvasFrame() {
@@ -704,12 +724,17 @@ function renderCanvasFrame() {
     }
   }
 
-  // 2. Render center 2x2 Now-Playing Hero Card (zero SaveLayer black-hole bug!)
+  // 2. Render center Now-Playing lyric panel (v2.8.1 enlarged from the
+  // 2x2 hero: wider + taller, wall still visible around it; desktop
+  // clean-hero mode keeps the flush square artwork).
   const h = layout.hero;
-  const hx = h.x * z + camX;
-  const hy = h.y * z + camY;
-  const hw = h.width * z;
-  const hh = h.height * z;
+  const panel = props.cleanHeroMode
+    ? { x: h.x * z + camX, y: h.y * z + camY, width: h.width * z, height: h.height * z }
+    : computeFoliaHeroPanelRect(layout, camX, camY, viewportW, viewportH, z);
+  const hx = panel.x;
+  const hy = panel.y;
+  const hw = panel.width;
+  const hh = panel.height;
   hitControls = [];
 
   if (hx + hw >= -24 && hx <= viewportW + 24 && hy + hh >= -24 && hy <= viewportH + 24) {
@@ -775,18 +800,18 @@ function renderCanvasFrame() {
     // Top metadata (track title + artist)
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.font = `700 ${Math.round(Math.max(12, hw * 0.056))}px ${SYSTEM_FONT}`;
+    ctx.font = `700 ${Math.round(Math.max(15, Math.min(24, hw * 0.05)))}px ${SYSTEM_FONT}`;
     ctx.fillStyle = '#ffffff';
     const titleLines = wrapCanvasText(ctx, player.displayTextOf(h.song.title), innerW, 1);
     if (titleLines[0]) {
       ctx.fillText(titleLines[0], hx + pad, hy + pad);
     }
 
-    ctx.font = `500 ${Math.round(Math.max(10.5, hw * 0.044))}px ${SYSTEM_FONT}`;
+    ctx.font = `500 ${Math.round(Math.max(12.5, Math.min(18, hw * 0.038)))}px ${SYSTEM_FONT}`;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
     const artistLines = wrapCanvasText(ctx, player.displayTextOf(h.song.artist || ''), innerW, 1);
     if (artistLines[0]) {
-      ctx.fillText(artistLines[0], hx + pad, hy + pad + Math.round(hw * 0.075));
+      ctx.fillText(artistLines[0], hx + pad, hy + pad + Math.round(Math.max(24, hw * 0.062)));
     }
 
     // Center Folia Lyrics Block
@@ -804,8 +829,9 @@ function renderCanvasFrame() {
     const activeLine = activeIdx >= 0 ? lines[activeIdx] : null;
     const nextLine = activeIdx >= 0 && activeIdx + 1 < lines.length ? lines[activeIdx + 1] : null;
 
-    const lyricTop = hy + Math.round(hh * 0.34);
-    const lyricFontPx = Math.round(Math.max(16, Math.min(24, hw * 0.088)));
+    const lyricTop = hy + Math.round(hh * 0.32);
+    // v2.8.1:面板歌詞字級吃設定滑桿值並放大（見 foliaHeroLyricFontPx）
+    const lyricFontPx = foliaHeroLyricFontPx(hw, hh, settings.lyricFontSizePx);
     const lyricLineH = Math.round(lyricFontPx * 1.28);
     ctx.font = `800 ${lyricFontPx}px ${SYSTEM_FONT}`;
 
@@ -887,40 +913,42 @@ function renderCanvasFrame() {
       });
     }
 
-    // Bottom minimalist transport bar & progress scrubber
-    const footerH = 38;
-    const footerY = hy + hh - footerH - 4;
-    const btnY = footerY + 14;
-    const stepX = 28;
-    const startX = hx + pad + 10;
+    // Bottom transport bar & progress scrubber (v2.8.1 enlarged panel:
+    // bigger hit targets, icons scaled up, clock readable)
+    const footerH = 54;
+    const footerY = hy + hh - footerH - 6;
+    const btnY = footerY + 20;
+    const stepX = 44;
+    const startX = hx + pad + 14;
+    const iconScale = 1.45;
 
-    drawPlayIcon(ctx, startX, btnY, player.isPlaying);
-    hitControls.push({ id: 'play', x: startX - 14, y: footerY, w: 28, h: 30 });
+    drawPlayIcon(ctx, startX, btnY, player.isPlaying, iconScale);
+    hitControls.push({ id: 'play', x: startX - 20, y: footerY, w: 40, h: 42 });
 
-    drawPrevNextIcon(ctx, startX + stepX, btnY, false);
-    hitControls.push({ id: 'prev', x: startX + stepX - 14, y: footerY, w: 28, h: 30 });
+    drawPrevNextIcon(ctx, startX + stepX, btnY, false, iconScale);
+    hitControls.push({ id: 'prev', x: startX + stepX - 20, y: footerY, w: 40, h: 42 });
 
-    drawPlayModeBadge(ctx, startX + stepX * 2, btnY);
-    hitControls.push({ id: 'mode', x: startX + stepX * 2 - 14, y: footerY, w: 28, h: 30 });
+    drawPlayModeBadge(ctx, startX + stepX * 2, btnY, iconScale);
+    hitControls.push({ id: 'mode', x: startX + stepX * 2 - 20, y: footerY, w: 40, h: 42 });
 
-    drawPrevNextIcon(ctx, startX + stepX * 3, btnY, true);
-    hitControls.push({ id: 'next', x: startX + stepX * 3 - 14, y: footerY, w: 28, h: 30 });
+    drawPrevNextIcon(ctx, startX + stepX * 3, btnY, true, iconScale);
+    hitControls.push({ id: 'next', x: startX + stepX * 3 - 20, y: footerY, w: 40, h: 42 });
 
     const clockText = `${formatClock(nowMs)} / ${formatClock(player.durationMs)}`;
-    ctx.font = `600 10px ${SYSTEM_FONT}`;
+    ctx.font = `600 13.5px ${SYSTEM_FONT}`;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
     ctx.fillText(clockText, hx + hw - pad, btnY);
 
     // Thin interactive scrubber along bottom edge of hero card
-    const barY = hy + hh - 7;
+    const barY = hy + hh - 9;
     const ratio = player.durationMs > 0 ? Math.max(0, Math.min(1, nowMs / player.durationMs)) : 0;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.20)';
-    ctx.fillRect(hx + pad, barY, innerW, 2.5);
+    ctx.fillRect(hx + pad, barY, innerW, 3.5);
     ctx.fillStyle = rimGlow ? player.palette.accentLight || '#ff5d7d' : '#ffffff';
-    ctx.fillRect(hx + pad, barY, innerW * ratio, 2.5);
-    hitControls.push({ id: 'scrub', x: hx + pad, y: barY - 10, w: innerW, h: 18 });
+    ctx.fillRect(hx + pad, barY, innerW * ratio, 3.5);
+    hitControls.push({ id: 'scrub', x: hx + pad, y: barY - 12, w: innerW, h: 22 });
     } // close !props.cleanHeroMode embedded hero HUD
 
     ctx.restore();
@@ -1178,6 +1206,13 @@ function handlePointerUp(e: PointerEvent) {
     }
   }
 
+  // Enlarged lyric panel (v2.8.1) swallows taps over the wall behind it.
+  if (cachedLayout && !props.cleanHeroMode) {
+    const panel = computeFoliaHeroPanelRect(cachedLayout, camX, camY, viewportW, viewportH, camZoom);
+    if (pt.x >= panel.x && pt.x <= panel.x + panel.width && pt.y >= panel.y && pt.y <= panel.y + panel.height) {
+      return;
+    }
+  }
   const hit = hitTestFoliaCanvasPoint(cachedLayout, camX, camY, pt.x, pt.y, camZoom);
   if (hit?.kind === 'tile') {
     echoSystem.haptic('medium');
@@ -1267,6 +1302,7 @@ watch(
   () => [
     player.isPlaying,
     player.lyrics.lines.length,
+    settings.lyricFontSizePx,
     props.displayedCoverUrl,
     settings.showTranslation,
     props.stageOptions?.showTileCaptions,

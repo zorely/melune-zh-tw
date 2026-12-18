@@ -413,3 +413,49 @@ export function resolveFoliaTileSize(viewportW: number, viewportH: number): numb
   }
   return Math.max(92, Math.min(138, Math.round((minDim - 44) / 2.25)));
 }
+
+/**
+ * v2.8.1 中央歌詞面板矩形：以 2x2 hero 為中心放大寬高
+ * （寬約 1.55 倍、高約 1.18 倍），並夾在視窗邊距內，
+ * 封面牆背景仍保留在面板四周。回傳螢幕座標（已含 camera / zoom）。
+ */
+export function computeFoliaHeroPanelRect(
+  layout: Folia2DLayout,
+  camX: number,
+  camY: number,
+  viewportW: number,
+  viewportH: number,
+  zoom = 1,
+): { x: number; y: number; width: number; height: number } {
+  const z = clampFoliaZoom(zoom);
+  const h = layout.hero;
+  const heroW = h.width * z;
+  const heroH = h.height * z;
+  const centerX = (h.x + h.width / 2) * z + camX;
+  const centerY = (h.y + h.height / 2) * z + camY;
+  const margin = 14;
+  const width = Math.max(
+    heroW,
+    Math.min(heroW * 1.55, viewportW * 0.66, Math.max(240, viewportW - margin * 2)),
+  );
+  const height = Math.max(
+    heroH,
+    Math.min(heroH * 1.18, viewportH * 0.9, Math.max(240, viewportH - margin * 2)),
+  );
+  const x = Math.max(margin, Math.min(viewportW - margin - width, centerX - width / 2));
+  const y = Math.max(margin, Math.min(viewportH - margin - height, centerY - height / 2));
+  return { x, y, width, height };
+}
+
+/** 歌詞面板字級：吃設定 px 並放大，依面板寬高夾住上限。 */
+export function foliaHeroLyricFontPx(
+  panelWidth: number,
+  panelHeight: number,
+  settingPx: number,
+): number {
+  const base = Math.max(16, Math.min(36, Math.round(Number(settingPx) || 24)));
+  const bySetting = base * 1.12;
+  const byPanel = panelWidth * 0.078;
+  const cap = Math.max(20, panelHeight * 0.115);
+  return Math.round(Math.max(19, Math.min(40, cap, Math.max(bySetting, byPanel))));
+}

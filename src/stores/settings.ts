@@ -47,6 +47,12 @@ import {
   sanitizeKeepScreenOnMode,
   type KeepScreenOnMode,
 } from '@/utils/keepScreenOnPolicy';
+import {
+  lyricPxToTier,
+  sanitizeFluidThemeMode,
+  sanitizeLyricFontPx,
+  type FluidThemeMode,
+} from '@/utils/playerUi';
 
 export {
   DEFAULT_LIQUID_GLASS_INTENSITY,
@@ -65,6 +71,7 @@ export type DesktopDoubleClickMode = 'play-all' | 'insert-single';
 export type DesktopFontPreset = 'system' | 'pingfang' | 'source-han' | 'harmony' | 'lxgw';
 export type AppLocale = 'system' | 'zh-CN' | 'zh-TW' | 'en';
 export type LyricFontSize = 'standard' | 'large' | 'xlarge';
+export type { FluidThemeMode };
 export type LyricRenderMode = 'karaoke' | 'line';
 export type TrackTransitionFadeMs = 0 | 1500 | 3000 | 5000;
 export type { OutputGainDb, TransitionModeId };
@@ -207,6 +214,17 @@ export interface PersistedSettings {
   hrBadgeStyle?: 'gold' | 'silver' | 'outline';
   /** Main-interface wallpaper: blurred current cover behind the shell. */
   coverWallpaperEnabled?: boolean;
+  // ---- v2.8.1 播放介面 ----
+  /** 歌詞字級數值（px，16–36）；缺失時由舊 lyricFontSize 分級換算。 */
+  lyricFontSizePx?: number;
+  /** 歌詞置中對齊。 */
+  lyricCentered?: boolean;
+  /** 流光主題：淺色 / 深色 / 跟隨介面。 */
+  fluidThemeMode?: FluidThemeMode;
+  /** 動態流光開關（關閉時靜態流光漸層）。 */
+  fluidDynamicEnabled?: boolean;
+  /** 播放頁隱藏狀態欄。 */
+  hideStatusBarInPlayer?: boolean;
   // ---- v2.6 音訊鏈 / 曲庫 / 歌詞顯示 ----
   eqMode: EqMode;
   parametricEqPreset: ParametricEqPreset | null;
@@ -312,6 +330,11 @@ const DEFAULTS: PersistedSettings = {
   motionCoverEnabled: true,
   hrBadgeStyle: 'gold',
   coverWallpaperEnabled: false,
+  lyricFontSizePx: 24,
+  lyricCentered: false,
+  fluidThemeMode: 'dark',
+  fluidDynamicEnabled: true,
+  hideStatusBarInPlayer: false,
   eqMode: 'graphic',
   parametricEqPreset: null,
   parametricEqPresets: [],
@@ -762,6 +785,33 @@ export const useSettingsStore = defineStore('settings', () => {
   const motionCoverEnabled = ref<boolean>(true);
   const hrBadgeStyle = ref<'gold' | 'silver' | 'outline'>('gold');
   const coverWallpaperEnabled = ref<boolean>(false);
+  // v2.8.1 播放介面
+  const lyricFontSizePx = ref<number>(DEFAULTS.lyricFontSizePx ?? 24);
+  const lyricCentered = ref<boolean>(false);
+  const fluidThemeMode = ref<FluidThemeMode>('dark');
+  const fluidDynamicEnabled = ref<boolean>(true);
+  const hideStatusBarInPlayer = ref<boolean>(false);
+  // 滑桿改 px 時同步舊分級欄位（TV / 桌面仍吃分級），避免 watch 互相覆寫。
+  let suppressLyricTierSync = false;
+  function setLyricFontSizePx(px: number) {
+    const clean = sanitizeLyricFontPx(px, lyricFontSize.value);
+    lyricFontSizePx.value = clean;
+    const tier = lyricPxToTier(clean);
+    if (lyricFontSize.value !== tier) {
+      suppressLyricTierSync = true;
+      lyricFontSize.value = tier;
+      void nextTick(() => {
+        suppressLyricTierSync = false;
+      });
+    }
+  }
+  watch(lyricFontSize, (tier) => {
+    if (suppressLyricTierSync) return;
+    // px 已落在該分級範圍內（滑桿微調 / hydrate 還原）就不覆寫，
+    // 只有分級被外部（舊分段控制、TV）改到不同檔位才換算。
+    if (lyricPxToTier(lyricFontSizePx.value) === tier) return;
+    lyricFontSizePx.value = sanitizeLyricFontPx(undefined, tier);
+  });
   // v2.6
   const eqMode = ref<EqMode>(DEFAULTS.eqMode);
   const parametricEqPreset = ref<ParametricEqPreset | null>(null);
@@ -1625,6 +1675,13 @@ export const useSettingsStore = defineStore('settings', () => {
       saved.hrBadgeStyle === 'silver' || saved.hrBadgeStyle === 'outline' ? saved.hrBadgeStyle : 'gold';
     coverWallpaperEnabled.value =
       typeof saved.coverWallpaperEnabled === 'boolean' ? saved.coverWallpaperEnabled : false;
+    // v2.8.1：數值字級優先，舊設定只有分級時換算（standard 24 / large 28 / xlarge 32）。
+    lyricFontSizePx.value = sanitizeLyricFontPx(saved.lyricFontSizePx, lyricFontSize.value);
+    lyricCentered.value = saved.lyricCentered === true;
+    fluidThemeMode.value = sanitizeFluidThemeMode(saved.fluidThemeMode);
+    fluidDynamicEnabled.value =
+      typeof saved.fluidDynamicEnabled === 'boolean' ? saved.fluidDynamicEnabled : true;
+    hideStatusBarInPlayer.value = saved.hideStatusBarInPlayer === true;
     // v2.6（舊設定缺欄位時全走預設；eqMode 缺失 = graphic 遷移）
     eqMode.value = sanitizeEqMode(saved.eqMode);
     parametricEqPreset.value = cloneParametricEqPreset(
@@ -1787,6 +1844,11 @@ export const useSettingsStore = defineStore('settings', () => {
       motionCoverEnabled,
       hrBadgeStyle,
       coverWallpaperEnabled,
+      lyricFontSizePx,
+      lyricCentered,
+      fluidThemeMode,
+      fluidDynamicEnabled,
+      hideStatusBarInPlayer,
       eqMode,
       parametricEqPreset,
       parametricEqPresets,
@@ -1933,6 +1995,11 @@ export const useSettingsStore = defineStore('settings', () => {
       motionCoverEnabled: motionCoverEnabled.value,
       hrBadgeStyle: hrBadgeStyle.value,
       coverWallpaperEnabled: coverWallpaperEnabled.value,
+      lyricFontSizePx: sanitizeLyricFontPx(lyricFontSizePx.value, lyricFontSize.value),
+      lyricCentered: lyricCentered.value,
+      fluidThemeMode: sanitizeFluidThemeMode(fluidThemeMode.value),
+      fluidDynamicEnabled: fluidDynamicEnabled.value,
+      hideStatusBarInPlayer: hideStatusBarInPlayer.value,
       eqMode: sanitizeEqMode(eqMode.value),
       parametricEqPreset: cloneParametricEqPreset(parametricEqPreset.value),
       parametricEqPresets: sanitizeParametricEqPresets(parametricEqPresets.value),
@@ -2136,6 +2203,19 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     if (typeof saved.coverWallpaperEnabled === 'boolean') {
       coverWallpaperEnabled.value = saved.coverWallpaperEnabled;
+    }
+    if (saved.lyricFontSizePx !== undefined || saved.lyricFontSize !== undefined) {
+      lyricFontSizePx.value = sanitizeLyricFontPx(saved.lyricFontSizePx, lyricFontSize.value);
+    }
+    if (typeof saved.lyricCentered === 'boolean') lyricCentered.value = saved.lyricCentered;
+    if (saved.fluidThemeMode !== undefined) {
+      fluidThemeMode.value = sanitizeFluidThemeMode(saved.fluidThemeMode);
+    }
+    if (typeof saved.fluidDynamicEnabled === 'boolean') {
+      fluidDynamicEnabled.value = saved.fluidDynamicEnabled;
+    }
+    if (typeof saved.hideStatusBarInPlayer === 'boolean') {
+      hideStatusBarInPlayer.value = saved.hideStatusBarInPlayer;
     }
     // v2.6：只覆寫有提供的欄位，舊備份匯入不清空現有 v2.6 設定。
     if (saved.eqMode !== undefined) eqMode.value = sanitizeEqMode(saved.eqMode);
@@ -2432,6 +2512,12 @@ export const useSettingsStore = defineStore('settings', () => {
     motionCoverEnabled,
     hrBadgeStyle,
     coverWallpaperEnabled,
+    lyricFontSizePx,
+    lyricCentered,
+    fluidThemeMode,
+    fluidDynamicEnabled,
+    hideStatusBarInPlayer,
+    setLyricFontSizePx,
     eqMode,
     parametricEqPreset,
     parametricEqPresets,

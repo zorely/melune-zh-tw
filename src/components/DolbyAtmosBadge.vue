@@ -1,12 +1,11 @@
 <script setup lang="ts">
 /**
- * Self-drawn Dolby Atmos badge (v2.4): double-D symbol approximation +
- * "Dolby Atmos" text. v2.6.3 (user screenshot): no black background —
- * transparent, mark + text only, inheriting the surrounding text
- * colour (white on playback surfaces, theme colour in lists).
- * Pure CSS/SVG text — no Dolby trademark artwork is
- * copied, downloaded, or bundled. Visibility is decided by the caller
- * from E-AC-3 JOC evidence only (plain E-AC-3 never shows it).
+ * Self-drawn Dolby Atmos badge (v2.8.1 outline style): double-D symbol
+ * approximation + "Dolby Atmos" text on a dark translucent fill with a
+ * thin violet outline, matching the HR gold / HiFi cyan title-slot
+ * badges. Pure CSS/SVG text — no Dolby trademark artwork is copied,
+ * downloaded, or bundled. Visibility is decided by the caller from
+ * E-AC-3 JOC evidence only (plain E-AC-3 never shows it).
  */
 withDefaults(defineProps<{ size?: 'sm' | 'md' }>(), { size: 'sm' });
 </script>
@@ -27,13 +26,13 @@ withDefaults(defineProps<{ size?: 'sm' | 'md' }>(), { size: 'sm' });
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
-  padding: 1px 2px;
-  background: transparent;
-  color: inherit;
-  border: 0;
-  box-shadow: none;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
-  line-height: 1.2;
+  padding: 3px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(167, 139, 250, 0.8);
+  background: rgba(18, 12, 34, 0.72);
+  color: #c4b5fd;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  line-height: 1;
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
@@ -46,10 +45,11 @@ withDefaults(defineProps<{ size?: 'sm' | 'md' }>(), { size: 'sm' });
 .dolby-atmos-badge-text {
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
 }
 .is-md {
-  padding: 1px 2px;
+  padding: 4.5px 8px;
+  border-radius: 5px;
   gap: 5px;
 }
 .is-md .dolby-atmos-badge-mark {

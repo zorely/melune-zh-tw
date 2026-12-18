@@ -19,6 +19,7 @@ import { isDesktopUiMode } from '@/platform/runtime';
 import SongRow from '@/components/SongRow.vue';
 import AlbumMetaLine from '@/components/AlbumMetaLine.vue';
 import FluidCoverBackground from '@/components/FluidCoverBackground.vue';
+import { resolveFluidTheme } from '@/utils/playerUi';
 import MotionCover from '@/components/MotionCover.vue';
 import { useSettingsStore } from '@/stores/settings';
 import { isLocalSong } from '@/services/playback/localOfflineGuard';
@@ -159,6 +160,8 @@ watch(albumId, () => void loadAlbum());
       v-if="coverPalette && !isDesktop"
       :active="true"
       :colors="coverPalette.fluidColors"
+      :theme="resolveFluidTheme(settings.fluidThemeMode, settings.isDark)"
+      :animated="settings.fluidDynamicEnabled"
       data-album-fluid-bg
     />
     <header v-if="!isDesktop" class="sticky-bar relative z-[1]" :class="{ 'sticky-glass': headerGlassActive }">
@@ -239,7 +242,7 @@ watch(albumId, () => void loadAlbum());
         />
         <div
           class="absolute inset-x-0 bottom-0 h-2/5 pointer-events-none"
-          style="background: linear-gradient(to bottom, transparent, var(--bg-canvas))"
+          style="background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--bg-canvas) 35%, transparent) 55%, var(--bg-canvas) 100%)"
           aria-hidden="true"
         />
       </div>

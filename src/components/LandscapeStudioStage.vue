@@ -37,7 +37,15 @@ import MotionCover from './MotionCover.vue';
 import AudioBadges from './AudioBadges.vue';
 import HrBadge from './HrBadge.vue';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
-import { atmosBadgeLabel, isHiFiSpec, isHiResSpec, purchaseBadgeLabel } from '@/services/playback/hiResBadge';
+import MarqueeTitle from './MarqueeTitle.vue';
+import TitleMarkerBadges from './TitleMarkerBadges.vue';
+import {
+  atmosBadgeLabel,
+  formatSpecLabel,
+  hasAppleDigitalMasterEvidence,
+  purchaseBadgeLabel,
+  titleBadgeKind,
+} from '@/services/playback/hiResBadge';
 import { isLocalSong } from '@/services/playback/localOfflineGuard';
 const CoverFlowStage = defineAsyncComponent(() => import('./CoverFlowStage.vue'));
 const FoliaCanvasMosaicStage = defineAsyncComponent(() => import('./FoliaCanvasMosaicStage.vue'));
@@ -540,16 +548,24 @@ const motionCoverSrc = computed(() => {
   if (!settings.motionCoverEnabled || !song?.motionCover || !isLocalSong(song)) return '';
   return song.motionCover;
 });
-const currentIsHr = computed(() => isHiResSpec(player.displayAudioSpec));
-const currentIsHiFi = computed(() => isHiFiSpec(player.displayAudioSpec));
-// v2.6.3: Atmos badge in the title slot (Atmos first, HR/HIFI beside
+// Title-slot badge (v2.8.1): ADM > HR > HiFi > AAC after the title.
+const currentTitleBadge = computed(() =>
+  titleBadgeKind(player.displayAudioSpec, player.currentSong),
+);
+// Spec label (v2.8.1): format first, one place — under the artist.
+const currentSpecLabel = computed(() => formatSpecLabel(player.displayAudioSpec));
+// v2.6.3: Atmos badge in the title slot (Atmos first, HR/HiFi beside
 // it), not in the row under the artist where it pressed onto the
 // scrubber in the compact deck. The under-artist row keeps only the
 // purchase badge.
 const currentIsAtmos = computed(() =>
   Boolean(atmosBadgeLabel(player.currentSong, player.displayAudioSpec)),
 );
-const hasPurchaseBadge = computed(() => Boolean(purchaseBadgeLabel(player.currentSong)));
+const hasPurchaseBadge = computed(
+  () =>
+    Boolean(purchaseBadgeLabel(player.currentSong)) &&
+    !hasAppleDigitalMasterEvidence(player.currentSong),
+);
 // v2.6.2: badges only, no spec text on playback surfaces. Special
 // source tags (song effects, trial clips…) still show beside the
 // title; generic quality/spec tags never do. (The old check ran
@@ -767,12 +783,21 @@ onUnmounted(() => {
             <div class="flex items-center justify-between gap-2 min-w-0">
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="text-[14.5px] font-bold text-white truncate leading-tight min-w-0">
-                    {{ player.currentDisplayTitle }}
-                  </span>
-                  <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0 text-white" data-landscape-atmos-badge />
-                  <HrBadge v-if="currentIsHr" class="shrink-0" data-landscape-hr-badge />
-                  <HrBadge v-else-if="currentIsHiFi" class="shrink-0" kind="hifi" data-landscape-hifi-badge />
+                  <MarqueeTitle
+                    :text="player.currentDisplayTitle"
+                    class="text-[17px] font-bold text-white leading-tight flex-1"
+                    data-landscape-title-marquee
+                  />
+                  <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0" data-landscape-atmos-badge />
+                  <HrBadge
+                    v-if="currentTitleBadge"
+                    class="shrink-0"
+                    :kind="currentTitleBadge"
+                    :data-landscape-hr-badge="currentTitleBadge === 'hr' ? '' : undefined"
+                    :data-landscape-hifi-badge="currentTitleBadge === 'hifi' ? '' : undefined"
+                    data-landscape-quality-badge
+                  />
+                  <TitleMarkerBadges :song="player.currentSong" />
                   <span
                     v-if="specialSourceTag"
                     class="px-1.5 py-0.5 rounded-[5px] bg-white/15 text-white/90 text-[9px] font-semibold shrink-0 inline-flex items-center gap-1"
@@ -783,13 +808,20 @@ onUnmounted(() => {
                 </div>
                 <button
                   type="button"
-                  class="inline-flex items-center gap-0.5 max-w-full bg-transparent border-0 p-0 text-[11.5px] text-white/65 active:text-white text-left"
+                  class="inline-flex items-center gap-0.5 max-w-full bg-transparent border-0 p-0 text-[13px] text-white/65 active:text-white text-left"
                   @click="openCurrentArtist"
                 >
                   <span class="truncate">{{ player.currentDisplayArtist }}</span>
                 </button>
                 <div v-if="hasPurchaseBadge" class="text-white/85" data-landscape-badges>
-                  <AudioBadges :spec="player.displayAudioSpec" :song="player.currentSong" hide-hi-res hide-atmos />
+                  <AudioBadges :spec="player.displayAudioSpec" :song="player.currentSong" hide-hi-res hide-atmos hide-markers />
+                </div>
+                <div
+                  v-if="currentSpecLabel"
+                  class="text-[11.5px] font-medium text-white/55 tabular-nums leading-tight"
+                  data-landscape-spec-label
+                >
+                  {{ currentSpecLabel }}
                 </div>
               </div>
               <div class="flex items-center gap-1 shrink-0">
@@ -817,7 +849,7 @@ onUnmounted(() => {
             </div>
 
             <div class="flex items-center gap-2">
-              <span class="text-[10px] font-medium tabular-nums text-white/58 shrink-0">{{ fmtTime(displayElapsedMs) }}</span>
+              <span class="text-[11.5px] font-medium tabular-nums text-white/58 shrink-0">{{ fmtTime(displayElapsedMs) }}</span>
               <div
                 class="ls-scrub-hit flex-1"
                 @pointerdown="onScrubDown"
@@ -830,7 +862,7 @@ onUnmounted(() => {
                   <div class="ls-scrub-fill" :style="{ transform: `scaleX(${progressRatio})` }" />
                 </div>
               </div>
-              <span class="text-[10px] font-medium tabular-nums text-white/58 shrink-0">-{{ fmtTime(displayRemainingMs) }}</span>
+              <span class="text-[11.5px] font-medium tabular-nums text-white/58 shrink-0">-{{ fmtTime(displayRemainingMs) }}</span>
             </div>
 
             <div class="flex items-center justify-between">
@@ -844,7 +876,7 @@ onUnmounted(() => {
                 <Icon :icon="playModeIcon" class="w-4.5 h-4.5" />
               </button>
               <button type="button" class="ls-mini-btn am-tap text-white" aria-label="Previous" @click="player.previous(true)">
-                <Icon :icon="iconPlayerTrackPrevFilled" class="w-5.5 h-5.5" />
+                <Icon :icon="iconPlayerTrackPrevFilled" class="w-7 h-7" />
               </button>
               <button
                 type="button"
@@ -852,10 +884,10 @@ onUnmounted(() => {
                 :aria-label="player.isPlaying ? 'Pause' : 'Play'"
                 @click="player.togglePlay()"
               >
-                <Icon :icon="player.isPlaying ? iconPlayerPauseFilled : iconPlayerPlayFilled" class="w-5.5 h-5.5" />
+                <Icon :icon="player.isPlaying ? iconPlayerPauseFilled : iconPlayerPlayFilled" class="w-7 h-7" />
               </button>
               <button type="button" class="ls-mini-btn am-tap text-white" aria-label="Next" @click="player.next()">
-                <Icon :icon="iconPlayerTrackNextFilled" class="w-5.5 h-5.5" />
+                <Icon :icon="iconPlayerTrackNextFilled" class="w-7 h-7" />
               </button>
               <button
                 type="button"
@@ -892,7 +924,6 @@ onUnmounted(() => {
             <div v-if="rightPane === 'lyrics'" key="ls-lyrics" class="flex-1 min-h-0">
               <KrcLyricsView
                 :active="active && mode === 'studio' && rightPane === 'lyrics'"
-                :compact="true"
                 :centered="true"
                 @user-scroll="revealHud(true)"
                 @tap-blank="toggleHud"
@@ -1061,9 +1092,10 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 42%) minmax(0, 58%);
-  gap: 16px;
-  padding: max(var(--safe-top), 10px) max(var(--safe-right), 20px) max(var(--safe-bottom), 10px) max(var(--safe-left), 20px);
+  /* v2.8.1:左側封面+控制區放大，右邊歌詞區跟著調整 */
+  grid-template-columns: minmax(0, 46%) minmax(0, 54%);
+  gap: 20px;
+  padding: max(var(--safe-top), 8px) max(var(--safe-right), 18px) max(var(--safe-bottom), 8px) max(var(--safe-left), 18px);
   overflow: hidden;
 }
 
@@ -1072,15 +1104,15 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
   min-height: 0;
   height: 100%;
 }
 
 .ls-art-stage {
   position: relative;
-  width: min(46vh, 210px);
-  height: min(46vh, 210px);
+  width: min(56vh, 300px);
+  height: min(56vh, 300px);
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1241,17 +1273,18 @@ onUnmounted(() => {
 }
 
 .ls-compact-deck {
-  width: 100%;
-  max-width: 310px;
+  /* 與封面同寬對齊，空位減少 */
+  width: min(56vh, 300px);
+  max-width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
 .ls-mini-btn {
-  width: 30px;
-  height: 30px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   border: 0;
   background: transparent;
@@ -1261,8 +1294,8 @@ onUnmounted(() => {
 }
 
 .ls-play-btn {
-  width: 36px;
-  height: 36px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   border: 0;
   background: rgba(255, 255, 255, 0.94);

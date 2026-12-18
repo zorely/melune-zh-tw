@@ -82,6 +82,10 @@ import kotlin.math.roundToInt
 @CapacitorPlugin(name = "MotionCover")
 class MotionCoverPlugin : Plugin() {
 
+    private companion object {
+        const val PAUSE_GRACE_MS = 450L
+    }
+
     private var player: ExoPlayer? = null
     private var overlay: MotionCoverOverlayView? = null
     private var textureView: TextureView? = null
@@ -92,6 +96,14 @@ class MotionCoverPlugin : Plugin() {
     private var preloadFirstFrame: Boolean = false
 
     private var backdropMode: Boolean = false
+    private var fillMode: Boolean = false
+    // Owner-handoff grace (album header / mini player -> fullscreen):
+    // the outgoing owner hides or deactivates a frame before the
+    // incoming owner shows; pausing instantly made the cover stutter
+    // or freeze mid-transition. Playback continues briefly while the
+    // overlay itself already hides, and the incoming show cancels it.
+    private var pauseGraceUntilMs: Long = 0L
+    private val graceHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var backdropGradientKey: String = ""
     private var savedWebViewBg: Int? = null
     private var prepareStartedAtMs: Long = 0L
@@ -110,6 +122,7 @@ class MotionCoverPlugin : Plugin() {
     private var lifecyclePaused: Boolean = false
     private var firstFrameRendered: Boolean = false
     private var lastError: String = ""
+    private var lastErrorCode: String = ""
     private var lastRectCss: DoubleArray = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
 
     private var containerWidthPx: Int = 0
@@ -141,6 +154,7 @@ class MotionCoverPlugin : Plugin() {
         val dpr = data.optDouble("dpr", 0.0)
         val badge = data.optJSONObject("badge")
         val backdrop = data.optBoolean("backdrop", false)
+        val fill = data.optBoolean("fill", false)
         val priority = data.optInt("priority", 0)
         val backdropColors = data.optJSONArray("backdropColors")?.let { arr ->
             (0 until arr.length()).mapNotNull { i ->
@@ -153,7 +167,7 @@ class MotionCoverPlugin : Plugin() {
             runCatching {
                 applyShow(
                     owner, src, x, y, width, height, cornerRadius, alpha,
-                    active, visible, dpr, backdrop, backdropColors, priority,
+                    active, visible, dpr, backdrop, fill, backdropColors, priority,
                     badge?.let {
                         doubleArrayOf(
                             it.optDouble("x", 0.0),
@@ -177,6 +191,7 @@ class MotionCoverPlugin : Plugin() {
             desiredVisible = false
             desiredActive = false
             currentPriority = 0
+            beginPauseGrace()
             setBackdropMode(false)
             applyPlaybackState()
         }
@@ -194,6 +209,7 @@ class MotionCoverPlugin : Plugin() {
             desiredVisible = false
             desiredActive = false
             currentPriority = 0
+            beginPauseGrace()
             setBackdropMode(false)
             applyPlaybackState()
         }
@@ -273,8 +289,22 @@ class MotionCoverPlugin : Plugin() {
                     .put("videoHeight", videoFormat?.height ?: 0)
                     .put("failed", src.isNotEmpty() && src == failedSrc)
                     .put("error", lastError)
+                    .put("errorCode", lastErrorCode)
                     .put("priority", currentPriority)
-                    .put("srcScheme", uri?.scheme ?: ""),
+                    .put("srcScheme", uri?.scheme ?: "")
+                    .put("rectX", lastRectCss.getOrElse(0) { 0.0 })
+                    .put("rectY", lastRectCss.getOrElse(1) { 0.0 })
+                    .put(
+                        "videoTrackSelected",
+                        exo?.currentTracks?.groups?.any { group ->
+                            group.type == C.TRACK_TYPE_VIDEO && group.isSelected
+                        } ?: false,
+                    )
+                    .put("positionMs", exo?.currentPosition?.coerceAtLeast(0L) ?: 0L)
+                    .put(
+                        "durationMs",
+                        exo?.duration?.takeIf { it > 0L } ?: 0L,
+                    ),
             )
         }
     }
@@ -425,6 +455,7 @@ class MotionCoverPlugin : Plugin() {
         visible: Boolean,
         dpr: Double,
         backdrop: Boolean,
+        fill: Boolean,
         backdropColors: List<String>,
         priority: Int,
         badgeCss: DoubleArray?,
@@ -452,11 +483,18 @@ class MotionCoverPlugin : Plugin() {
             }
             return
         }
+        val wasActive = desiredVisible && desiredActive
         currentOwner = owner
         currentPriority = priority
         lastRectCss = doubleArrayOf(xCss, yCss, widthCss, heightCss)
         desiredVisible = visible
         desiredActive = active
+        fillMode = fill
+        if (visible && active) {
+            pauseGraceUntilMs = 0L
+        } else if (wasActive) {
+            beginPauseGrace()
+        }
         setBackdropMode(backdrop)
         applyBackdropGradient(backdrop, backdropColors)
 
@@ -524,6 +562,7 @@ class MotionCoverPlugin : Plugin() {
             } else {
                 currentSrc = src
                 lastError = ""
+                lastErrorCode = ""
                 firstFrameRendered = false
                 // Unknown until onVideoSizeChanged (arrives before the
                 // first frame); never lay the new video out with the
@@ -553,6 +592,7 @@ class MotionCoverPlugin : Plugin() {
             failedSrc = ""
             failedAtMs = 0L
             lastError = ""
+            lastErrorCode = ""
             firstFrameRendered = false
             val exo = ensurePlayer(act)
             prepareStartedAtMs = SystemClock.elapsedRealtime()
@@ -566,17 +606,28 @@ class MotionCoverPlugin : Plugin() {
             needsSurfaceRebind = false
             textureView?.let { tex -> player?.setVideoTextureView(tex) }
         }
-        // Cap track selection at the on-screen size: multi-rendition
-        // files pick the smallest rendition that covers the rect.
+        // Cap track selection near the on-screen size (floored and
+        // bucketed, see MotionCover.trackCapForRect): multi-rendition
+        // files pick a rendition that covers the rect without
+        // re-setting parameters on every rect frame.
         player?.let { exo ->
+            val (capWidth, capHeight) = MotionCover.trackCapForRect(widthPx, heightPx)
             val current = exo.trackSelectionParameters
-            if (current.maxVideoWidth != widthPx || current.maxVideoHeight != heightPx) {
+            if (current.maxVideoWidth != capWidth || current.maxVideoHeight != capHeight) {
                 exo.trackSelectionParameters = current.buildUpon()
-                    .setMaxVideoSize(widthPx, heightPx)
+                    .setMaxVideoSize(capWidth, capHeight)
                     .build()
             }
         }
         applyPlaybackState()
+        // Same source, new owner/mode (album header -> immersive
+        // backdrop, square -> tall surface): the first frame already
+        // rendered, so onRenderedFirstFrame will not fire again.
+        // Without re-emitting, the JS backdrop-ready gate never opens
+        // and the static cover stays over the playing video.
+        if (src == currentSrc && firstFrameRendered && src != failedSrc) {
+            emitFirstFrame(owner, src, 0L)
+        }
     }
 
     /**
@@ -654,6 +705,10 @@ class MotionCoverPlugin : Plugin() {
 
     private fun applyPreload(act: android.app.Activity, src: String) {
         if (src.isEmpty() || src == currentSrc || src == preloadSrc || src == failedSrc) return
+        // Do not allocate a second decoder while the foreground cover
+        // is still starting: single-HEVC-decoder devices can fail the
+        // foreground player, and preload is only an optimisation.
+        if (currentSrc.isNotEmpty() && desiredActive && !firstFrameRendered) return
         val uri = localUriOrNull(src) ?: return
         val exo = preloadPlayer ?: createPlayer(act, isPreload = true).also { preloadPlayer = it }
         preloadSrc = src
@@ -665,12 +720,27 @@ class MotionCoverPlugin : Plugin() {
         exo.prepare()
     }
 
+    /**
+     * Keep decoding briefly after the outgoing owner hides, so an
+     * owner handoff (album header / mini player -> fullscreen, and
+     * back) neither pauses nor restarts the same source. The overlay
+     * still hides immediately; only the pause is deferred, and an
+     * incoming active show cancels the grace.
+     */
+    private fun beginPauseGrace() {
+        if (currentSrc.isEmpty() || currentSrc == failedSrc) return
+        pauseGraceUntilMs = SystemClock.elapsedRealtime() + PAUSE_GRACE_MS
+        graceHandler.postDelayed({ applyPlaybackState() }, PAUSE_GRACE_MS + 16L)
+    }
+
     private fun applyPlaybackState() {
         val exo = player
         val playable = currentSrc.isNotEmpty() && currentSrc != failedSrc
         overlay?.visibility =
             if (desiredVisible && firstFrameRendered && playable) View.VISIBLE else View.INVISIBLE
-        exo?.playWhenReady = desiredVisible && desiredActive && !lifecyclePaused && playable
+        val inGrace = SystemClock.elapsedRealtime() < pauseGraceUntilMs
+        exo?.playWhenReady =
+            playable && !lifecyclePaused && ((desiredVisible && desiredActive) || inGrace)
     }
 
     private fun ensureOverlay(act: android.app.Activity): MotionCoverOverlayView {
@@ -775,6 +845,10 @@ class MotionCoverPlugin : Plugin() {
                 // identity decides which slot's flag it sets.
                 if (exo === player) {
                     firstFrameRendered = true
+                    // A rendered frame supersedes any earlier transient
+                    // error; diagnostics must not keep reporting it.
+                    lastError = ""
+                    lastErrorCode = ""
                     val elapsed =
                         if (prepareStartedAtMs > 0L) {
                             SystemClock.elapsedRealtime() - prepareStartedAtMs
@@ -815,7 +889,12 @@ class MotionCoverPlugin : Plugin() {
                     failedSrc = currentSrc
                     failedAtMs = SystemClock.elapsedRealtime()
                     lastError = error.message ?: "playback error"
-                    emitError(currentOwner, currentSrc, error.message ?: "playback error")
+                    lastErrorCode = error.errorCodeName
+                    emitError(
+                        currentOwner,
+                        currentSrc,
+                        "${error.errorCodeName}: ${error.message ?: "playback error"}",
+                    )
                     applyPlaybackState()
                 } else if (exo === preloadPlayer) {
                     // Preload failure is silent: show() will retry in the
@@ -844,12 +923,29 @@ class MotionCoverPlugin : Plugin() {
     private fun applyTextureLayout() {
         val texture = textureView ?: return
         if (containerWidthPx <= 0 || containerHeightPx <= 0) return
-        val fit = MotionCover.aspectFitLayout(
-            containerWidthPx,
-            containerHeightPx,
-            videoAspect,
-            videoRotationDeg,
-        )
+        // Portrait immersive backdrop with a tall rendition fills the
+        // screen (aspect-fill, subject centered, lower half melted by
+        // the WebView gradient scrim). Square/landscape video and
+        // every non-backdrop surface keep aspect-fit whole-frame.
+        val fit = if (
+            fillMode ||
+            (backdropMode &&
+                MotionCover.backdropShouldFill(containerWidthPx, containerHeightPx, videoAspect))
+        ) {
+            MotionCover.aspectFillLayout(
+                containerWidthPx,
+                containerHeightPx,
+                videoAspect,
+                videoRotationDeg,
+            )
+        } else {
+            MotionCover.aspectFitLayout(
+                containerWidthPx,
+                containerHeightPx,
+                videoAspect,
+                videoRotationDeg,
+            )
+        }
         val targetWidth = fit?.layoutWidthPx ?: ViewGroup.LayoutParams.MATCH_PARENT
         val targetHeight = fit?.layoutHeightPx ?: ViewGroup.LayoutParams.MATCH_PARENT
         val current = texture.layoutParams as? FrameLayout.LayoutParams

@@ -23,6 +23,13 @@ import { useSettingsStore } from '@/stores/settings';
 import AlbumShelfView, { type AlbumShelfItem } from '@/components/AlbumShelfView.vue';
 import AlbumStackView from '@/components/AlbumStackView.vue';
 import AlbumDisplayToggle from '@/components/AlbumDisplayToggle.vue';
+import {
+  animatedArtworkVersion,
+  ensureAnimatedArtworkLoaded,
+  getAnimatedArtworkRecord,
+  pickMotionCoverSrc,
+  resolveMotionCoverPair,
+} from '@/services/animatedArtwork/animatedArtwork';
 
 const props = defineProps<{
   pluginId: string;
@@ -152,15 +159,36 @@ async function refresh() {
 // mode, so the Android local library gets shelf/stack like search does.
 // Artist circle grids stay grid.
 type MediaGridBlock = Extract<MelunePanelBlock, { type: 'media-grid' }>;
+void ensureAnimatedArtworkLoaded();
 function mediaGridShelfItems(blk: MediaGridBlock): AlbumShelfItem[] {
-  return blk.items.map((item) => ({
-    id: item.id,
-    name: item.title,
-    subtitle: item.subtitle || '',
-    coverUrl: item.coverUrl || '',
+  void animatedArtworkVersion.value;
+  return blk.items.map((item) => {
     // v2.5: centre album plays its motion cover in shelf/stack modes.
-    motionCover: settings.motionCoverEnabled ? item.motionCover || undefined : undefined,
-  }));
+    // 本地影片優先；外掛項目沒帶影片時，用專輯名＋副標題（歌手）
+    // 查抓取快取補位，唱片架中心專輯才會動。
+    let motionCover: string | undefined;
+    if (settings.motionCoverEnabled) {
+      const record =
+        !item.motionCover && settings.animatedArtworkEnabled
+          ? getAnimatedArtworkRecord(
+              String(item.subtitle || '').split(/[·・]/)[0] || '',
+              item.title,
+            )
+          : null;
+      motionCover =
+        pickMotionCoverSrc(
+          resolveMotionCoverPair({ localMotionCover: item.motionCover }, record),
+          'square',
+        ) || undefined;
+    }
+    return {
+      id: item.id,
+      name: item.title,
+      subtitle: item.subtitle || '',
+      coverUrl: item.coverUrl || '',
+      motionCover,
+    };
+  });
 }
 function openMediaGridShelfItem(blk: MediaGridBlock, shelfItem: AlbumShelfItem) {
   const item = blk.items.find((it) => it.id === shelfItem.id);

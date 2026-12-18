@@ -367,7 +367,11 @@ export interface EchoSystemPluginInterface {
   getLaunchFlags(): Promise<AppLaunchFlags>;
   checkNotificationPermission(): Promise<{ granted: boolean; systemEnabled: boolean; runtimeGranted: boolean }>;
   requestNotificationPermission(): Promise<{ granted: boolean }>;
-  checkLocalAudioPermission(): Promise<{ granted: boolean; apiLevel?: number }>;
+  checkLocalAudioPermission(): Promise<{
+    granted: boolean;
+    videoGranted?: boolean;
+    apiLevel?: number;
+  }>;
   requestLocalAudioPermission(): Promise<{ granted: boolean }>;
   pickLocalAudioFolder(): Promise<PickedLocalFolderResult>;
   pickLocalAudioFiles(): Promise<PickedLocalFilesResult>;
@@ -838,6 +842,33 @@ export const echoSystem = {
       return Boolean(res?.granted);
     }
     return false;
+  },
+
+  /**
+   * 音訊＋影片權限明細（v2.8.2）：專輯資料夾動態封面影片走
+   * MediaStore Video 索引，需要 READ_MEDIA_VIDEO。舊安裝只授權
+   * 音訊時，掃描永遠找不到影片、封面永遠靜態，而且舊流程只在
+   * 音訊未授權時才請求權限，影片權限從來沒被問過。
+   */
+  async checkLocalMediaPermissions(): Promise<{
+    audioGranted: boolean;
+    videoGranted: boolean;
+  }> {
+    if (isDesktopRuntime()) return { audioGranted: true, videoGranted: true };
+    if (Capacitor.isNativePlatform()) {
+      const res = await EchoSystemNative.checkLocalAudioPermission().catch(
+        () => ({ granted: false, videoGranted: false }),
+      );
+      return {
+        audioGranted: Boolean(res?.granted),
+        // 舊版原生沒回 videoGranted 時以音訊授權為準，不誤擋掃描。
+        videoGranted:
+          typeof res?.videoGranted === 'boolean'
+            ? res.videoGranted
+            : Boolean(res?.granted),
+      };
+    }
+    return { audioGranted: false, videoGranted: false };
   },
 
   async requestLocalAudioPermission(): Promise<boolean> {
@@ -1737,6 +1768,11 @@ export interface MotionCoverShowOptions {
    */
   backdrop?: boolean;
   /**
+   * Aspect-fill (crop, subject centered) instead of aspect-fit.
+   * Album-page top header is full-bleed; square frames stay fit.
+   */
+  fill?: boolean;
+  /**
    * Cover palette colours (hex) for the native backdrop gradient
    * extension around the aspect-fit video (v2.6.3).
    */
@@ -1781,10 +1817,20 @@ export interface MotionCoverState {
   videoHeight?: number;
   failed?: boolean;
   error?: string;
+  /** Media3 error code name, when the last failure carried one. */
+  errorCode?: string;
   /** Arbitration priority of the current owner (diagnostics). */
   priority?: number;
   /** Source scheme only (content/file) — never the full URI in diagnostics. */
   srcScheme?: string;
+  /** Overlay rect origin in CSS px (diagnostics). */
+  rectX?: number;
+  rectY?: number;
+  /** Whether a video track is actually selected in the player. */
+  videoTrackSelected?: boolean;
+  /** Player position / duration in ms (loop progress, diagnostics). */
+  positionMs?: number;
+  durationMs?: number;
 }
 
 interface MotionCoverPluginInterface {
@@ -1848,6 +1894,7 @@ export function motionCoverPayloadChanged(
     prev.visible !== next.visible ||
     prev.dpr !== next.dpr ||
     Boolean(prev.backdrop) !== Boolean(next.backdrop) ||
+    Boolean(prev.fill) !== Boolean(next.fill) ||
     (prev.priority ?? 0) !== (next.priority ?? 0) ||
     (prev.backdropColors ?? []).join(',') !== (next.backdropColors ?? []).join(',')
   ) {

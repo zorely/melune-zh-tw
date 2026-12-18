@@ -2240,6 +2240,10 @@ class EchoSystemPlugin : Plugin() {
             val tracks = JSArray()
             val folderStats = LinkedHashMap<String, LocalFolderStat>()
             val seenDedupeKeys = HashSet<String>()
+            // Dedupe key -> emitted track object, so the SAF walk can
+            // attach a folder motion cover to the MediaStore track it
+            // deduped against instead of dropping it (v2.8.2).
+            val trackObjByDedupeKey = HashMap<String, JSObject>()
             val coverBackfillPending = ArrayList<CoverBackfillItem>()
             // Album motion covers: MediaStore tracks grouped by folder
             // so a folder video can be attached after the walk. Only the
@@ -2424,7 +2428,9 @@ class EchoSystemPlugin : Plugin() {
                             val album = mergedTags.album
                             val resolvedDurationSec = ((if (durationMs > 0L) durationMs else mergedTags.durationMs) / 1000L).toInt()
 
-                            seenDedupeKeys.add(buildLocalAudioDedupeKey(relPath, displayName, sizeBytes))
+                            val dedupeKey =
+                                buildLocalAudioDedupeKey(relPath, displayName, sizeBytes)
+                            seenDedupeKeys.add(dedupeKey)
                             val trackObj = JSObject()
                                 .put("id", "local_$id")
                                 .put("mediaStoreId", id)
@@ -2453,6 +2459,7 @@ class EchoSystemPlugin : Plugin() {
                                 resolvedDurationSec, coverFilePath,
                             )
                             tracks.put(trackObj)
+                            trackObjByDedupeKey[dedupeKey] = trackObj
                             mediaStoreTrackFolders.add(trackObj to relPath)
                             count += 1
                         }
@@ -2470,23 +2477,28 @@ class EchoSystemPlugin : Plugin() {
                 }
             }
 
-            // Hybrid non-blocking SAF supplemental scan (handles .nomedia / external SD / MediaStore misses)
+            // Hybrid non-blocking SAF supplemental scan (handles .nomedia / external SD / MediaStore misses).
+            // Persisted grants the user explicitly picked are always
+            // walked: previously they were only included when the
+            // caller passed includeFolders, which the Android library
+            // scan never does, so SAF album folders (and their motion
+            // covers) were never discovered at all (v2.8.2).
             val resolvedSafUris = LinkedHashSet<String>(safTreeUris)
-            if (includeFolders.isNotEmpty()) {
-                val persisted = loadPersistedSafGrants(context.applicationContext)
-                for (grant in persisted) {
-                    val gPath = grant.second
-                    if (includeFolders.any { inc ->
-                            val cleanInc = inc.replace('\\', '/').trim().trim('/')
-                            cleanInc.isNotEmpty() &&
-                                (gPath.equals(cleanInc, ignoreCase = true) || gPath.startsWith("$cleanInc/", ignoreCase = true))
-                        }
-                    ) {
-                        resolvedSafUris.add(grant.first)
+            for (grant in loadPersistedSafGrants(context.applicationContext)) {
+                val gPath = grant.second
+                if (includeFolders.isEmpty() || includeFolders.any { inc ->
+                        val cleanInc = inc.replace('\\', '/').trim().trim('/')
+                        cleanInc.isNotEmpty() &&
+                            (gPath.equals(cleanInc, ignoreCase = true) || gPath.startsWith("$cleanInc/", ignoreCase = true))
                     }
+                ) {
+                    resolvedSafUris.add(grant.first)
                 }
             }
-            if (resolvedSafUris.isNotEmpty() && count < limit) {
+            if (resolvedSafUris.isNotEmpty()) {
+                // Walk even at the track limit: new tracks stop being
+                // added inside, but folder motion covers still attach
+                // to already-emitted tracks.
                 count = appendSafTreeTracks(
                     safUris = resolvedSafUris.toList(),
                     limit = limit,
@@ -2494,6 +2506,7 @@ class EchoSystemPlugin : Plugin() {
                     tracks = tracks,
                     folderStats = folderStats,
                     seenDedupeKeys = seenDedupeKeys,
+                    trackObjByDedupeKey = trackObjByDedupeKey,
                     excludeRecordings = excludeRecordings,
                     excludeFolders = excludeFolders,
                     coverBackfillPending = coverBackfillPending,
@@ -2614,6 +2627,7 @@ class EchoSystemPlugin : Plugin() {
         tracks: JSArray,
         folderStats: LinkedHashMap<String, LocalFolderStat>,
         seenDedupeKeys: HashSet<String>,
+        trackObjByDedupeKey: HashMap<String, JSObject>,
         excludeRecordings: Boolean,
         excludeFolders: List<String>,
         coverBackfillPending: MutableList<CoverBackfillItem>,
@@ -2632,7 +2646,8 @@ class EchoSystemPlugin : Plugin() {
         )
 
         for (rawUri in safUris) {
-            if (count >= limit || safAdded >= safMaxAdded) break
+            // No count cap here: even at the track limit the walk
+            // still attaches folder motion covers to emitted tracks.
             if (android.os.SystemClock.elapsedRealtime() > deadlineMs) break
             val treeUri = try {
                 Uri.parse(rawUri)
@@ -2651,7 +2666,7 @@ class EchoSystemPlugin : Plugin() {
             // inherit the album root's cover.mp4 (BFS: parents first).
             val motionCoverByFolder = HashMap<String, String>()
 
-            while (queue.isNotEmpty() && count < limit && safAdded < safMaxAdded) {
+            while (queue.isNotEmpty()) {
                 if (android.os.SystemClock.elapsedRealtime() > deadlineMs) break
                 val (docId, curRelPath, depth) = queue.removeFirst()
                 val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
@@ -2670,7 +2685,7 @@ class EchoSystemPlugin : Plugin() {
                         val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
                         val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
 
-                        while (cursor.moveToNext() && count < limit && safAdded < safMaxAdded) {
+                        while (cursor.moveToNext()) {
                             if (android.os.SystemClock.elapsedRealtime() > deadlineMs) break
                             val childDocId = if (idIdx >= 0) cursor.getString(idIdx).orEmpty() else ""
                             if (childDocId.isEmpty()) continue
@@ -2743,6 +2758,11 @@ class EchoSystemPlugin : Plugin() {
                             )
                             val dedupeKey = buildLocalAudioDedupeKey(curRelPath, displayName, sizeBytes)
                             if (!seenDedupeKeys.add(dedupeKey)) {
+                                // Already emitted via MediaStore: keep
+                                // the existing object so this folder's
+                                // motion cover attaches to it instead
+                                // of being dropped with the duplicate.
+                                trackObjByDedupeKey[dedupeKey]?.let { dirTrackObjs.add(it) }
                                 continue
                             }
 
@@ -2754,6 +2774,9 @@ class EchoSystemPlugin : Plugin() {
                                 isRecordingLike = (prevStat?.isRecordingLike ?: false) || looksRecording,
                             )
                             if (!allowedByFilter) {
+                                continue
+                            }
+                            if (count >= limit || safAdded >= safMaxAdded) {
                                 continue
                             }
 
@@ -2811,6 +2834,7 @@ class EchoSystemPlugin : Plugin() {
                                 (safMerged.durationMs / 1000L).toInt(), safCoverPath,
                             )
                             tracks.put(safTrackObj)
+                            trackObjByDedupeKey[dedupeKey] = safTrackObj
                             dirTrackObjs.add(safTrackObj)
                             count += 1
                             safAdded += 1
@@ -2902,9 +2926,10 @@ class EchoSystemPlugin : Plugin() {
             val selectionArgs: Array<String>?
             if (useRelativePath) {
                 // MediaStore stores RELATIVE_PATH with a trailing slash;
-                // match both spellings.
+                // match both spellings, case-insensitively (audio and
+                // video rows do not always agree on folder case).
                 val variants = chunk.flatMap { listOf(it, "$it/") }
-                selection = "${MediaStore.Video.Media.RELATIVE_PATH} IN " +
+                selection = "${MediaStore.Video.Media.RELATIVE_PATH} COLLATE NOCASE IN " +
                     variants.joinToString(",", "(", ")") { "?" }
                 selectionArgs = variants.toTypedArray()
             } else {
@@ -2938,7 +2963,7 @@ class EchoSystemPlugin : Plugin() {
                     if (!MotionCover.isMotionCoverCandidate(name, size)) continue
                     val rawPath = if (pathIdx >= 0) cursor.getString(pathIdx).orEmpty() else ""
                     val folder = extractRelativeAudioFolderPath(rawPath, useRelativePath)
-                    if (folder !in chunk) continue
+                    if (chunk.none { it.equals(folder, ignoreCase = true) }) continue
                     val id = if (idIdx >= 0) cursor.getLong(idIdx) else continue
                     val modifiedSec = if (modIdx >= 0) cursor.getLong(modIdx).coerceAtLeast(0L) else 0L
                     candidatesByFolder.getOrPut(folder) { ArrayList() }.add(

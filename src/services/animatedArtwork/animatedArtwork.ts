@@ -29,6 +29,11 @@
  */
 import { ref } from 'vue';
 import { echoSystem, motionCoverNative } from '@/native/echoSystem';
+import {
+  convertToTraditionalChars,
+  ensureZhConvertLoaded,
+  zhConvertVersion,
+} from '@/utils/zhConvert';
 
 export const ANIMATED_ARTWORK_API_BASE = 'https://artwork.m8tec.top/api/v1/artwork';
 
@@ -132,17 +137,117 @@ export function parseArtworkSearchResponse(raw: unknown): AnimatedArtworkSearchR
   };
 }
 
-/** 快取鍵正規化：NFKC、全形轉半形、小寫、空白摺疊。 */
+/**
+ * 快取鍵正規化（v2.8.2 強化）：NFKC、全形轉半形、簡體字形折疊成
+ * 繁體（只做字形 s2t，不做詞彙轉換，歌手名不會被改壞）、小寫、
+ * 標點轉空白、空白摺疊。抓取時存的歌手／專輯名與播放時歌曲標籤
+ * 常差在簡繁、標點與大小寫（例如專輯頁用顯示名抓取、播放用原始
+ * 標籤查詢），舊版只做 NFKC＋小寫，鍵一差就查不到快取，封面
+ * 看起來就像沒抓過。字典未載入時先原樣比對，載入後
+ * zhConvertVersion 遞增，讀取端 computed 會自動重查。
+ */
 export function normalizeArtworkName(raw: string): string {
-  return String(raw || '')
-    .normalize('NFKC')
+  return convertToTraditionalChars(String(raw || '').normalize('NFKC'))
     .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 export function animatedArtworkCacheKey(artist: string, album: string): string {
   return `${normalizeArtworkName(artist)}|${normalizeArtworkName(album)}`;
+}
+
+/**
+ * 主歌手名：去掉 feat.／featuring 段與合唱分隔後的第一位。
+ * 專輯歌手常寫全名、單曲標籤常帶 feat.，兩邊取主歌手才對得上。
+ */
+export function primaryArtworkArtist(raw: string): string {
+  const clean = String(raw || '').normalize('NFKC');
+  const withoutFeat = clean
+    .replace(/[（(][^）)]*\b(?:feat\.?|featuring|ft\.)\b[^）)]*[）)]/gi, ' ')
+    .split(/\b(?:feat\.?|featuring|ft\.)\b/i)[0];
+  const first = withoutFeat.split(/[、&/／×]/)[0] || '';
+  return normalizeArtworkName(first);
+}
+
+const ALBUM_EDITION_SUFFIX_RE =
+  /\s*[-–—]\s*(?:single|ep|deluxe(?:\s+edition)?|remaster(?:ed)?(?:\s+\d{4})?|explicit|clean|bonus\s+track\s+version)\s*$/i;
+const ALBUM_EDITION_PAREN_RE =
+  /[（([][^）)\]]*(?:deluxe|remaster|explicit|豪華|豪华|精裝|精装|特別|特别|限定|紀念|纪念)[^）)\]]*[）)\]]/gi;
+
+/**
+ * 專輯名核心：去掉版次尾綴（- Single／- EP／(Deluxe Edition)／
+ * （豪華版）等）。本地標籤與 Apple 發行名常差在版次標示，
+ * 動態封面是同一張，不該因此查不到。
+ */
+export function artworkAlbumCore(raw: string): string {
+  let clean = String(raw || '').normalize('NFKC').trim();
+  clean = clean.replace(ALBUM_EDITION_PAREN_RE, ' ');
+  let prev = '';
+  while (prev !== clean) {
+    prev = clean;
+    clean = clean.replace(ALBUM_EDITION_SUFFIX_RE, '').trim();
+  }
+  return normalizeArtworkName(clean);
+}
+
+/**
+ * 快取紀錄比對分數（0 = 不對應）。以紀錄存的原始歌手／專輯名
+ * 重新正規化比對，不依賴存下來的 key 字串，因此正規化規則
+ * 升級後舊紀錄照樣查得到：
+ * 100 歌手＋專輯正規化後完全相同
+ *  80 主歌手相同＋專輯核心相同（feat.／版次差異）
+ *  60 專輯核心相同＋歌手名互含（例如副標題帶「歌手 · 12 首」）
+ */
+export function animatedArtworkMatchScore(
+  record: Pick<AnimatedArtworkRecord, 'artist' | 'album'>,
+  artist: string,
+  album: string,
+): number {
+  const queryArtist = normalizeArtworkName(artist);
+  const queryAlbum = normalizeArtworkName(album);
+  if (!queryArtist || !queryAlbum) return 0;
+  const recordArtist = normalizeArtworkName(record.artist);
+  const recordAlbum = normalizeArtworkName(record.album);
+  if (recordArtist === queryArtist && recordAlbum === queryAlbum) return 100;
+  const queryCore = artworkAlbumCore(album);
+  const recordCore = artworkAlbumCore(record.album);
+  if (!queryCore || queryCore !== recordCore) return 0;
+  const queryPrimary = primaryArtworkArtist(artist);
+  const recordPrimary = primaryArtworkArtist(record.artist);
+  if (queryPrimary && queryPrimary === recordPrimary) return 80;
+  if (
+    recordArtist &&
+    (recordArtist.includes(queryArtist) || queryArtist.includes(recordArtist))
+  ) {
+    return 60;
+  }
+  return 0;
+}
+
+/** 在紀錄清單中找最對應的一筆（分數最高；同分取最新抓取）。 */
+export function matchAnimatedArtworkRecord(
+  list: readonly AnimatedArtworkRecord[],
+  artist: string,
+  album: string,
+  minScore = 60,
+): AnimatedArtworkRecord | null {
+  let best: AnimatedArtworkRecord | null = null;
+  let bestScore = 0;
+  for (const record of list) {
+    const score = animatedArtworkMatchScore(record, artist, album);
+    if (score < minScore) continue;
+    if (
+      score > bestScore ||
+      (score === bestScore && best !== null && record.updatedAt > best.updatedAt)
+    ) {
+      best = record;
+      bestScore = score;
+    }
+  }
+  return best;
 }
 
 /** 快取檔名：雙雜湊避免歌手／專輯名的特殊字元與碰撞。 */
@@ -412,9 +517,50 @@ export function getAnimatedArtworkRecord(
   artist: string,
   album: string,
 ): AnimatedArtworkRecord | null {
-  const key = animatedArtworkCacheKey(artist, album);
-  if (key === '|') return null;
-  return records.find((r) => r.key === key) || null;
+  // 簡繁字典載入後正規化結果會變；讀版本號讓 computed 重查，
+  // 並主動觸發字典載入（本地檔案，不連網）。
+  void zhConvertVersion.value;
+  void ensureZhConvertLoaded();
+  if (!String(artist || '').trim() || !String(album || '').trim()) return null;
+  return matchAnimatedArtworkRecord(records, artist, album);
+}
+
+/** 目前快取紀錄筆數（診斷顯示用；同步讀記憶體）。 */
+export function animatedArtworkRecordCount(): number {
+  void animatedArtworkVersion.value;
+  return records.length;
+}
+
+/**
+ * 一首歌的動態封面雙版本（所有播放介面共用，v2.8.2）：
+ * 本地影片優先，沒有才用抓取快取。歌手名查不到時再用英文名
+ * 查一次（抓取時可能用 Apple 英文名、標籤是中文名，反之亦然）。
+ * 呼叫端仍負責 motionCoverEnabled 與 isLocalSong 守衛。
+ * 直屏沉浸、方形框、歌詞迷你封面、橫屏、3D 封面牆都走這裡，
+ * 避免某個介面只看本地影片、抓了快取卻在該介面靜態。
+ */
+export function motionCoverPairForSong(
+  song:
+    | {
+        motionCover?: string | null;
+        artist?: string | null;
+        album?: string | null;
+        artistEnglishName?: string | null;
+      }
+    | null
+    | undefined,
+  animatedArtworkEnabled: boolean,
+): MotionCoverPair {
+  void animatedArtworkVersion.value;
+  if (!song) return { square: '', tall: '', fromCache: false };
+  let record: AnimatedArtworkRecord | null = null;
+  if (animatedArtworkEnabled && !String(song.motionCover || '').trim()) {
+    record = getAnimatedArtworkRecord(song.artist || '', song.album || '');
+    if (!record && song.artistEnglishName) {
+      record = getAnimatedArtworkRecord(song.artistEnglishName, song.album || '');
+    }
+  }
+  return resolveMotionCoverPair({ localMotionCover: song.motionCover }, record);
 }
 
 async function persistRecords(): Promise<void> {
@@ -558,7 +704,15 @@ export async function fetchAndCacheAnimatedArtwork(
   }
 
   await ensureAnimatedArtworkLoaded();
-  records = [record, ...records.filter((r) => r.key !== key)];
+  // 同一張專輯以不同寫法重新抓取時取代舊紀錄，不留兩筆互相遮蔽。
+  records = [
+    record,
+    ...records.filter(
+      (r) =>
+        r.key !== key &&
+        animatedArtworkMatchScore(r, cleanArtist, cleanAlbum) < 80,
+    ),
+  ];
   await persistRecords();
   return record;
 }

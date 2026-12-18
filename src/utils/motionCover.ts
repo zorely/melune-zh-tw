@@ -55,6 +55,10 @@ export function resolveMotionCoverSrc(raw?: string | null): string {
 export const MOTION_COVER_PRIORITY = {
   nowPlaying: 100,
   albumHeader: 60,
+  // Mini player below the album header: on the album page the
+  // full-width header keeps the overlay; elsewhere the mini cover
+  // moves and hands off to fullscreen without restarting.
+  miniPlayer: 50,
   preview: 40,
 } as const;
 
@@ -101,7 +105,7 @@ export function isMotionCoverObscuredHit(relation: MotionCoverHitRelation): bool
 
 /** Selector for player chrome that may legitimately overlap the cover. */
 export const MOTION_COVER_CHROME_SELECTOR =
-  '[data-motion-cover-chrome], .np-mini-header, .np-immersive-scrim, .np-handle-area';
+  '[data-motion-cover-chrome], .np-mini-header, .np-immersive-scrim, .np-handle-area, [data-np-cover-badges], .np-cover-style-toggle';
 
 /**
  * Failed-source retry cooldown: one transient decode/surface error used

@@ -48,6 +48,12 @@ const props = withDefaults(
      */
     backdrop?: boolean;
     /**
+     * Aspect-fill the rect (crop, subject centered) instead of
+     * aspect-fit. Album-page top header is full-bleed; square cover
+     * frames keep the whole frame visible.
+     */
+    fill?: boolean;
+    /**
      * Cover palette colours for the native backdrop gradient (v2.6.3):
      * the aspect-fit video no longer fills the screen, so the area
      * around it is filled natively with a darkened palette gradient
@@ -66,6 +72,7 @@ const props = withDefaults(
     src: '',
     active: false,
     backdrop: false,
+    fill: false,
     backdropColors: undefined,
     priority: MOTION_COVER_PRIORITY.preview,
   },
@@ -318,6 +325,7 @@ function measureAndSync(): boolean {
     dpr: window.devicePixelRatio || 1,
     badge,
     backdrop: Boolean(props.backdrop),
+    fill: Boolean(props.fill),
     priority: props.priority,
     backdropColors: props.backdrop ? props.backdropColors : undefined,
   };
@@ -337,8 +345,14 @@ function measureAndSync(): boolean {
   return true;
 }
 
+let recheckTimer: ReturnType<typeof setTimeout> | null = null;
+
 function startLoop() {
   if (!useNative || unmounted || loopRunning || !nativeVisible.value) return;
+  if (recheckTimer) {
+    clearTimeout(recheckTimer);
+    recheckTimer = null;
+  }
   loopRunning = true;
   const tick = () => {
     if (unmounted || !nativeVisible.value) {
@@ -348,9 +362,19 @@ function startLoop() {
     }
     const onScreen = measureAndSync();
     if (!onScreen && !pageHidden.value) {
-      // Cover off screen (sheet closed): stop measuring until the
-      // IntersectionObserver or a prop change wakes us again.
+      // Cover off screen / display:none ancestor (sheet closed,
+      // hidden stage): drop to a slow recheck instead of stopping
+      // outright. IntersectionObserver alone missed wake-ups when
+      // the anchor was recreated or the stage toggled via
+      // transform/opacity, leaving the loop dead and the cover
+      // static until a prop happened to change (v2.8.2). This is a
+      // measure retry, not a show re-assert: off-screen owners
+      // still only hide themselves.
       loopRunning = false;
+      recheckTimer = setTimeout(() => {
+        recheckTimer = null;
+        startLoop();
+      }, 600);
       return;
     }
     rafId = requestAnimationFrame(tick);
@@ -378,14 +402,17 @@ function onVisibilityChange() {
 watch([webShouldPlay, resolvedSrc], () => syncWebPlayback(), { flush: 'post' });
 watch(nativeVisible, () => {
   // The anchor element is recreated when nativeVisible toggles; keep the
-  // IntersectionObserver pointed at the live element.
+  // IntersectionObserver pointed at the live element, and restart the
+  // measuring loop directly (failed-source cooldown ending must not
+  // depend on the observer's initial callback firing).
   if (intersectionObserver && rootRef.value) {
     intersectionObserver.disconnect();
     intersectionObserver.observe(rootRef.value);
   }
+  startLoop();
 }, { flush: 'post' });
 watch(
-  () => [props.src, props.active, props.backdrop, props.backdropColors?.join(','), props.priority],
+  () => [props.src, props.active, props.backdrop, props.fill, props.backdropColors?.join(','), props.priority],
   (next, prev) => {
     // Returning to this surface (sheet reopened, rotation back,
     // lyrics -> cover) retries a previously failed source at once
@@ -445,6 +472,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('orientationchange', onViewportResize);
   videoRef.value?.pause();
   if (failedRetryTimer) clearTimeout(failedRetryTimer);
+  if (recheckTimer) clearTimeout(recheckTimer);
   if (useNative) {
     cancelAnimationFrame(rafId);
     loopRunning = false;
@@ -470,6 +498,7 @@ onBeforeUnmount(() => {
     ref="videoRef"
     :src="resolvedSrc"
     class="motion-cover-video"
+    :class="{ 'is-fill': fill }"
     data-motion-cover
     loop
     muted
@@ -495,5 +524,11 @@ onBeforeUnmount(() => {
   /* v2.6.3 aspect-fit: whole frame visible; the blurred static-cover
      extension underneath fills the remaining area. */
   object-fit: contain;
+}
+
+.motion-cover-video.is-fill {
+  /* Album-page top header: full-bleed, subject centered. */
+  object-fit: cover;
+  object-position: 50% 50%;
 }
 </style>

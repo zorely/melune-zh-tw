@@ -117,7 +117,9 @@ watch(
 );
 const albumMotionCoverSrc = computed(() => {
   if (!settings.motionCoverEnabled || isDesktop.value) return '';
-  return pickMotionCoverSrc(albumMotionCoverPair.value, 'square');
+  // 專輯頁頂部全幅：優先直式 tall，沒有才用方形；兩者都
+  // aspect-fill 鋪滿全幅寬度、主體置中，下緣漸層融進頁面。
+  return pickMotionCoverSrc(albumMotionCoverPair.value, 'tall');
 });
 
 // ---- v2.8.1 第 19 條：Apple Music 動態封面抓取 ----
@@ -127,11 +129,24 @@ const albumMotionCoverSrc = computed(() => {
 // 歌手＋專輯名（不經繁簡轉換）。
 void ensureAnimatedArtworkLoaded();
 const { fetchingArtwork, fetchAnimatedArtworkFor } = useAnimatedArtworkFetch();
+// 抓取與查詢都優先用本地歌曲標籤，與播放時以 song.artist／
+// song.album 查詢同一組名稱；專輯物件／路由參數可能是顯示名
+// 或資料夾名，拿來存 mapping 會讓播放查不到（v2.8.2）。
 const albumQueryArtist = computed(
-  () => album.value?.artist || fallbackArtist.value || songs.value[0]?.artist || '',
+  () =>
+    songs.value.find((s) => isLocalSong(s) && s.artist)?.artist ||
+    album.value?.artist ||
+    fallbackArtist.value ||
+    songs.value[0]?.artist ||
+    '',
 );
 const albumQueryName = computed(
-  () => album.value?.name || fallbackName.value || songs.value[0]?.album || '',
+  () =>
+    songs.value.find((s) => isLocalSong(s) && s.album)?.album ||
+    album.value?.name ||
+    fallbackName.value ||
+    songs.value[0]?.album ||
+    '',
 );
 const albumHasLocalSongs = computed(() => songs.value.some((s) => isLocalSong(s)));
 const albumLocalMotionCover = computed(
@@ -325,11 +340,12 @@ watch(albumId, () => void loadAlbum());
           v-if="displayCover"
           :src="displayCover"
           :alt="displayTitle"
-          class="absolute inset-0 w-full h-full object-contain album-motion-poster"
+          class="absolute inset-0 w-full h-full object-cover album-motion-poster"
         />
         <MotionCover
           :src="albumMotionCoverSrc"
           :active="!ui.nowPlayingOpen"
+          fill
           :priority="MOTION_COVER_PRIORITY.albumHeader"
           data-album-motion-cover
           @ready="albumMotionReady = true"

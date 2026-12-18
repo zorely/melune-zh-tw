@@ -48,6 +48,11 @@ import {
   titleBadgeKind,
 } from '@/services/playback/hiResBadge';
 import { isLocalSong } from '@/services/playback/localOfflineGuard';
+import {
+  ensureAnimatedArtworkLoaded,
+  motionCoverPairForSong,
+  pickMotionCoverSrc,
+} from '@/services/animatedArtwork/animatedArtwork';
 const CoverFlowStage = defineAsyncComponent(() => import('./CoverFlowStage.vue'));
 const FoliaCanvasMosaicStage = defineAsyncComponent(() => import('./FoliaCanvasMosaicStage.vue'));
 
@@ -544,10 +549,16 @@ const playModeLabel = computed(() => {
 // Duo landscape: motion cover on the left card; spec shown once as the
 // line under the artist (v2.6.1 — no spec pill beside the title, HR
 // badge right after the title, no volume row like immersive portrait).
+void ensureAnimatedArtworkLoaded();
 const motionCoverSrc = computed(() => {
   const song = player.currentSong;
-  if (!settings.motionCoverEnabled || !song?.motionCover || !isLocalSong(song)) return '';
-  return song.motionCover;
+  if (!settings.motionCoverEnabled || !song || !isLocalSong(song)) return '';
+  // 橫屏方形框用 square；本地影片優先，沒有才用抓取快取
+  // （舊版只看本地影片，抓了快取在橫屏仍靜態）。
+  return pickMotionCoverSrc(
+    motionCoverPairForSong(song, settings.animatedArtworkEnabled),
+    'square',
+  );
 });
 // Title-slot badge (v2.8.1): ADM > HR > HiFi > AAC after the title.
 const currentTitleBadge = computed(() =>

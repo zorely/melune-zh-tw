@@ -3,17 +3,24 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Icon } from '@iconify/vue';
 import iconRefresh from '@iconify/icons-tabler/refresh';
 import { useI18n } from '@/i18n';
-import { motionCoverNative, type MotionCoverState } from '@/native/echoSystem';
+import { echoSystem, motionCoverNative, type MotionCoverState } from '@/native/echoSystem';
 import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore } from '@/stores/settings';
+import { isLocalSong } from '@/services/playback/localOfflineGuard';
+import {
+  animatedArtworkRecordCount,
+  animatedArtworkVersion,
+  ensureAnimatedArtworkLoaded,
+  motionCoverPairForSong,
+} from '@/services/animatedArtwork/animatedArtwork';
 
 /**
- * Motion-cover diagnostics in Settings (v2.8.1): the same native
- * getState snapshot the signal-path panel shows, but where users can
- * actually find it — right under the motion-cover toggle. Answers, in
- * order: is the feature on, was a video file found for the current
- * track (name / format / size), is it playing, where is it shown, and
- * what error stopped it if it is not.
+ * Motion-cover diagnostics (Settings + now-playing long-press sheet):
+ * one screenshot should show where the chain is stuck — switches,
+ * video permission, source (album-folder video vs fetched cache),
+ * tall/square variant, lookup names, cache records, native owner /
+ * priority, first frame, overlay visibility, playback state, region
+ * and the last error with its Media3 code.
  */
 const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
 
@@ -22,18 +29,29 @@ const player = usePlayerStore();
 const settings = useSettingsStore();
 
 const state = ref<MotionCoverState | null>(null);
+const videoGranted = ref<boolean | null>(null);
 const supported = motionCoverNative.isSupported();
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
+void ensureAnimatedArtworkLoaded();
+
 async function refresh() {
   state.value = await motionCoverNative.getState();
+  const perms = await echoSystem
+    .checkLocalMediaPermissions()
+    .catch(() => ({ audioGranted: false, videoGranted: false }));
+  videoGranted.value = perms.videoGranted;
+}
+
+async function requestVideoPermission() {
+  echoSystem.haptic('light');
+  await echoSystem.requestLocalAudioPermission().catch(() => false);
+  await refresh();
 }
 
 function startPolling() {
   stopPolling();
   void refresh();
-  // The overlay state changes as surfaces come and go; a slow poll
-  // while Settings is open keeps the readout honest without a tap.
   refreshTimer = setInterval(() => void refresh(), 2000);
 }
 function stopPolling() {
@@ -51,15 +69,54 @@ onMounted(() => {
 });
 onBeforeUnmount(stopPolling);
 
-const songMotionCover = computed(() => String(player.currentSong?.motionCover || '').trim());
-const found = computed(() => Boolean(songMotionCover.value || state.value?.hasVideo));
+const song = computed(() => player.currentSong);
+const pair = computed(() => {
+  void animatedArtworkVersion.value;
+  if (!song.value || !isLocalSong(song.value)) {
+    return { square: '', tall: '', fromCache: false };
+  }
+  return motionCoverPairForSong(song.value, settings.animatedArtworkEnabled);
+});
+const found = computed(
+  () => Boolean(pair.value.square || pair.value.tall || state.value?.hasVideo),
+);
+
+const sourceText = computed(() => {
+  if (!song.value) return t('settings.motionCoverDiagNoSong');
+  if (pair.value.fromCache) return t('settings.motionCoverDiagSourceCache');
+  if (pair.value.square || pair.value.tall) {
+    return t('settings.motionCoverDiagSourceLocal');
+  }
+  return t('settings.motionCoverDiagSourceNone');
+});
+
+const variantText = computed(() => {
+  const p = pair.value;
+  if (!p.square && !p.tall) return '—';
+  if (!p.fromCache) return t('settings.motionCoverDiagSourceLocal');
+  const parts: string[] = [];
+  if (p.tall && p.tall !== p.square) parts.push(t('settings.motionCoverDiagVariantTall'));
+  if (p.square) parts.push(t('settings.motionCoverDiagVariantSquare'));
+  return parts.join(' + ') || '—';
+});
+
+function safeFileName(raw: string): string {
+  const last = raw.split('/').pop() || '';
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return last;
+  }
+}
 
 const fileText = computed(() => {
-  if (!player.currentSong) return t('settings.motionCoverDiagNoSong');
+  if (!song.value) return t('settings.motionCoverDiagNoSong');
   if (!found.value) return t('audioV26.motionCoverNone');
   const st = state.value;
   const name =
-    st?.fileName || decodeURIComponent(songMotionCover.value.split('/').pop() || '') || '—';
+    st?.fileName ||
+    safeFileName(pair.value.tall || pair.value.square) ||
+    '—';
   const parts = [name];
   if (st?.sizeBytes && st.sizeBytes > 0) {
     parts.push(`${(st.sizeBytes / 1048576).toFixed(1)} MB`);
@@ -75,6 +132,11 @@ const formatText = computed(() => {
   if (codec) parts.push(codec);
   if (st.videoWidth && st.videoHeight) parts.push(`${st.videoWidth}×${st.videoHeight}`);
   if (st.srcScheme) parts.push(st.srcScheme);
+  if (st.hasVideo) {
+    parts.push(
+      `track:${st.videoTrackSelected ? t('settings.motionCoverDiagYes') : t('settings.motionCoverDiagNo')}`,
+    );
+  }
   return parts.length ? parts.join(' · ') : '—';
 });
 
@@ -82,8 +144,8 @@ const playbackText = computed(() => {
   if (!settings.motionCoverEnabled) return t('audioV26.motionCoverDisabled');
   const st = state.value;
   if (!found.value) return t('audioV26.motionCoverNone');
-  if (st?.failed || st?.error) return t('audioV26.motionCoverError');
   if (st?.isPlaying) return t('audioV26.motionCoverPlaying');
+  if (st?.failed || st?.error) return t('audioV26.motionCoverError');
   if (st?.playbackState === 2) return t('audioV26.motionCoverBuffering');
   return t('audioV26.motionCoverPaused');
 });
@@ -104,7 +166,18 @@ const regionText = computed(() => {
   return `${region}${rect}${overlay}`;
 });
 
-const errorText = computed(() => state.value?.error?.trim() || '—');
+const errorText = computed(() => {
+  const st = state.value;
+  if (!st?.error?.trim()) return '—';
+  return st.errorCode ? `${st.errorCode}: ${st.error.trim()}` : st.error.trim();
+});
+
+const yesNo = (v: boolean | undefined | null) =>
+  v === null || v === undefined
+    ? '—'
+    : v
+      ? t('settings.motionCoverDiagYes')
+      : t('settings.motionCoverDiagNo');
 
 const rows = computed(() => [
   {
@@ -113,10 +186,44 @@ const rows = computed(() => [
       ? t('settings.motionCoverDiagOn')
       : t('settings.motionCoverDiagOff'),
   },
+  {
+    label: t('animatedArtwork.settingsEnabled'),
+    value: settings.animatedArtworkEnabled
+      ? t('settings.motionCoverDiagOn')
+      : t('settings.motionCoverDiagOff'),
+  },
+  {
+    label: t('settings.motionCoverDiagVideoPermission'),
+    value: yesNo(videoGranted.value),
+  },
+  { label: t('settings.motionCoverDiagSource'), value: sourceText.value },
+  { label: t('settings.motionCoverDiagVariant'), value: variantText.value },
   { label: t('settings.motionCoverDiagFound'), value: fileText.value },
+  {
+    label: t('settings.motionCoverDiagLookup'),
+    value: song.value ? `${song.value.artist || '—'}｜${song.value.album || '—'}` : '—',
+  },
+  {
+    label: t('settings.motionCoverDiagCacheCount'),
+    value: String(animatedArtworkRecordCount()),
+  },
   { label: t('settings.motionCoverDiagFormat'), value: formatText.value },
   { label: t('settings.motionCoverDiagState'), value: playbackText.value },
   { label: t('settings.motionCoverDiagRegion'), value: regionText.value },
+  {
+    label: t('settings.motionCoverDiagOwner'),
+    value: state.value?.owner
+      ? `${state.value.owner} · ${state.value.priority ?? 0}`
+      : '—',
+  },
+  {
+    label: t('settings.motionCoverDiagFirstFrame'),
+    value: yesNo(state.value?.firstFrameRendered),
+  },
+  {
+    label: t('settings.motionCoverDiagOverlay'),
+    value: yesNo(state.value?.overlayVisible),
+  },
   { label: t('settings.motionCoverDiagError'), value: errorText.value },
 ]);
 </script>
@@ -160,5 +267,14 @@ const rows = computed(() => [
         </dd>
       </template>
     </dl>
+    <button
+      v-if="supported && videoGranted === false"
+      type="button"
+      class="w-full h-9 rounded-full bg-[var(--bg-subtle)] text-[12.5px] font-semibold am-accent-text border-0 am-tap"
+      data-motion-cover-diag-request-permission
+      @click="requestVideoPermission"
+    >
+      {{ t('settings.motionCoverDiagRequestPermission') }}
+    </button>
   </div>
 </template>

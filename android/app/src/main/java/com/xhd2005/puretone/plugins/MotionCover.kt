@@ -17,8 +17,13 @@ package com.xhd2005.puretone.plugins
  */
 object MotionCover {
 
-    /** Video extensions treated as motion-cover candidates. */
-    val VIDEO_EXTENSIONS = setOf("mp4", "mov", "webm")
+    /**
+     * Video extensions treated as motion-cover candidates. m4v is
+     * included: Apple animated covers saved by download tools often
+     * land as .m4v, and Media3's Mp4Extractor plays it; leaving it
+     * out made those album folders look like they had no video.
+     */
+    val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mov", "webm")
 
     /**
      * Per-file size cap. Animated covers run from a few MB (486x486
@@ -101,9 +106,11 @@ object MotionCover {
      */
     fun isCoverNamed(displayName: String): Boolean {
         val base = displayName.substringBeforeLast('.').trim().lowercase()
-        if (base == "cover") return true
+        if (base in setOf("cover", "folder", "artwork", "animated", "motion", "front")) {
+            return true
+        }
         val tokens = base.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
-        return "cover" in tokens
+        return tokens.any { it in setOf("cover", "artwork", "animated") }
     }
 
     /**
@@ -114,9 +121,18 @@ object MotionCover {
      * with no trailing slash.
      */
     fun inheritFolderCover(folder: String, chosenByFolder: Map<String, String>): String? {
+        // Folder keys compare case-insensitively: MediaStore audio and
+        // video RELATIVE_PATH rows (and SAF tree paths) do not always
+        // agree on case, and an exact-case miss silently dropped the
+        // cover for the whole album.
+        val byLower = HashMap<String, String>(chosenByFolder.size)
+        for ((key, value) in chosenByFolder) {
+            val lower = key.trim().trim('/').lowercase()
+            if (!byLower.containsKey(lower)) byLower[lower] = value
+        }
         var current = folder.trim().trim('/')
         while (current.isNotEmpty()) {
-            chosenByFolder[current]?.let { return it }
+            byLower[current.lowercase()]?.let { return it }
             val cut = current.lastIndexOf('/')
             if (cut < 0) break
             current = current.substring(0, cut)
@@ -151,9 +167,25 @@ object MotionCover {
         failedAtMs <= 0L || nowMs - failedAtMs >= RETRY_COOLDOWN_MS
 
     private fun extensionRank(displayName: String): Int = when (extensionOf(displayName)) {
-        "mp4" -> 0
+        "mp4", "m4v" -> 0
         "mov" -> 1
         else -> 2 // webm
+    }
+
+    /**
+     * Track-selection size cap for a cover rect. The cap is floored at
+     * 1080x1080 so a small square/mini rect never excludes the only
+     * 1080 rendition from adaptive selection, and rounded up to a
+     * 240px bucket so per-frame rect changes during sheet drag /
+     * carousel morph do not re-set track parameters (and re-init the
+     * renderer) every frame.
+     */
+    fun trackCapForRect(widthPx: Int, heightPx: Int): Pair<Int, Int> {
+        fun bucket(px: Int): Int {
+            val floored = maxOf(px, 1080)
+            return ((floored + 239) / 240) * 240
+        }
+        return bucket(widthPx) to bucket(heightPx)
     }
 
     /**
@@ -211,6 +243,56 @@ object MotionCover {
             visualHeight = containerHeightPx
             visualWidth = kotlin.math.floor(containerHeightPx * videoAspect).toInt()
                 .coerceAtLeast(1)
+        }
+        val rotated = rotationDeg == 90 || rotationDeg == 270
+        return AspectFitLayout(
+            layoutWidthPx = if (rotated) visualHeight else visualWidth,
+            layoutHeightPx = if (rotated) visualWidth else visualHeight,
+            visualWidthPx = visualWidth,
+            visualHeightPx = visualHeight,
+        )
+    }
+
+    /**
+     * Whether the fullscreen portrait backdrop should aspect-fill
+     * (crop, subject centered) instead of aspect-fit. Tall Apple
+     * renditions (1080x1920 = 0.5625, 1080x1440 = 0.75) fill the
+     * screen like Apple Music immersive; a square rendition (1.0)
+     * stays fully visible with the blurred extension around it, and
+     * landscape video is never cropped into a portrait screen.
+     */
+    fun backdropShouldFill(containerWidthPx: Int, containerHeightPx: Int, videoAspect: Float): Boolean {
+        if (containerWidthPx <= 0 || containerHeightPx <= 0 || videoAspect <= 0f) return false
+        if (containerHeightPx <= containerWidthPx) return false
+        return videoAspect < 0.9f
+    }
+
+    /**
+     * Aspect-fill (object-fit: cover) layout for the tall backdrop:
+     * the smallest rect with the video's aspect that covers the whole
+     * container, centered by the parent's gravity so the subject
+     * stays centered; overflow is clipped by the overlay. Ceil (not
+     * floor) so no 1px letterbox line survives. The lower half is
+     * melted into the dark UI by the WebView gradient scrim above.
+     */
+    fun aspectFillLayout(
+        containerWidthPx: Int,
+        containerHeightPx: Int,
+        videoAspect: Float,
+        rotationDeg: Int,
+    ): AspectFitLayout? {
+        if (containerWidthPx <= 0 || containerHeightPx <= 0 || videoAspect <= 0f) return null
+        val containerAspect = containerWidthPx.toFloat() / containerHeightPx.toFloat()
+        val visualWidth: Int
+        val visualHeight: Int
+        if (videoAspect > containerAspect) {
+            visualHeight = containerHeightPx
+            visualWidth = kotlin.math.ceil(containerHeightPx * videoAspect).toInt()
+                .coerceAtLeast(containerWidthPx)
+        } else {
+            visualWidth = containerWidthPx
+            visualHeight = kotlin.math.ceil(containerWidthPx / videoAspect).toInt()
+                .coerceAtLeast(containerHeightPx)
         }
         val rotated = rotationDeg == 90 || rotationDeg == 270
         return AspectFitLayout(

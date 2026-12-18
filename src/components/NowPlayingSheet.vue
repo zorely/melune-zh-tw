@@ -82,13 +82,13 @@ import { resolveFluidTheme, shouldHideStatusBar } from '@/utils/playerUi';
 import { lyricPaletteFromCover } from '@/utils/lyricPalette';
 import { motionCoverNative } from '@/native/echoSystem';
 import MotionCover from './MotionCover.vue';
+import MotionCoverDiagnostics from './MotionCoverDiagnostics.vue';
 import { MOTION_COVER_PRIORITY } from '@/utils/motionCover';
 import {
   animatedArtworkVersion,
   ensureAnimatedArtworkLoaded,
-  getAnimatedArtworkRecord,
+  motionCoverPairForSong,
   pickMotionCoverSrc,
-  resolveMotionCoverPair,
   type MotionCoverPair,
 } from '@/services/animatedArtwork/animatedArtwork';
 import { pickCoverUrl } from '@/utils/coverImage';
@@ -200,10 +200,7 @@ function motionCoverPairFor(song: typeof player.currentSong): MotionCoverPair {
   if (!settings.motionCoverEnabled || !song || !isLocalSong(song)) {
     return { square: '', tall: '', fromCache: false };
   }
-  const record = settings.animatedArtworkEnabled
-    ? getAnimatedArtworkRecord(song.artist, song.album)
-    : null;
-  return resolveMotionCoverPair({ localMotionCover: song.motionCover }, record);
+  return motionCoverPairForSong(song, settings.animatedArtworkEnabled);
 }
 const motionCoverPair = computed(() => motionCoverPairFor(player.currentSong));
 const motionCoverSrc = computed(() => pickMotionCoverSrc(motionCoverPair.value, 'square'));
@@ -310,13 +307,36 @@ const motionBackdropWanted = computed(
     !isTabletLandscapeSplit.value,
 );
 
-// 直屏沉浸（backdrop）用直式 tall，方形框用方形；缺版自動退回另一版。
+// 直屏沉浸（backdrop）優先直式 tall 全屏鋪滿，方形框用 square；
+// 缺 tall 時退回 square 完整顯示＋模糊延伸（原生 aspect-fit，
+// 靜態封面模糊層保留）。本地影片只有一支，長寬比由原生判斷
+// 鋪滿或完整顯示。
 const motionCoverCenterSrc = computed(() =>
   motionBackdropWanted.value ? motionCoverTallSrc.value : motionCoverSrc.value,
 );
+const motionBackdropVariant = computed<'tall' | 'square' | 'local'>(() => {
+  const pair = motionCoverPair.value;
+  if (!pair.fromCache) return 'local';
+  return pair.tall && pair.tall !== pair.square ? 'tall' : 'square';
+});
+const motionBackdropSquare = computed(
+  () => motionBackdropWanted.value && motionBackdropVariant.value === 'square',
+);
+// 方形版完整顯示時上下留白比例：模糊延伸層只露在留白區，
+// 中間方形影片區透出原生影片，不被模糊靜態封面蓋住。
+const motionBackdropSquareStyle = computed(() => {
+  void isLandscape.value;
+  if (!motionBackdropSquare.value || typeof window === 'undefined') return undefined;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  if (!w || !h || h <= w) return undefined;
+  const topPct = Math.max(0, ((h - w) / 2 / h) * 100);
+  return { '--np-motion-square-top': `${topPct.toFixed(2)}%` } as Record<string, string>;
+});
 
 watch([motionCoverCenterSrc, motionBackdropWanted, () => ui.nowPlayingOpen], () => {
   motionBackdropReady.value = false;
+  if (!ui.nowPlayingOpen) motionDiagOpen.value = false;
 });
 
 watch(motionBackdropReady, (ready) => {
@@ -324,6 +344,28 @@ watch(motionBackdropReady, (ready) => {
     document.documentElement.classList.toggle('np-motion-backdrop', ready);
   }
 });
+
+// 長按封面顯示動態封面診斷（來源／版本／owner／首幀／錯誤），
+// 一截圖看出卡在哪一層；與滑動切歌、下拉關閉、雙擊愛心共存：
+// 移動超過手勢門檻就取消長按。
+const motionDiagOpen = ref(false);
+let coverLongPressTimer: ReturnType<typeof setTimeout> | null = null;
+let coverLongPressFiredAt = 0;
+function clearCoverLongPress() {
+  if (coverLongPressTimer) {
+    clearTimeout(coverLongPressTimer);
+    coverLongPressTimer = null;
+  }
+}
+function armCoverLongPress() {
+  clearCoverLongPress();
+  coverLongPressTimer = setTimeout(() => {
+    coverLongPressTimer = null;
+    coverLongPressFiredAt = Date.now();
+    motionDiagOpen.value = true;
+    echoSystem.haptic('medium');
+  }, 650);
+}
 
 onMounted(() => {
   if (typeof window !== 'undefined') {
@@ -1915,9 +1957,11 @@ function onCoverTouchStart(e: TouchEvent) {
   ringDragX = 0;
   ringVelocity = 0;
   coverGestureAxis = 'none';
+  armCoverLongPress();
 }
 
 function onCoverTouchCancel() {
+  clearCoverLongPress();
   isDraggingSheet.value = false;
   dragOffsetY.value = 0;
   if (coverGestureAxis === 'x' || ringSwipeActive) {
@@ -1938,6 +1982,7 @@ function onCoverTouchMove(e: TouchEvent) {
 
   if (coverGestureAxis === 'none') {
     if (Math.abs(dx) > 9 || Math.abs(dy) > 9) {
+      clearCoverLongPress();
       coverGestureAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
       if (coverGestureAxis === 'x') {
         ringSwipeActive = true;
@@ -1965,6 +2010,7 @@ function onCoverTouchMove(e: TouchEvent) {
 }
 
 function onCoverTouchEnd(e: TouchEvent) {
+  clearCoverLongPress();
   if (isLandscape.value || ui.nowPlayingMode !== 'cover') return;
   const touch = e.changedTouches[0];
   const dx = (touch?.clientX ?? coverTouchStartX) - coverTouchStartX;
@@ -1997,7 +2043,11 @@ function onCoverTouchEnd(e: TouchEvent) {
       ui.nowPlayingOpen = false;
     }
     dragOffsetY.value = 0;
-  } else if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+  } else if (
+    Math.abs(dx) < 12 &&
+    Math.abs(dy) < 12 &&
+    Date.now() - coverLongPressFiredAt > 800
+  ) {
     immersiveHudHidden.value = false;
     revealChrome();
     const now = Date.now();
@@ -2248,8 +2298,11 @@ onUnmounted(() => {
           :class="{
             'is-immersive': immersiveCover,
             'is-motion-backdrop': motionBackdropReady,
+            'is-motion-backdrop-square': motionBackdropReady && motionBackdropSquare,
             'is-hud-hidden': immersiveHudHidden,
           }"
+          :style="motionBackdropSquareStyle"
+          :data-motion-backdrop-variant="motionBackdropWanted ? motionBackdropVariant : undefined"
         >
         <div
           class="np-handle-area"
@@ -2397,6 +2450,28 @@ onUnmounted(() => {
           >
             <Icon :icon="immersiveCover ? iconArrowsMinimize : iconArrowsMaximize" class="w-4 h-4 text-white/92" />
           </button>
+
+          <!-- 長按封面：動態封面診斷 sheet（下半部，不遮住封面主體） -->
+          <div
+            v-if="motionDiagOpen"
+            class="np-motion-diag-sheet"
+            data-np-motion-diag-sheet
+            @touchstart.stop
+            @touchmove.stop
+            @touchend.stop
+            @click.stop
+          >
+            <button
+              type="button"
+              class="np-motion-diag-close am-tap"
+              :aria-label="t('common.close')"
+              data-np-motion-diag-close
+              @click.stop="motionDiagOpen = false"
+            >
+              {{ t('common.close') }}
+            </button>
+            <MotionCoverDiagnostics :active="motionDiagOpen" />
+          </div>
 
           <!-- Persistent Mini Header (absolute top inside stage host -> ZERO layout reflow!) -->
           <div
@@ -4496,6 +4571,29 @@ onUnmounted(() => {
 .np-content.is-motion-backdrop .np-shared-artwork .art-layer {
   opacity: 0;
 }
+/* 無直式版、方形版完整顯示時：模糊延伸只露上下留白區，
+   中間透出原生方形影片（下半部再由 scrim 漸層融進深色）。 */
+.np-content.is-motion-backdrop-square .np-shared-artwork .art-blur-fill {
+  opacity: 1;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    #000 0,
+    #000 var(--np-motion-square-top, 18%),
+    transparent calc(var(--np-motion-square-top, 18%) + 6%),
+    transparent calc(100% - var(--np-motion-square-top, 18%) - 6%),
+    #000 calc(100% - var(--np-motion-square-top, 18%)),
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    #000 0,
+    #000 var(--np-motion-square-top, 18%),
+    transparent calc(var(--np-motion-square-top, 18%) + 6%),
+    transparent calc(100% - var(--np-motion-square-top, 18%) - 6%),
+    #000 calc(100% - var(--np-motion-square-top, 18%)),
+    #000 100%
+  );
+}
 .np-content.is-motion-backdrop .np-immersive-scrim {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -4509,6 +4607,36 @@ onUnmounted(() => {
     rgba(8, 8, 12, 0.88) 100%
   );
 }
+/* 長按封面診斷 sheet：下半部卡片，可捲動，封面主體仍看得到。 */
+.np-motion-diag-sheet {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--safe-bottom, 0px) + 12px);
+  z-index: 60;
+  max-height: 58%;
+  overflow-y: auto;
+  border-radius: 20px;
+  background: var(--bg-card, rgba(24, 24, 28, 0.96));
+  border: 1px solid var(--hairline, rgba(255, 255, 255, 0.12));
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  color: var(--text-primary);
+}
+.np-motion-diag-close {
+  position: sticky;
+  top: 8px;
+  float: right;
+  margin: 8px 8px 0 0;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-subtle, rgba(255, 255, 255, 0.1));
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
 /* Paused: the slot shrink transform moves the anchor rect, so the
    native video card shrinks with it over the dark window backdrop. */
 

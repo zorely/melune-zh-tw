@@ -29,6 +29,12 @@ import TitleMarkerBadges from './TitleMarkerBadges.vue';
 import { atmosBadgeLabel, formatSpecLabel, titleBadgeKind } from '@/services/playback/hiResBadge';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
+import {
+  animatedArtworkVersion,
+  ensureAnimatedArtworkLoaded,
+  motionCoverPairForSong,
+  pickMotionCoverSrc,
+} from '@/services/animatedArtwork/animatedArtwork';
 
 const props = defineProps<{
   active: boolean;
@@ -87,9 +93,15 @@ const focusedIsAtmos = computed(
 // v2.5: the centred card plays its album motion cover (one native
 // overlay, centre only, so the 3D wall stays cheap). Active only while
 // the card is settled at centre; the overlay rect tracks the card.
+void ensureAnimatedArtworkLoaded();
 function centerMotionSrc(song: (typeof player.queue)[number]): string {
-  if (!settings.motionCoverEnabled || !song?.motionCover || !isLocalSong(song)) return '';
-  return song.motionCover;
+  void animatedArtworkVersion.value;
+  if (!settings.motionCoverEnabled || !song || !isLocalSong(song)) return '';
+  // 3D 封面牆方形卡用 square；本地影片優先，沒有才用抓取快取。
+  return pickMotionCoverSrc(
+    motionCoverPairForSong(song, settings.animatedArtworkEnabled),
+    'square',
+  );
 }
 
 const CARD_FALLBACK_COLORS: readonly string[] = [

@@ -14,7 +14,14 @@ import iconRefresh from '@iconify/icons-tabler/refresh';
 import iconDevices from '@iconify/icons-tabler/devices';
 import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore } from '@/stores/settings';
-import { visibleCoverUrlFor } from '@/services/playback/localOfflineGuard';
+import { isLocalSong, visibleCoverUrlFor } from '@/services/playback/localOfflineGuard';
+import MotionCover from './MotionCover.vue';
+import { MOTION_COVER_PRIORITY } from '@/utils/motionCover';
+import {
+  ensureAnimatedArtworkLoaded,
+  motionCoverPairForSong,
+  pickMotionCoverSrc,
+} from '@/services/animatedArtwork/animatedArtwork';
 import { useI18n } from '@/i18n';
 import { useUiStore } from '@/stores/ui';
 import { useNetworkStore } from '@/stores/network';
@@ -26,6 +33,17 @@ import { useOpticalGlassLens } from '@/composables/useOpticalGlassLens';
 const player = usePlayerStore();
 const settings = useSettingsStore();
 const visibleCoverUrl = computed(() => visibleCoverUrlFor(player.currentSong, settings.localOfflineModeEnabled));
+// 迷你封面動態版（方形）：本地影片優先、抓取快取補位。
+// 點開全屏時同一來源交接給播放頁 owner，不重播不黑屏。
+void ensureAnimatedArtworkLoaded();
+const miniMotionCoverSrc = computed(() => {
+  const song = player.currentSong;
+  if (!settings.motionCoverEnabled || !song || !isLocalSong(song)) return '';
+  return pickMotionCoverSrc(
+    motionCoverPairForSong(song, settings.animatedArtworkEnabled),
+    'square',
+  );
+});
 const { t } = useI18n();
 const ui = useUiStore();
 const network = useNetworkStore();
@@ -193,6 +211,13 @@ function onTouchCancel() {
           <div v-else class="w-full h-full flex items-center justify-center bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
             <Icon :icon="iconMusic" class="w-5 h-5" />
           </div>
+          <MotionCover
+            v-if="miniMotionCoverSrc"
+            :src="miniMotionCoverSrc"
+            :active="player.isPlaying && !ui.nowPlayingOpen"
+            :priority="MOTION_COVER_PRIORITY.miniPlayer"
+            data-mini-motion-cover
+          />
         </div>
 
         <div class="flex-1 min-w-0 pr-1">
@@ -371,6 +396,7 @@ function onTouchCancel() {
 }
 
 .mini-cover {
+  position: relative;
   width: 46px;
   height: 46px;
   border-radius: 13px;

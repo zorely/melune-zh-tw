@@ -202,9 +202,28 @@ async function scanLibrary() {
   scanning.value = true;
   permissionDenied.value = false;
   try {
-    const granted = await echoSystem.checkLocalAudioPermission().catch(() => false);
-    if (!granted) {
+    // 動態封面影片走 MediaStore Video 索引，需要影片權限。
+    // 舊安裝只授權音訊時，舊流程從來不請求影片權限，掃描永遠
+    // 找不到專輯資料夾影片。音訊已授權但影片未授權時補問一次
+    // （拒絕後不再每次進曲庫都彈；設定頁診斷可手動再請求）。
+    const perms = await echoSystem
+      .checkLocalMediaPermissions()
+      .catch(() => ({ audioGranted: false, videoGranted: false }));
+    if (!perms.audioGranted) {
       await echoSystem.requestLocalAudioPermission().catch(() => false);
+    } else if (!perms.videoGranted) {
+      let asked = false;
+      try {
+        asked = localStorage.getItem('melune.motionCover.videoPermissionAsked') === '1';
+        if (!asked) {
+          localStorage.setItem('melune.motionCover.videoPermissionAsked', '1');
+        }
+      } catch {
+        asked = false;
+      }
+      if (!asked) {
+        await echoSystem.requestLocalAudioPermission().catch(() => false);
+      }
     }
     const res = await echoSystem.scanLocalAudio({
       minDurationSec: 0,

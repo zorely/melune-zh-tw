@@ -14,7 +14,9 @@ vi.mock('@/native/echoHttp', async () => {
 });
 
 import {
+  buildMirroredHttpsCandidates,
   computeUtf8Sha256Hex,
+  fetchPluginRegistry,
   validateRegistryIndex,
 } from '@/services/plugins/registryClient';
 import {
@@ -79,22 +81,22 @@ function originalRegistryBody(): string {
               ? 'audio'
               : 'utility',
       description: '软件歌单说明',
-      downloadUrl: `https://raw.githubusercontent.com/HaydenXue/melune-plugins/main/plugins/${id}/index.js`,
+      downloadUrl: `https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/${id}/index.js`,
       sha256: computeUtf8Sha256Hex(sampleCode),
       permissions: ['storage', 'ui.panel'],
     })),
   });
 }
 
-describe('迷音 Mein 1.0.2 擴充商店恢復', () => {
+describe('迷音 Mein 1.0.0 正式版擴充商店恢復', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     mockNativeHttpRequest.mockReset();
   });
 
-  it('預設 registry 恢復原本來源 HaydenXue/melune-plugins', () => {
+  it('預設 registry 指向使用者 GitHub zorely/miyin 的 plugins 分支', () => {
     expect(DEFAULT_PLUGIN_REGISTRY_URL).toBe(
-      'https://raw.githubusercontent.com/HaydenXue/melune-plugins/main/melune-registry.json',
+      'https://raw.githubusercontent.com/zorely/miyin/plugins/melune-registry.json',
     );
     expect(DEFAULT_PLUGIN_REGISTRY_ID).toBe('haydenxue-melune-plugins');
   });
@@ -104,17 +106,26 @@ describe('迷音 Mein 1.0.2 擴充商店恢復', () => {
     expect(parsed.plugins.map((p) => p.id)).toEqual(ORIGINAL_PLUGIN_IDS);
   });
 
-  it('1.0.0 誤改的地址遷移回原本來源，App 本身 repo 連結不動', () => {
+  it('舊地址遷移到自家伺服器 zorely/miyin，App 本身 repo 連結不動', () => {
     expect(migrateLegacyGithubPluginUrl(BROKEN_DEFAULT_PLUGIN_REGISTRY_URL)).toBe(DEFAULT_PLUGIN_REGISTRY_URL);
+    expect(
+      migrateLegacyGithubPluginUrl(
+        'https://raw.githubusercontent.com/HaydenXue/melune-plugins/main/melune-registry.json',
+      ),
+    ).toBe(DEFAULT_PLUGIN_REGISTRY_URL);
+    expect(
+      migrateLegacyGithubPluginUrl(
+        'https://raw.githubusercontent.com/HaydenXue/melune-plugins/main/plugins/melune-connect/index.js',
+      ),
+    ).toBe('https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-connect/index.js');
     expect(
       migrateLegacyGithubPluginUrl(
         'https://raw.githubusercontent.com/zorely/melune-zh-tw/main/plugins/melune-connect/index.js',
       ),
-    ).toBe('https://raw.githubusercontent.com/HaydenXue/melune-plugins/main/plugins/melune-connect/index.js');
-    expect(migrateLegacyGithubPluginUrl('https://github.com/zorely/melune-zh-tw')).toBe(
-      'https://github.com/zorely/melune-zh-tw',
+    ).toBe('https://raw.githubusercontent.com/zorely/miyin/plugins/plugins/melune-connect/index.js');
+    expect(migrateLegacyGithubPluginUrl('https://github.com/zorely/miyin')).toBe(
+      'https://github.com/zorely/miyin',
     );
-    // 原本來源地址保持原樣
     expect(migrateLegacyGithubPluginUrl(DEFAULT_PLUGIN_REGISTRY_URL)).toBe(DEFAULT_PLUGIN_REGISTRY_URL);
   });
 
@@ -158,7 +169,7 @@ describe('迷音 Mein 1.0.2 擴充商店恢復', () => {
       url: opts.url,
     }));
     const store = usePluginsStore();
-    await store.hydrate('1.0.2');
+    await store.hydrate('1.0.0');
     expect(await store.ensureDefaultRegistryLoaded()).toBe(true);
     expect(store.registries[0].url).toBe(DEFAULT_PLUGIN_REGISTRY_URL);
     expect(store.registries[0].plugins.map((p) => p.id)).toEqual(ORIGINAL_PLUGIN_IDS);
@@ -189,7 +200,7 @@ describe('迷音 Mein 1.0.2 擴充商店恢復', () => {
       return { status: 200, body: sampleCode, headers: {}, url: opts.url };
     });
     const store = usePluginsStore();
-    await store.hydrate('1.0.2');
+    await store.hydrate('1.0.0');
     await store.ensureDefaultRegistryLoaded();
     const manifest = store.registries[0].plugins.find((p) => p.id === 'melune-connect')!;
     store.requestInstallReview(manifest, DEFAULT_PLUGIN_REGISTRY_URL, store.registries[0].name);
@@ -211,6 +222,38 @@ describe('迷音 Mein 1.0.2 擴充商店恢復', () => {
     expect(hub).toContain('{{ item.manifest.name }}');
     expect(hub).toContain('pluginDescriptionText(item.manifest, effectiveLocale)');
     expect(hub).toContain('handleRetryStore');
+  });
+
+  it('多來源備援順序：Raw 直連 → jsDelivr → GitHub API', () => {
+    const candidates = buildMirroredHttpsCandidates(DEFAULT_PLUGIN_REGISTRY_URL);
+    expect(candidates[0].label).toBe('GitHub Raw 直連');
+    expect(candidates[0].url).toContain('raw.githubusercontent.com/zorely/miyin/plugins/melune-registry.json');
+    const labels = candidates.map((c) => c.label);
+    expect(labels.indexOf('CDN · jsDelivr')).toBeGreaterThan(0);
+    expect(labels.indexOf('GitHub API')).toBeGreaterThan(labels.indexOf('CDN · jsDelivr'));
+    expect(candidates[labels.indexOf('GitHub API')].url).toBe(
+      'https://api.github.com/repos/zorely/miyin/contents/melune-registry.json?ref=plugins',
+    );
+  });
+
+  it('Raw 直連失敗自動切 jsDelivr，任一通就載入', async () => {
+    mockNativeHttpRequest.mockImplementation(async (opts: { url: string }) => {
+      if (opts.url.includes('raw.githubusercontent.com')) {
+        throw new Error('Connection reset');
+      }
+      if (opts.url.includes('jsdelivr.net')) {
+        return { status: 200, body: originalRegistryBody(), headers: {}, url: opts.url };
+      }
+      return { status: 404, body: '', headers: {}, url: opts.url };
+    });
+    const { registry, via } = await fetchPluginRegistry(DEFAULT_PLUGIN_REGISTRY_URL);
+    expect(registry.plugins).toHaveLength(14);
+    expect(via).toContain('CDN');
+  });
+
+  it('全部來源失敗時錯誤列出各來源原因', async () => {
+    mockNativeHttpRequest.mockRejectedValue(new Error('Connection reset'));
+    await expect(fetchPluginRegistry(DEFAULT_PLUGIN_REGISTRY_URL)).rejects.toThrow(/GitHub Raw 直連.*jsDelivr.*GitHub API/s);
   });
 
   it('商店錯誤與重試提示為繁體正體中文', () => {

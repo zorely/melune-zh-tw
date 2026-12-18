@@ -5,7 +5,6 @@ import iconBrandGithub from '@iconify/icons-tabler/brand-github';
 import iconRefresh from '@iconify/icons-tabler/refresh';
 import iconShieldCheck from '@iconify/icons-tabler/shield-check';
 import PureToneMark from './PureToneMark.vue';
-import miyinClayIcon from '@/assets/miyin-icon-clay.png';
 import {
   APP_AUTHOR,
   APP_REPO_URL,
@@ -76,19 +75,12 @@ function openGithub() {
     :class="`is-${props.variant}`"
     data-melune-brand-about-card
   >
-    <img
-      :src="miyinClayIcon"
-      alt=""
-      class="ml-brand-hero"
-      draggable="false"
-      data-melune-brand-hero
-    />
     <div class="ml-brand-top">
       <PureToneMark :size="props.variant === 'car' ? 46 : 52" class="ml-brand-logo shrink-0" />
       <div class="min-w-0 flex-1">
         <div class="ml-brand-title-row">
           <h3 class="ml-brand-title">迷音 Mein</h3>
-          <span class="ml-brand-ver">v{{ appVersion }} · GPL-3.0</span>
+          <span class="ml-brand-ver">v{{ appVersion }} 正式版 · GPL-3.0</span>
         </div>
         <p class="ml-brand-slogan">
           me in music — 戴上耳機，進入我的音樂世界
@@ -115,7 +107,7 @@ function openGithub() {
           <span class="ml-author-handle">@zorely</span>
           <span class="ml-author-role">台灣正體中文版 · 開源維護</span>
         </div>
-        <div class="ml-author-repo">github.com/zorely/melune-zh-tw · GPL-3.0 開源授權</div>
+        <div class="ml-author-repo">github.com/zorely/miyin · GPL-3.0 開源授權</div>
       </div>
     </div>
 
@@ -180,18 +172,6 @@ function openGithub() {
   gap: 11px;
 }
 
-.ml-brand-hero {
-  width: 100%;
-  height: 190px;
-  object-fit: cover;
-  object-position: 50% 30%;
-  border-radius: 16px;
-  display: block;
-}
-
-.ml-brand-card.is-car .ml-brand-hero {
-  height: 130px;
-}
 
 .ml-brand-top {
   display: flex;

@@ -219,7 +219,7 @@ describe('MELUNE v2.8.1-beta.2 — 12-Item Root-Cause Fix & Apple Polish Suite',
     expect(sizes).toEqual([16, 24, 32, 48, 64, 128, 256]);
 
     const tauriConf = JSON.parse(read('src-tauri/tauri.windows.conf.json')); // zh-TW fork: windows bundle config split out for macOS
-    expect(JSON.parse(read('src-tauri/tauri.conf.json')).version).toBe('1.0.2');
+    expect(JSON.parse(read('src-tauri/tauri.conf.json')).version).toBe('1.0.0');
     expect(tauriConf.bundle.windows.nsis.installerHooks).toBe('nsis/hooks.nsh');
     expect(tauriConf.bundle.resources['icons/icon.ico']).toBe('melune-squircle-v281.ico');
 
@@ -233,7 +233,7 @@ describe('MELUNE v2.8.1-beta.2 — 12-Item Root-Cause Fix & Apple Polish Suite',
     expect(libRs).toContain('tauri::include_image!("icons/128x128@2x.png")');
     expect(libRs).toContain('win.set_icon(');
 
-    expect(FALLBACK_APP_VERSION).toBe('1.0.2');
+    expect(FALLBACK_APP_VERSION).toBe('1.0.0');
     expect(compareSemver('2.8.1', '2.8.1-beta.2')).toBeGreaterThan(0);
     expect(compareSemver('2.8.1', '2.8.0')).toBeGreaterThan(0);
   });

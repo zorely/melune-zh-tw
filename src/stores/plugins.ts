@@ -100,28 +100,37 @@ export interface PluginUpdateCandidate {
 }
 
 /**
- * 修復 1.0.0 誤改的擴充套件地址：當時把原本來源 HaydenXue/melune-plugins
- * 改寫成 zorely/melune-zh-tw（該 repo 沒有 registry 與套件檔），商店與套件
- * 更新全部失效。只修復擴充套件相關路徑，App 本身的 repo 連結不動。
+ * 擴充套件地址遷移：商店伺服器改放使用者自己的 GitHub
+ * （zorely/miyin 的 plugins 分支）。舊存檔裡的上游來源地址與
+ * 1.0.0 誤改的地址，一律遷移到自家伺服器；套件清單與已安裝
+ * 套件全部保留。App 本身的 repo 連結不經此函式處理。
  */
 export function migrateLegacyGithubPluginUrl(url: string): string {
   if (!url) return url;
   return url
     .replace(
-      /raw\.githubusercontent\.com\/zorely\/melune-zh-tw\/(?:main|plugins)\/(melune-(?:desktop-)?registry\.json)/gi,
-      `raw.githubusercontent.com/${DEFAULT_PLUGIN_REGISTRY_REPO}/main/$1`,
+      /raw\.githubusercontent\.com\/(?:HaydenXue|xhd2005)\/melune-plugins\/main\/(melune-(?:desktop-)?registry\.json)/gi,
+      `raw.githubusercontent.com/${DEFAULT_PLUGIN_REGISTRY_REPO}/plugins/$1`,
     )
     .replace(
-      /raw\.githubusercontent\.com\/zorely\/melune-zh-tw\/(?:main|plugins)\/plugins\//gi,
-      `raw.githubusercontent.com/${DEFAULT_PLUGIN_REGISTRY_REPO}/main/plugins/`,
+      /raw\.githubusercontent\.com\/(?:HaydenXue|xhd2005)\/melune-plugins\/main\/plugins\//gi,
+      `raw.githubusercontent.com/${DEFAULT_PLUGIN_REGISTRY_REPO}/plugins/plugins/`,
     )
     .replace(
-      /jsdelivr\.net\/gh\/zorely\/melune-zh-tw@[^/]+\/(melune-(?:desktop-)?registry\.json)/gi,
-      `jsdelivr.net/gh/${DEFAULT_PLUGIN_REGISTRY_REPO}@main/$1`,
+      /raw\.githubusercontent\.com\/zorely\/(?:melune-zh-tw|miyin)\/(?:main|plugins)\/(melune-(?:desktop-)?registry\.json)/gi,
+      `raw.githubusercontent.com/${DEFAULT_PLUGIN_REGISTRY_REPO}/plugins/$1`,
     )
     .replace(
-      /jsdelivr\.net\/gh\/zorely\/melune-zh-tw@[^/]+\/plugins\//gi,
-      `jsdelivr.net/gh/${DEFAULT_PLUGIN_REGISTRY_REPO}@main/plugins/`,
+      /raw\.githubusercontent\.com\/zorely\/(?:melune-zh-tw|miyin)\/(?:main|plugins)\/plugins\//gi,
+      `raw.githubusercontent.com/${DEFAULT_PLUGIN_REGISTRY_REPO}/plugins/plugins/`,
+    )
+    .replace(
+      /jsdelivr\.net\/gh\/(?:HaydenXue|xhd2005)\/melune-plugins@[^/]+\/(melune-(?:desktop-)?registry\.json)/gi,
+      `jsdelivr.net/gh/${DEFAULT_PLUGIN_REGISTRY_REPO}@plugins/$1`,
+    )
+    .replace(
+      /jsdelivr\.net\/gh\/(?:HaydenXue|xhd2005)\/melune-plugins@[^/]+\/plugins\//gi,
+      `jsdelivr.net/gh/${DEFAULT_PLUGIN_REGISTRY_REPO}@plugins/plugins/`,
     );
 }
 
@@ -867,11 +876,11 @@ export const usePluginsStore = defineStore('plugins', () => {
       return { ...reg, plugins: nextPlugins };
     });
 
-    // v1.0.2 修復：1.0.0 把預設源誤改到沒有 registry 檔的 repo，
+    // v1.0.0 正式版修復：1.0.0 把預設源誤改到沒有 registry 檔的 repo，
     // 存檔裡的預設源地址與套件下載地址一併遷移回原本來源；
     // 已快取的套件清單與已安裝套件全部保留，不刪任何套件。
     for (const reg of migratedRegs) {
-      if (isDefaultRegistryEntry(reg) && reg.url === BROKEN_DEFAULT_PLUGIN_REGISTRY_URL) {
+      if (isDefaultRegistryEntry(reg) && reg.url !== DEFAULT_PLUGIN_REGISTRY_URL && !reg.url.endsWith('/melune-desktop-registry.json')) {
         reg.url = DEFAULT_PLUGIN_REGISTRY_URL;
         reg.lastSyncedAt = undefined;
         migratedLegacyUrls = true;

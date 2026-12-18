@@ -21,8 +21,12 @@ export const MELUNE_REGISTRY_PROTOCOL = 'melune-registry/v1' as const;
 export const LEGACY_PLUGIN_REGISTRY_ID = 'xhd2005-melune-plugins' as const;
 export const LEGACY_PLUGIN_REGISTRY_REPO = 'xhd2005/melune-plugins' as const;
 export const DEFAULT_PLUGIN_REGISTRY_ID = 'haydenxue-melune-plugins' as const;
-export const DEFAULT_PLUGIN_REGISTRY_REPO = 'HaydenXue/melune-plugins' as const;
+export const DEFAULT_PLUGIN_REGISTRY_REPO = 'zorely/miyin' as const;
+/** 擴充商店伺服器放在使用者自己的 GitHub（plugins 分支），套件清單與原本全部一致。 */
 export const DEFAULT_PLUGIN_REGISTRY_URL =
+  'https://raw.githubusercontent.com/zorely/miyin/plugins/melune-registry.json' as const;
+/** 原本上游來源，存檔遷移時辨識用。 */
+export const ORIGINAL_PLUGIN_REGISTRY_URL =
   'https://raw.githubusercontent.com/HaydenXue/melune-plugins/main/melune-registry.json' as const;
 /** 1.0.0 清除上游資訊時誤改的預設地址：該 repo 沒有 registry 檔，商店同步必失敗，須遷移回原本來源。 */
 export const BROKEN_DEFAULT_PLUGIN_REGISTRY_URL =

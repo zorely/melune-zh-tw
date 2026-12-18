@@ -160,8 +160,8 @@ describe('MELUNE Round 5 Enhancements & Fixes', () => {
     const aboutSrc = read('src/desktop/components/DesktopAboutBrandCard.vue');
     expect(aboutSrc).toContain('about.miChar');
     expect(aboutSrc).toContain('about.yinChar');
-    expect(aboutSrc).toContain('https://github.com/zorely/melune-zh-tw');
-    expect(aboutSrc).toContain('zorely/melune-zh-tw');
+    expect(aboutSrc).toContain('https://github.com/zorely/miyin');
+    expect(aboutSrc).toContain('zorely/miyin');
     expect(aboutSrc).toContain('APP_AUTHOR');
     expect(aboutSrc).toContain('ui.replaySplash()');
 

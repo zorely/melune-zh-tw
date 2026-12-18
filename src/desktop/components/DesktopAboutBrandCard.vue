@@ -11,7 +11,6 @@ import iconSparkles from '@iconify/icons-tabler/sparkles';
 import iconWorld from '@iconify/icons-tabler/world';
 import ChangelogCardView from '@/components/ChangelogCardView.vue';
 import PureToneMark from '@/components/PureToneMark.vue';
-import miyinClayIcon from '@/assets/miyin-icon-clay.png';
 import { echoSystem } from '@/native/echoSystem';
 import {
   APP_AUTHOR,
@@ -48,7 +47,7 @@ async function copyDiagnostics() {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown';
   const info = [
     `App: Mein Desktop v${appVersion.value}`,
-    `Author: @${APP_AUTHOR} (https://github.com/zorely/melune-zh-tw)`,
+    `Author: @${APP_AUTHOR} (https://github.com/zorely/miyin)`,
     `Channel: ${settings.updateChannel} (${settings.updateMirrorMode})`,
     `Theme: ${settings.appearance} / ${settings.accentMode} / Scale ${settings.desktopUiScale}%`,
     `Quality: ${settings.quality} / EQ: ${settings.eqPreset}`,
@@ -75,14 +74,6 @@ async function copyDiagnostics() {
         />
 
         <div class="relative z-10">
-          <img
-            :src="miyinClayIcon"
-            alt=""
-            class="w-full h-[210px] object-cover rounded-2xl mb-5 block"
-            style="object-position: 50% 30%"
-            draggable="false"
-            data-desktop-brand-hero
-          />
           <div class="flex flex-wrap items-center justify-between gap-4">
             <div class="flex items-center gap-3.5 min-w-0">
               <PureToneMark
@@ -189,14 +180,14 @@ async function copyDiagnostics() {
               type="button"
               class="dt-liquid-card dt-liquid-card-interactive dt-spring-press h-9.5 px-3.5 rounded-xl flex items-center justify-between gap-2.5 text-left cursor-pointer"
               data-about-link-website
-              @click="openUrl('https://github.com/zorely/melune-zh-tw')"
+              @click="openUrl('https://github.com/zorely/miyin')"
             >
               <span class="flex items-center gap-2.5 min-w-0 text-[12.5px] font-semibold text-[var(--text-primary)]">
                 <Icon :icon="iconWorld" class="w-4 h-4 am-accent-text shrink-0" />
                 <span class="whitespace-nowrap">{{ t('about.websiteLabel') }}</span>
               </span>
               <span class="flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-tertiary)] shrink-0">
-                <span>zorely/melune-zh-tw</span>
+                <span>zorely/miyin</span>
                 <Icon :icon="iconExternalLink" class="w-3.5 h-3.5" />
               </span>
             </button>
@@ -228,7 +219,7 @@ async function copyDiagnostics() {
                 <span class="whitespace-nowrap">{{ t('about.repoTitle') }}</span>
               </span>
               <span class="flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-tertiary)] shrink-0">
-                <span>zorely/melune-zh-tw · ★ Star</span>
+                <span>zorely/miyin · ★ Star</span>
                 <Icon :icon="iconExternalLink" class="w-3.5 h-3.5" />
               </span>
             </button>
@@ -255,7 +246,7 @@ async function copyDiagnostics() {
           </span>
           <div>
             <div class="text-[13.5px] font-semibold text-[var(--text-primary)]">喜歡迷音？去 GitHub 點顆 Star 支援開源</div>
-            <div class="text-[11.5px] text-[var(--text-secondary)]">完全免費無廣告 · zorely/melune-zh-tw</div>
+            <div class="text-[11.5px] text-[var(--text-secondary)]">完全免費無廣告 · zorely/miyin</div>
           </div>
         </div>
         <span class="px-3 h-7 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] text-[11.5px] font-semibold inline-flex items-center gap-1 shrink-0">

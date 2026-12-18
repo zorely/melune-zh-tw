@@ -67,13 +67,18 @@ describe('v2.5.2 Independent Plugin OTA, Consumer/Dev Dual Modes, Curated 5 Plug
     await pluginRuntime.unloadAll();
   });
 
-  it('prioritizes real-time mirrors & GitHub Raw ahead of jsDelivr with cache-busting, and forward-compat skips unknown plugin schemas', () => {
+  it('multi-source fallback: GitHub Raw direct first, jsDelivr then GitHub API, cache-busting, forward-compat skips unknown plugin schemas', () => {
     const candidates = buildMirroredHttpsCandidates(DEFAULT_PLUGIN_REGISTRY_URL, { bustCache: true });
     expect(candidates.length).toBeGreaterThanOrEqual(4);
-    const rawIdx = candidates.findIndex((c) => c.label === 'GitHub Raw');
+    const rawIdx = candidates.findIndex((c) => c.label === 'GitHub Raw 直連');
     const jsdIdx = candidates.findIndex((c) => c.url.includes('jsdelivr.net'));
     expect(rawIdx).toBeGreaterThanOrEqual(0);
     expect(jsdIdx).toBeGreaterThan(rawIdx);
+    expect(rawIdx).toBe(0);
+    const apiIdx = candidates.findIndex((c) => c.label === 'GitHub API');
+    expect(apiIdx).toBeGreaterThan(jsdIdx);
+    expect(candidates[apiIdx].url).toContain('api.github.com/repos/zorely/miyin/contents/melune-registry.json');
+    expect(candidates[apiIdx].headers?.Accept).toContain('application/vnd.github.raw');
     expect(candidates[0].url).toContain('?t=');
     expect(candidates[rawIdx].url).toContain('?t=');
 

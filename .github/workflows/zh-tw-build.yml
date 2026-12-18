@@ -82,13 +82,13 @@ jobs:
       - name: Package APK
         run: |
           mkdir -p dist-zh-tw
-          cp android/app/build/outputs/apk/release/app-release.apk dist-zh-tw/Mein-Android-ARM64-v1.0.2.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist-zh-tw/Mein-Android-ARM64-v1.0.0.apk
           ls -la dist-zh-tw
           sha256sum dist-zh-tw/*
       - uses: actions/upload-artifact@v4
         with:
-          name: Mein-Android-ARM64-v1.0.2
-          path: dist-zh-tw/Mein-Android-ARM64-v1.0.2.apk
+          name: Mein-Android-ARM64-v1.0.0
+          path: dist-zh-tw/Mein-Android-ARM64-v1.0.0.apk
           retention-days: 30
 
   macos-arm64:

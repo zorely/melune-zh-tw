@@ -2108,7 +2108,7 @@ async function handleCopyDiagnostics() {
                   <Icon :icon="iconBrandGithub" class="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                   <span class="truncate">{{ t('about.repoTitle') }}</span>
                 </span>
-                <span class="text-[11.5px] text-[var(--text-tertiary)] font-mono shrink-0">zorely/melune-zh-tw · ★ Star ↗</span>
+                <span class="text-[11.5px] text-[var(--text-tertiary)] font-mono shrink-0">zorely/miyin · ★ Star ↗</span>
               </button>
               <button
                 type="button"

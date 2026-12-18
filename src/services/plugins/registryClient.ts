@@ -152,41 +152,55 @@ function appendCacheBuster(url: string, bustToken?: string): string {
   return `${url}${url.includes('?') ? '&' : '?'}t=${encodeURIComponent(bustToken)}`;
 }
 
+export interface HttpsFetchCandidate {
+  label: string;
+  url: string;
+  headers?: Record<string, string>;
+}
+
 /**
- * Builds HTTPS download candidates for GitHub raw assets with real-time mirror priority.
- * Real-time proxies & GitHub Raw come FIRST so independent plugin OTA updates arrive within seconds
- * instead of being stuck behind jsDelivr @main's 12-24h edge cache; jsDelivr remains as fallback.
+ * 擴充商店多來源備援（依序嘗試，任一通就載入）：
+ * 1. raw.githubusercontent.com 直連
+ * 2. jsDelivr CDN（fastly / cdn 兩個節點）
+ * 3. GitHub API contents（raw media type）
+ * 4. 既有加速鏡像（最後備援）
+ * 逐來源逾時切換，總時限由 fetchUtf8WithMirrors 控制，骨架不會卡死。
  */
 export function buildMirroredHttpsCandidates(
   url: string,
   options: { bustCache?: boolean } = {},
-): Array<{ label: string; url: string }> {
+): HttpsFetchCandidate[] {
   const clean = String(url || '').trim();
   if (!/^https:\/\//i.test(clean)) return [];
 
   const bust = options.bustCache ? String(Date.now()) : '';
-  const list: Array<{ label: string; url: string }> = [];
+  const list: HttpsFetchCandidate[] = [];
   const seen = new Set<string>();
-  const push = (label: string, u: string) => {
+  const push = (label: string, u: string, headers?: Record<string, string>) => {
     if (!u || seen.has(u) || !/^https:\/\//i.test(u)) return;
     seen.add(u);
-    list.push({ label, url: u });
+    list.push(headers ? { label, url: u, headers } : { label, url: u });
   };
 
   const rawGh = /^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/i.exec(clean);
   if (rawGh) {
     const [, owner, repo, branch, filePath] = rawGh;
     const freshRaw = appendCacheBuster(clean, bust);
+    push('GitHub Raw 直連', freshRaw);
+    push('CDN · fastly', `https://fastly.jsdelivr.net/gh/${owner}/${repo}@${branch}/${filePath}`);
+    push('CDN · jsDelivr', `https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${filePath}`);
+    push(
+      'GitHub API',
+      `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}?ref=${encodeURIComponent(branch)}`,
+      { Accept: 'application/vnd.github.raw+json' },
+    );
     for (const mirror of BUILTIN_CHINA_MIRRORS.slice(0, 2)) {
       push(mirror.label, wrapWithMirrorPrefix(mirror.prefix, freshRaw));
     }
-    push('GitHub Raw', freshRaw);
-    push('CDN · fastly', `https://fastly.jsdelivr.net/gh/${owner}/${repo}@${branch}/${filePath}`);
-    push('CDN · jsDelivr', `https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${filePath}`);
     return list;
   }
 
-  push('HTTPS Direct', appendCacheBuster(clean, bust));
+  push('HTTPS 直連', appendCacheBuster(clean, bust));
   return list;
 }
 
@@ -199,13 +213,13 @@ async function fetchUtf8WithMirrors(
   if (!candidates.length) {
     throw new Error('僅支援 HTTPS 外掛源地址');
   }
-  // 總時限：鏡像逐一嘗試不能無限拖，逾時就退場讓上層顯示錯誤/備援清單
+  // 總時限：多來源逐一嘗試不能無限拖，逾時就退場顯示錯誤與重試
   const deadline = Date.now() + (options.deadlineMs ?? 15_000);
-  let lastErr = '網路不可達';
+  const failures: string[] = [];
   for (const cand of candidates) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) {
-      lastErr = '連線逾時';
+      failures.push('總時限逾時');
       break;
     }
     try {
@@ -215,6 +229,7 @@ async function fetchUtf8WithMirrors(
         headers: {
           Accept: 'application/json, text/javascript, text/plain, */*',
           'Cache-Control': 'no-cache',
+          ...(cand.headers || {}),
         },
         connectTimeoutMs: Math.min(5000, remainingMs),
         readTimeoutMs: Math.min(timeoutMs, remainingMs),
@@ -223,12 +238,12 @@ async function fetchUtf8WithMirrors(
       if (res.status >= 200 && res.status < 300 && res.body) {
         return { body: res.body, via: cand.label };
       }
-      lastErr = `${cand.label} HTTP ${res.status}`;
+      failures.push(`${cand.label} HTTP ${res.status}`);
     } catch (err: any) {
-      lastErr = `${cand.label}: ${err?.message || '連線超時'}`;
+      failures.push(`${cand.label}: ${err?.message || '連線逾時'}`);
     }
   }
-  throw new Error(`無法拉取資源（${lastErr}）`);
+  throw new Error(`無法拉取資源（${failures.join('；')}）`);
 }
 
 export async function fetchPluginRegistry(rawUrl: string): Promise<{

@@ -6,7 +6,7 @@ import type {
 } from '@/services/plugins/types';
 
 export const DEFAULT_DESKTOP_PLUGIN_REGISTRY_URL =
-  'https://raw.githubusercontent.com/HaydenXue/melune-plugins/main/melune-desktop-registry.json' as const;
+  'https://raw.githubusercontent.com/zorely/miyin/plugins/melune-desktop-registry.json' as const;
 
 export type DesktopPluginPlatformScope = 'desktop-only' | 'cross-platform';
 

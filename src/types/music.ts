@@ -1,5 +1,8 @@
 export type AudioQuality = '128' | '320' | 'flac' | 'high';
 
+/** iTunes 商店地區（v2.8.1 搜尋 / 補齊資料用，預設 TW）。 */
+export type ItunesCountry = 'TW' | 'HK' | 'US' | 'JP';
+
 export type PlayMode = 'sequence' | 'shuffle' | 'repeat-one' | 'fm';
 
 export type SleepTimerMode = 'off' | '15' | '30' | '60' | 'track';
@@ -86,6 +89,18 @@ export interface Song {
   cloudKvId?: string;
   cloudFileId?: string;
   cloudHash?: string;
+  /**
+   * iTunes 補齊資料（v2.8.1，使用者主動補齊才寫入，持久化於
+   * itunesMeta 曲庫覆寫紀錄）：歌手英文名、發行日期（YYYY-MM-DD）、
+   * 曲風與 iTunes 識別碼。顯示歌手名請用
+   * formatArtistDisplayName(artist, artistEnglishName)。
+   */
+  artistEnglishName?: string;
+  releaseDate?: string;
+  genre?: string;
+  itunesTrackId?: number;
+  itunesCollectionId?: number;
+  itunesArtistId?: number;
 }
 
 export interface PlaylistSummary {
@@ -312,6 +327,8 @@ export interface SongCommentsPage {
 export interface ArtistSummary {
   id: string;
   name: string;
+  /** iTunes 英文名（v2.8.1）；顯示用 formatArtistDisplayName(name, englishName)。 */
+  englishName?: string;
   avatar: string;
   songCount: number;
   albumCount: number;
@@ -355,8 +372,13 @@ export interface AlbumSummary {
   name: string;
   artist: string;
   artistId?: string;
+  /** iTunes 英文名（v2.8.1）；顯示用 formatArtistDisplayName(artist, artistEnglishName)。 */
+  artistEnglishName?: string;
   coverUrl: string;
   publishDate?: string;
+  /** 發行日期 YYYY-MM-DD（v2.8.1 iTunes 補齊；顯示到年月日）。 */
+  releaseDate?: string;
+  genre?: string;
   songCount?: number;
   language?: string;
   intro?: string;

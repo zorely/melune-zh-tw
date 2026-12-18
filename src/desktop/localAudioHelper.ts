@@ -3,6 +3,7 @@ import { echoSystem } from '@/native/echoSystem';
 import { isDesktopRuntime, tauriConvertFileSrc } from '@/platform/runtime';
 import type { AudioQuality, Song } from '@/types/music';
 import { formatQualityPillLabel } from '@/services/playback/hiResBadge';
+import { applyItunesMetaOverrideSync } from '@/services/itunes/itunesMeta';
 
 export const LOCAL_AUDIO_EXTENSIONS = ['flac', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'alac', 'aiff', 'aif', 'ac3', 'eac3', 'mp4', 'dsf', 'dff', 'dsd'] as const;
 const AUDIO_EXT_SET = new Set<string>(LOCAL_AUDIO_EXTENSIONS);
@@ -46,7 +47,9 @@ export function localTrackToSong(track: LocalAudioTrackInfo): Song {
     track.coverUrl ||
     (track.coverFilePath && isDesktopRuntime() ? tauriConvertFileSrc(track.coverFilePath) : '');
 
-  return {
+  // iTunes 補齊覆寫（封面 / 英文名 / 發行日等）在組裝時套用；
+  // 紀錄尚未載入時由 SongRow 等顯示層即時查詢補上。
+  return applyItunesMetaOverrideSync({
     id: track.id || `local_${track.fileName}_${track.sizeBytes}`,
     hash: '',
     title: track.title?.trim() || stripFileExtension(track.fileName) || '本地音訊',
@@ -97,7 +100,7 @@ export function localTrackToSong(track: LocalAudioTrackInfo): Song {
       typeof track.cueTrackNumber === 'number' && Number.isFinite(track.cueTrackNumber) && track.cueTrackNumber > 0
         ? Math.round(track.cueTrackNumber)
         : undefined,
-  };
+  });
 }
 
 function arrayBufferToBase64(buf: ArrayBuffer): string {

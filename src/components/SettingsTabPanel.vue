@@ -73,6 +73,7 @@ import AudioSourcePriorityCard from './AudioSourcePriorityCard.vue';
 import ChangelogCardView from './ChangelogCardView.vue';
 import SmoothCollapse from './SmoothCollapse.vue';
 import LibraryManagementPanel from './LibraryManagementPanel.vue';
+import ItunesSettingsSection from './ItunesSettingsSection.vue';
 import { getSongEffectLabel } from '@/constants/songEffects';
 
 const props = defineProps<{
@@ -2002,6 +2003,9 @@ async function handleCopyDiagnostics() {
       </div>
     </div>
   </section>
+
+  <!-- v2.8.1 iTunes 搜尋與補齊（尾部新分組） -->
+  <ItunesSettingsSection />
 </template>
 
 <style scoped>

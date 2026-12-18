@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconPlayerTrackNext from '@iconify/icons-tabler/player-track-next';
@@ -34,7 +34,10 @@ import { useSettingsStore, type KeepScreenOnMode } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
 import { useConnectStore } from '@/services/sync/meluneConnectService';
 import { useI18n, type I18nKey } from '@/i18n';
-import { getLocalFileUri, isLocalSong } from '@/services/playback/localOfflineGuard';
+import { getLocalFileUri, isLocalSong, visibleCoverUrlFor } from '@/services/playback/localOfflineGuard';
+import ItunesMetaSheet from './ItunesMetaSheet.vue';
+import { formatArtistDisplayName } from '@/services/itunes/itunesClient';
+import { getItunesMetaOverride } from '@/services/itunes/itunesMeta';
 import { folderOfPath, isHiddenTrack, normalizeLibraryPath, songKeyOf } from '@/utils/libraryManagement';
 import { useDraggableSheet } from '@/composables/useDraggableSheet';
 import { openAlbumFromSong, openArtistProfileFromSong } from '@/services/playback/artistNavigation';
@@ -147,6 +150,25 @@ function selectKeepScreenOnMode(mode: KeepScreenOnMode) {
 
 function close() {
   ui.closeSongActions();
+}
+
+// ---- v2.8.1 iTunes 補齊資料 / 套用高解析封面 ----
+const itunesMetaTarget = ref<import('@/types/music').Song | null>(null);
+const itunesMetaMode = ref<'meta' | 'cover'>('meta');
+const displayCoverUrl = computed(() => {
+  const s = song.value;
+  if (!s) return '';
+  return (
+    getItunesMetaOverride(s)?.coverDataUrl ||
+    visibleCoverUrlFor(s, settings.localOfflineModeEnabled)
+  );
+});
+function openItunesMeta(mode: 'meta' | 'cover') {
+  if (!song.value) return;
+  echoSystem.haptic('light');
+  itunesMetaTarget.value = song.value;
+  itunesMetaMode.value = mode;
+  close();
 }
 
 function openAddToPlaylist() {
@@ -387,7 +409,7 @@ async function openExternalTagEditor() {
             <!-- Refined Track Hero Header -->
             <div class="flex items-center gap-3 px-1 pb-2.5 am-hairline-b">
               <div class="w-14 h-14 rounded-[13px] overflow-hidden bg-[var(--bg-subtle)] border border-[var(--hairline)] shrink-0 shadow-sm flex items-center justify-center">
-                <img v-if="song.coverUrl" :src="song.coverUrl" class="w-full h-full object-cover" alt="" />
+                <img v-if="displayCoverUrl" :src="displayCoverUrl" class="w-full h-full object-cover" alt="" />
                 <Icon v-else :icon="iconMusic" class="w-6 h-6 text-[var(--text-tertiary)]" />
               </div>
               <div class="min-w-0 flex-1">
@@ -401,7 +423,7 @@ async function openExternalTagEditor() {
                   </span>
                 </div>
                 <div class="text-[13px] truncate text-[var(--text-secondary)] mt-0.5">
-                  {{ player.displayTextOf(song.artist) }}<template v-if="song.album"> · {{ player.displayTextOf(song.album) }}</template>
+                  {{ formatArtistDisplayName(player.displayTextOf(song.artist), song.artistEnglishName) }}<template v-if="song.album"> · {{ player.displayTextOf(song.album) }}</template><template v-if="song.releaseDate"> · {{ song.releaseDate }}</template>
                 </div>
               </div>
               <button
@@ -625,6 +647,36 @@ async function openExternalTagEditor() {
                 </span>
                 <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
               </button>
+              <button
+                v-if="settings.itunesEnabled"
+                type="button"
+                class="sheet-item am-tap"
+                data-song-action-itunes-meta
+                @click="openItunesMeta('meta')"
+              >
+                <span class="flex items-center gap-2.5 min-w-0">
+                  <span class="sas-row-icon bg-[#fa2d48]/12 text-[#fa2d48]">
+                    <Icon :icon="iconSparkles" class="w-4 h-4" />
+                  </span>
+                  <span class="truncate">{{ t('itunes.completeMeta') }}</span>
+                </span>
+                <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
+              </button>
+              <button
+                v-if="settings.itunesEnabled"
+                type="button"
+                class="sheet-item am-tap"
+                data-song-action-itunes-cover
+                @click="openItunesMeta('cover')"
+              >
+                <span class="flex items-center gap-2.5 min-w-0">
+                  <span class="sas-row-icon bg-[#fa2d48]/12 text-[#fa2d48]">
+                    <Icon :icon="iconPhoto" class="w-4 h-4" />
+                  </span>
+                  <span class="truncate">{{ t('itunes.applyCover') }}</span>
+                </span>
+                <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
+              </button>
             </div>
 
             <!-- v2.6 Local Library Actions (local tracks only) -->
@@ -789,6 +841,11 @@ async function openExternalTagEditor() {
       </div>
     </div>
   </Transition>
+  <ItunesMetaSheet
+    :song="itunesMetaTarget"
+    :mode="itunesMetaMode"
+    @close="itunesMetaTarget = null"
+  />
 </template>
 
 <style scoped>

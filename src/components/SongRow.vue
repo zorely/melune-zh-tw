@@ -16,6 +16,11 @@ import type { PlaylistActionContext, Song } from '@/types/music';
 import { usePlayerStore } from '@/stores/player';
 import { useSettingsStore } from '@/stores/settings';
 import { visibleCoverUrlFor } from '@/services/playback/localOfflineGuard';
+import { formatArtistDisplayName } from '@/services/itunes/itunesClient';
+import {
+  ensureItunesMetaLoaded,
+  getItunesMetaOverride,
+} from '@/services/itunes/itunesMeta';
 import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
@@ -50,7 +55,19 @@ const emit = defineEmits<{
 
 const player = usePlayerStore();
 const settings = useSettingsStore();
-const visibleCoverUrl = computed(() => visibleCoverUrlFor(props.song, settings.localOfflineModeEnabled));
+void ensureItunesMetaLoaded();
+// iTunes 補齊封面（已下載 data URL）優先；其餘沿用本地離線守衛。
+const visibleCoverUrl = computed(
+  () =>
+    getItunesMetaOverride(props.song)?.coverDataUrl ||
+    visibleCoverUrlFor(props.song, settings.localOfflineModeEnabled),
+);
+const displayArtist = computed(() =>
+  formatArtistDisplayName(
+    player.displayTextOf(props.song.artist),
+    props.song.artistEnglishName || getItunesMetaOverride(props.song)?.artistEnglishName,
+  ),
+);
 const ui = useUiStore();
 const { t } = useI18n();
 
@@ -317,7 +334,7 @@ onUnmounted(() => {
           <div class="flex items-center gap-1.5 mt-0.5 min-w-0">
             <span v-if="song.isGray" class="am-badge am-badge-gray">{{ t('song.unblockTag') }}</span>
             <span class="text-[12.5px] text-[var(--text-secondary)] truncate leading-tight">
-              {{ player.displayTextOf(song.artist) }}
+              {{ displayArtist }}
             </span>
           </div>
         </div>

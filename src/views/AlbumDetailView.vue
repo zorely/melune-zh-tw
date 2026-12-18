@@ -22,6 +22,8 @@ import FluidCoverBackground from '@/components/FluidCoverBackground.vue';
 import MotionCover from '@/components/MotionCover.vue';
 import { useSettingsStore } from '@/stores/settings';
 import { isLocalSong } from '@/services/playback/localOfflineGuard';
+import { formatArtistDisplayName, formatReleaseDate } from '@/services/itunes/itunesClient';
+import { ensureItunesMetaLoaded, getItunesMetaOverride } from '@/services/itunes/itunesMeta';
 import { useCoverTheme } from '@/composables/useCoverTheme';
 import { convertToTraditional, convertToTraditionalChars, ensureZhConvertLoaded, zhConvertVersion } from '@/utils/zhConvert';
 const DesktopPlaylistHero = defineAsyncComponent(() => import('@/desktop/DesktopPlaylistHero.vue'));
@@ -52,10 +54,26 @@ const displayTitle = computed(() => {
   void zhConvertVersion.value;
   return convertToTraditionalChars(album.value?.name || fallbackName.value || 'Album');
 });
-const displayCover = computed(() => album.value?.coverUrl || fallbackCover.value || '');
+void ensureItunesMetaLoaded();
+const displayCover = computed(() => {
+  const overrideCover = (album.value?.songs || [])
+    .map((s) => getItunesMetaOverride(s)?.coverDataUrl)
+    .find(Boolean);
+  return overrideCover || album.value?.coverUrl || fallbackCover.value || '';
+});
+const displayReleaseDate = computed(
+  () =>
+    formatReleaseDate(album.value?.releaseDate || album.value?.publishDate) ||
+    album.value?.publishDate?.slice(0, 4) ||
+    '',
+);
+const displayGenre = computed(() => album.value?.genre || album.value?.language || '');
 const displayArtist = computed(() => {
   void zhConvertVersion.value;
-  return convertToTraditionalChars(album.value?.artist || fallbackArtist.value || '');
+  const local = convertToTraditionalChars(album.value?.artist || fallbackArtist.value || '');
+  const english =
+    album.value?.artistEnglishName || album.value?.songs?.[0]?.artistEnglishName;
+  return formatArtistDisplayName(local, english);
 });
 const displayIntro = computed(() => {
   void zhConvertVersion.value;
@@ -206,7 +224,7 @@ watch(albumId, () => void loadAlbum());
         @shuffle-all="shufflePlay"
       >
         <template #meta>
-          <AlbumMetaLine :genre="album?.language" :year="album?.publishDate?.slice(0, 4)" :songs="songs" />
+          <AlbumMetaLine :genre="displayGenre" :year="displayReleaseDate" :songs="songs" />
         </template>
       </DesktopPlaylistHero>
 
@@ -286,7 +304,7 @@ watch(albumId, () => void loadAlbum());
                 <Icon :icon="iconChevronRight" class="w-4 h-4 opacity-70" />
               </button>
               <div class="text-[12px] text-[var(--text-secondary)] flex items-center justify-center md:justify-start gap-1.5 flex-wrap">
-                <AlbumMetaLine :genre="album?.language" :year="album?.publishDate?.slice(0, 4)" :songs="songs" />
+                <AlbumMetaLine :genre="displayGenre" :year="displayReleaseDate" :songs="songs" />
                 <template v-if="songs.length"><span class="opacity-55">·</span><span class="tabular-nums">{{ t('common.songsCount', { count: songs.length }) }}</span></template>
               </div>
             </div>

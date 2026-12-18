@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, nextTick, ref, watch } from 'vue';
-import type { AudioQuality, PlaylistSortMode } from '@/types/music';
+import type { AudioQuality, ItunesCountry, PlaylistSortMode } from '@/types/music';
 import { echoSystem } from '@/native/echoSystem';
 import {
   EQ_BAND_FREQUENCIES,
@@ -207,6 +207,10 @@ export interface PersistedSettings {
   hrBadgeStyle?: 'gold' | 'silver' | 'outline';
   /** Main-interface wallpaper: blurred current cover behind the shell. */
   coverWallpaperEnabled?: boolean;
+  /** iTunes 搜尋 / 補齊資料（v2.8.1）。預設開；只在使用者主動搜尋或補齊時連線。 */
+  itunesEnabled?: boolean;
+  /** iTunes 商店地區（v2.8.1），預設 TW。 */
+  itunesCountry?: ItunesCountry;
   // ---- v2.6 音訊鏈 / 曲庫 / 歌詞顯示 ----
   eqMode: EqMode;
   parametricEqPreset: ParametricEqPreset | null;
@@ -312,6 +316,8 @@ const DEFAULTS: PersistedSettings = {
   motionCoverEnabled: true,
   hrBadgeStyle: 'gold',
   coverWallpaperEnabled: false,
+  itunesEnabled: true,
+  itunesCountry: 'TW',
   eqMode: 'graphic',
   parametricEqPreset: null,
   parametricEqPresets: [],
@@ -762,6 +768,8 @@ export const useSettingsStore = defineStore('settings', () => {
   const motionCoverEnabled = ref<boolean>(true);
   const hrBadgeStyle = ref<'gold' | 'silver' | 'outline'>('gold');
   const coverWallpaperEnabled = ref<boolean>(false);
+  const itunesEnabled = ref<boolean>(true);
+  const itunesCountry = ref<ItunesCountry>('TW');
   // v2.6
   const eqMode = ref<EqMode>(DEFAULTS.eqMode);
   const parametricEqPreset = ref<ParametricEqPreset | null>(null);
@@ -1625,6 +1633,12 @@ export const useSettingsStore = defineStore('settings', () => {
       saved.hrBadgeStyle === 'silver' || saved.hrBadgeStyle === 'outline' ? saved.hrBadgeStyle : 'gold';
     coverWallpaperEnabled.value =
       typeof saved.coverWallpaperEnabled === 'boolean' ? saved.coverWallpaperEnabled : false;
+    itunesEnabled.value =
+      typeof saved.itunesEnabled === 'boolean' ? saved.itunesEnabled : true;
+    itunesCountry.value =
+      saved.itunesCountry === 'HK' || saved.itunesCountry === 'US' || saved.itunesCountry === 'JP'
+        ? saved.itunesCountry
+        : 'TW';
     // v2.6（舊設定缺欄位時全走預設；eqMode 缺失 = graphic 遷移）
     eqMode.value = sanitizeEqMode(saved.eqMode);
     parametricEqPreset.value = cloneParametricEqPreset(
@@ -1787,6 +1801,8 @@ export const useSettingsStore = defineStore('settings', () => {
       motionCoverEnabled,
       hrBadgeStyle,
       coverWallpaperEnabled,
+      itunesEnabled,
+      itunesCountry,
       eqMode,
       parametricEqPreset,
       parametricEqPresets,
@@ -1933,6 +1949,8 @@ export const useSettingsStore = defineStore('settings', () => {
       motionCoverEnabled: motionCoverEnabled.value,
       hrBadgeStyle: hrBadgeStyle.value,
       coverWallpaperEnabled: coverWallpaperEnabled.value,
+      itunesEnabled: itunesEnabled.value,
+      itunesCountry: itunesCountry.value,
       eqMode: sanitizeEqMode(eqMode.value),
       parametricEqPreset: cloneParametricEqPreset(parametricEqPreset.value),
       parametricEqPresets: sanitizeParametricEqPresets(parametricEqPresets.value),
@@ -2136,6 +2154,17 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     if (typeof saved.coverWallpaperEnabled === 'boolean') {
       coverWallpaperEnabled.value = saved.coverWallpaperEnabled;
+    }
+    if (typeof saved.itunesEnabled === 'boolean') {
+      itunesEnabled.value = saved.itunesEnabled;
+    }
+    if (
+      saved.itunesCountry === 'TW' ||
+      saved.itunesCountry === 'HK' ||
+      saved.itunesCountry === 'US' ||
+      saved.itunesCountry === 'JP'
+    ) {
+      itunesCountry.value = saved.itunesCountry;
     }
     // v2.6：只覆寫有提供的欄位，舊備份匯入不清空現有 v2.6 設定。
     if (saved.eqMode !== undefined) eqMode.value = sanitizeEqMode(saved.eqMode);
@@ -2432,6 +2461,8 @@ export const useSettingsStore = defineStore('settings', () => {
     motionCoverEnabled,
     hrBadgeStyle,
     coverWallpaperEnabled,
+    itunesEnabled,
+    itunesCountry,
     eqMode,
     parametricEqPreset,
     parametricEqPresets,

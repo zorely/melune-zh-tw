@@ -24,6 +24,8 @@ import PlaylistCover from '@/components/PlaylistCover.vue';
 import AlbumStackView from '@/components/AlbumStackView.vue';
 import AlbumShelfView, { type AlbumShelfItem } from '@/components/AlbumShelfView.vue';
 import AlbumDisplayToggle from '@/components/AlbumDisplayToggle.vue';
+import ItunesSearchPanel from '@/components/ItunesSearchPanel.vue';
+import { formatArtistDisplayName, formatReleaseDate } from '@/services/itunes/itunesClient';
 import { useSettingsStore } from '@/stores/settings';
 
 type SearchTab = 'song' | 'artist' | 'album' | 'playlist';
@@ -46,13 +48,11 @@ function openAudioMatchPlugin() {
 const query = ref('');
 const submittedQuery = ref('');
 const selectedSource = ref<string>('kugou');
-const searchSourceOptions = computed(() => {
-  if (!plugins.searchProviders.length) return [];
-  return [
-    { id: 'kugou', label: '酷狗' },
-    ...plugins.searchProviders.map((p) => ({ id: p.id, label: p.label })),
-  ];
-});
+const searchSourceOptions = computed(() => [
+  { id: 'kugou', label: '酷狗' },
+  ...(settings.itunesEnabled ? [{ id: 'itunes', label: t('itunes.sourceLabel') }] : []),
+  ...plugins.searchProviders.map((p) => ({ id: p.id, label: p.label })),
+]);
 const activeTab = ref<SearchTab>('song');
 const searchTabDir = ref<'am-slide-left' | 'am-slide-right'>('am-slide-left');
 const searchTabOrder: SearchTab[] = ['song', 'artist', 'album', 'playlist'];
@@ -108,6 +108,7 @@ watch(query, (val) => {
     return;
   }
   suggestTimer = setTimeout(async () => {
+    if (selectedSource.value !== 'kugou') return;
     if (trimmed === submittedQuery.value) return;
     suggestions.value = await kugouApi.getSearchSuggest(trimmed).catch(() => []);
   }, 280);
@@ -143,6 +144,14 @@ async function runSearch(keyword?: string) {
   void echoSystem.kvSetJson(HISTORY_KEY, nextHist);
 
   try {
+    if (selectedSource.value === 'itunes') {
+      // iTunes 面板自行抓取（使用者送出搜尋才連線）。
+      songs.value = [];
+      artists.value = [];
+      albums.value = [];
+      playlists.value = [];
+      return;
+    }
     if (selectedSource.value !== 'kugou') {
       const extRes = await plugins.searchViaProvider(selectedSource.value, kw, 1, 35);
       songs.value = extRes.songs;
@@ -313,6 +322,12 @@ function openAlbum(al: AlbumSummary) {
 
       <!-- ==================== SEARCH RESULTS (4-TAB: SONGS / ARTISTS / ALBUMS / PLAYLISTS) ==================== -->
       <div v-else-if="submittedQuery" class="overflow-x-hidden">
+        <ItunesSearchPanel
+          v-if="selectedSource === 'itunes'"
+          :query="submittedQuery"
+          :country="settings.itunesCountry"
+          :enabled="settings.itunesEnabled"
+        />
         <div v-if="selectedSource === 'kugou'" class="px-5 mb-3 am-hairline-b">
           <div class="srch-tab-bar" role="tablist" data-search-result-tabs>
             <div
@@ -365,9 +380,9 @@ function openAlbum(al: AlbumSummary) {
           </div>
         </div>
 
-        <div v-if="searching" class="py-12 text-center text-[14px] text-[var(--text-secondary)]">{{ t('search.searching') }}</div>
+        <div v-if="searching && selectedSource !== 'itunes'" class="py-12 text-center text-[14px] text-[var(--text-secondary)]">{{ t('search.searching') }}</div>
 
-        <div v-else class="pt-tab-overlap">
+        <div v-else-if="selectedSource !== 'itunes'" class="pt-tab-overlap">
         <Transition :name="searchTabDir">
           <!-- Tab 1: Songs -->
           <div v-if="activeTab === 'song'" key="search-song">
@@ -395,7 +410,7 @@ function openAlbum(al: AlbumSummary) {
                 <Icon v-else :icon="iconUser" class="w-6 h-6 text-[var(--text-tertiary)]" />
               </div>
               <div class="min-w-0 flex-1">
-                <div class="text-[15px] font-bold text-[var(--text-primary)] truncate">{{ art.name }}</div>
+                <div class="text-[15px] font-bold text-[var(--text-primary)] truncate">{{ formatArtistDisplayName(art.name, art.englishName) }}</div>
                 <div class="text-[12px] text-[var(--text-secondary)] truncate mt-0.5 tabular-nums">
                   <template v-if="art.songCount > 0">{{ t('artist.songsUnit', { count: formatCompactCount(art.songCount, effectiveLocale) }) }}</template>
                   <template v-if="art.albumCount > 0"> · {{ t('artist.albumsUnit', { count: formatCompactCount(art.albumCount, effectiveLocale) }) }}</template>
@@ -434,7 +449,7 @@ function openAlbum(al: AlbumSummary) {
                 </div>
                 <div class="text-[14px] font-semibold truncate mt-2 text-[var(--text-primary)]">{{ al.name }}</div>
                 <div class="text-[12px] text-[var(--text-secondary)] truncate mt-0.5">
-                  {{ al.artist }}<template v-if="al.publishDate"> · {{ al.publishDate.slice(0, 4) }}</template>
+                  {{ formatArtistDisplayName(al.artist, al.artistEnglishName) }}<template v-if="al.releaseDate || al.publishDate"> · {{ formatReleaseDate(al.releaseDate || al.publishDate) || (al.publishDate || '').slice(0, 4) }}</template>
                 </div>
               </div>
               </div>

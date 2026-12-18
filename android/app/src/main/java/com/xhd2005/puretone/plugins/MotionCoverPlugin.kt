@@ -535,7 +535,6 @@ class MotionCoverPlugin : Plugin() {
                 val outgoing = player
                 val outgoingSrc = currentSrc
                 val outgoingFirstFrame = firstFrameRendered
-                val incomingFirstFrame = preloadFirstFrame
                 val outgoingAspect = videoAspect
                 val outgoingRotation = videoRotationDeg
                 player = preloadPlayer
@@ -547,14 +546,17 @@ class MotionCoverPlugin : Plugin() {
                 preloadVideoAspect = outgoingAspect
                 preloadVideoRotationDeg = outgoingRotation
                 currentSrc = src
-                firstFrameRendered = incomingFirstFrame
+                // 預載播放器沒有掛 TextureView，它的「首幀」從未畫進
+                // 目前 surface；換入後必須等 onRenderedFirstFrame 在
+                // 目前 surface 真的畫出幀，才通知 JS 讓靜態封面退場。
+                // 舊版直接補發就緒，JS 藏起靜態封面後只剩空白漸層。
+                firstFrameRendered = false
                 applyTextureLayout()
                 preloadPlayer?.playWhenReady = false
                 textureView?.let { tex ->
                     preloadPlayer?.clearVideoTextureView(tex)
                     player?.setVideoTextureView(tex)
                 }
-                if (firstFrameRendered) emitFirstFrame(owner, src, 0L)
             } else {
                 currentSrc = src
                 lastError = ""
@@ -638,6 +640,11 @@ class MotionCoverPlugin : Plugin() {
         val decor = act.window.decorView as ViewGroup
         val overlayView = ensureOverlay(act)
         backdropMode = enabled
+        // Reparent 會銷毀並重建 TextureView surface：舊 surface 畫過的
+        // 幀不算數。重置首幀旗標，JS 靜態封面繼續墊底，直到新
+        // surface 真的畫出幀才補發就緒（暫停時尤其重要，舊版一進
+        // 沉浸就藏起靜態封面、影片卻沒畫出來，只剩棕色空白）。
+        firstFrameRendered = false
         (overlayView.parent as? ViewGroup)?.removeView(overlayView)
         if (enabled) {
             decor.addView(overlayView, 0, overlayView.layoutParams)
@@ -745,6 +752,8 @@ class MotionCoverPlugin : Plugin() {
         }
         val decor = act.window.decorView as ViewGroup
         backdropGradientKey = ""
+        // 全新 overlay／surface 尚未畫出任何幀，首幀旗標一併重置。
+        firstFrameRendered = false
         val container = MotionCoverOverlayView(act)
         val texture = TextureView(act).apply {
             isOpaque = false
@@ -776,6 +785,10 @@ class MotionCoverPlugin : Plugin() {
 
                 override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
                     needsSurfaceRebind = true
+                    // Surface 已死，畫面上的幀跟著消失：首幀旗標退回，
+                    // JS 心跳停止後靜態封面自動退回墊底，不留空白。
+                    firstFrameRendered = false
+                    applyPlaybackState()
                     return true
                 }
 
@@ -882,6 +895,7 @@ class MotionCoverPlugin : Plugin() {
 
             override fun onPlayerError(error: PlaybackException) {
                 if (exo === player) {
+                    firstFrameRendered = false
                     failedSrc = currentSrc
                     failedAtMs = SystemClock.elapsedRealtime()
                     lastError = error.message ?: "playback error"

@@ -78,7 +78,10 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{ ready: [src: string] }>();
+// ready 同時是心跳：原生側每次重申 show 都補發首幀事件，呼叫端
+// 以心跳逾時判定影片是否還真的畫著（v2.8.3 封面迴歸修正）。
+// error 讓呼叫端立即退回靜態封面墊底，不等心跳逾時。
+const emit = defineEmits<{ ready: [src: string]; error: [src: string] }>();
 
 const useNative = motionCoverNative.isSupported();
 const owner = `motion-cover-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -126,6 +129,7 @@ function onWebError() {
   // Unplayable source: hide the video so the static cover underneath
   // shows. A new track/src resets this (failedSrc no longer matches).
   latchFailed(resolvedSrc.value);
+  emit('error', resolvedSrc.value);
 }
 
 // --- Native overlay path (Android) ----------------------------------------
@@ -435,8 +439,11 @@ onMounted(() => {
         if (ev.owner !== owner || ev.src !== nativeSrc.value) return;
         // Unplayable (revoked grant, unsupported codec, deleted file):
         // drop the overlay; the static cover shows. A new src retries.
+        // 同步通知呼叫端退回靜態封面墊底（backdrop 就緒旗標），
+        // 否則影片沒了、靜態封面卻還被就緒門控藏著，只剩空白。
         latchFailed(ev.src);
         hideNative();
+        emit('error', ev.src);
       })
       .then((remove) => {
         if (unmounted) remove();

@@ -84,7 +84,10 @@ import { lyricPaletteFromCover } from '@/utils/lyricPalette';
 import { motionCoverNative } from '@/native/echoSystem';
 import MotionCover from './MotionCover.vue';
 import MotionCoverDiagnostics from './MotionCoverDiagnostics.vue';
-import { MOTION_COVER_PRIORITY } from '@/utils/motionCover';
+import {
+  isMotionBackdropHeartbeatStale,
+  MOTION_COVER_PRIORITY,
+} from '@/utils/motionCover';
 import {
   animatedArtworkVersion,
   ensureAnimatedArtworkLoaded,
@@ -348,10 +351,56 @@ const motionCoverIsTall = computed(
     motionCoverCenterSrc.value === motionCoverPair.value.tall,
 );
 
+let motionBackdropHeartbeatAt = 0;
+
 watch([motionCoverCenterSrc, motionBackdropWanted, () => ui.nowPlayingOpen], () => {
   motionBackdropReady.value = false;
+  motionBackdropHeartbeatAt = 0;
   if (!ui.nowPlayingOpen) motionDiagOpen.value = false;
 });
+
+// 靜態封面墊底門控（v2.8.3 封面迴歸修正）：沉浸 tall／方形 backdrop
+// 無論影片是否就緒，靜態封面＋模糊延伸＋流體背景先墊底顯示；只有
+// 原生首幀心跳持續到達（影片真的畫在 WebView 之後）才退場露出影片。
+// 心跳逾時（surface 重建、owner 被搶、暫停後新 surface 沒畫出幀）或
+// 播放錯誤時立即退回墊底——舊版就緒旗標一設就不再退回，影片消失後
+// 只剩調色盤漸層的棕色空白，靜態與動態封面同時不見。
+let motionBackdropWatchdog: ReturnType<typeof setInterval> | null = null;
+
+function onMotionBackdropReady() {
+  if (!motionBackdropWanted.value) return;
+  motionBackdropHeartbeatAt = Date.now();
+  motionBackdropReady.value = true;
+}
+
+function onMotionBackdropError() {
+  motionBackdropHeartbeatAt = 0;
+  motionBackdropReady.value = false;
+}
+
+function stopMotionBackdropWatchdog() {
+  if (motionBackdropWatchdog) {
+    clearInterval(motionBackdropWatchdog);
+    motionBackdropWatchdog = null;
+  }
+}
+
+watch(motionBackdropWanted, (wanted) => {
+  stopMotionBackdropWatchdog();
+  // WebView <video> 路徑（桌面）沒有原生心跳，ready 一次即定版；
+  // 看門狗只管原生 backdrop。
+  if (!wanted || !motionCoverNative.isSupported()) return;
+  motionBackdropWatchdog = setInterval(() => {
+    if (
+      motionBackdropReady.value &&
+      isMotionBackdropHeartbeatStale(motionBackdropHeartbeatAt, Date.now())
+    ) {
+      motionBackdropReady.value = false;
+    }
+  }, 350);
+});
+
+onUnmounted(stopMotionBackdropWatchdog);
 
 // 迷你→全屏展開轉場（v2.8.2 定版）：單一容器自迷你播放器矩形展開、
 // 頂角圓角 16、曲線 cubic-bezier(0.2, 0.06, 0, 1)；overlay 不重建、
@@ -2368,6 +2417,7 @@ onUnmounted(() => {
             'is-immersive': immersiveCover,
             'is-motion-backdrop': motionBackdropReady,
             'is-motion-backdrop-square': motionBackdropReady && motionBackdropSquare,
+            'is-motion-backdrop-tall': motionBackdropReady && motionCoverIsTall,
             'is-hud-hidden': immersiveHudHidden,
           }"
           :style="motionBackdropSquareStyle"
@@ -2486,7 +2536,8 @@ onUnmounted(() => {
                 :backdrop="motionBackdropWanted"
                 :backdrop-colors="player.palette.fluidColors"
                 :tall-frame="motionCoverIsTall"
-                @ready="motionBackdropReady = motionBackdropWanted"
+                @ready="onMotionBackdropReady"
+                @error="onMotionBackdropError"
               />
 
               <div
@@ -4749,6 +4800,27 @@ onUnmounted(() => {
     #000 100%
   );
 }
+/* 直式 tall 版就緒後：影片只占全寬 3:4 貼頂框，框底邊以下不能只剩
+   原生調色盤漸層（深色空帶迴歸）。模糊延伸層保留，只在影片框底邊
+   前後淡入、以下全程不透明，與鏡像層＋漸層 scrim 連續填滿到螢幕
+   底緣，任何螢幕高度都無空帶。公式與 tallCoverExtensionLayout 一致。 */
+.np-content.is-motion-backdrop-tall .np-shared-artwork .art-blur-fill {
+  opacity: 1;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0,
+    transparent calc(100vw * 4 / 3 - 160px),
+    #000 calc(100vw * 4 / 3 + 24px),
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0,
+    transparent calc(100vw * 4 / 3 - 160px),
+    #000 calc(100vw * 4 / 3 + 24px),
+    #000 100%
+  );
+}
 .np-content.is-motion-backdrop .np-immersive-scrim {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -4845,7 +4917,10 @@ onUnmounted(() => {
   object-fit: contain;
   object-position: center top;
 }
-/* 鏡像翻轉模糊層：自封面底邊上方 150px 起重疊，往下融進深色 */
+/* 鏡像翻轉模糊層：自封面底邊上方 150px 起重疊，到封面底邊時已
+   完全不透明，高度一路延伸到槽位（螢幕）底緣，底端才淡出融進
+   深色。舊版固定 62dvh 高＋34% 才不透明，影片底邊到歌名之間
+   留下一條深色空帶（v2.8.3 空帶修正；公式見 tallCoverExtensionLayout）。 */
 .art-mirror {
   display: none;
 }
@@ -4856,15 +4931,31 @@ onUnmounted(() => {
   right: 0;
   top: calc(100vw * 4 / 3 - 150px);
   width: 100%;
-  height: 62dvh;
+  height: max(220px, calc(100% - (100vw * 4 / 3 - 150px)));
   object-fit: cover;
   object-position: center bottom;
   transform: scaleY(-1);
   filter: blur(56px) saturate(150%) brightness(0.62);
   opacity: 0.85;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 34%, #000 78%, transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0%, #000 34%, #000 78%, transparent 100%);
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0,
+    #000 150px,
+    #000 calc(100% - 96px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0,
+    #000 150px,
+    #000 calc(100% - 96px),
+    transparent 100%
+  );
+}
+/* 靜態墊底與影片之間的退場／退回都走淡入淡出，不硬切、不閃空白 */
+.np-content.is-immersive .np-shared-artwork .art-layer {
+  transition: opacity 240ms ease;
 }
 /* 封面/影片底部漸層融入背景主色（流光層在下，漸層壓暗銜接） */
 .np-content.is-immersive .np-shared-artwork::after {

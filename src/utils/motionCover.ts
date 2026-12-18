@@ -120,3 +120,58 @@ export function motionCoverRetryDue(failedAtMs: number, nowMs: number): boolean 
   if (!failedAtMs) return true;
   return nowMs - failedAtMs >= MOTION_COVER_RETRY_COOLDOWN_MS;
 }
+
+/**
+ * 沉浸 backdrop 就緒心跳（v2.8.3 封面迴歸修正）：原生影片在 WebView
+ * 之後，靜態封面墊底顯示、首幀就緒才退場讓影片露出。首幀事件不是
+ * 一次性保證——surface 重建、owner 被搶、解碼錯誤都會讓影片消失，
+ * 若就緒旗標不退回，畫面只剩調色盤漸層空白（棕色空白迴歸）。
+ * 原生側每約 500ms 重申 show 時會補發首幀事件當心跳；心跳逾時
+ * 即判定影片不再真的畫出來，靜態封面與流體背景立即退回墊底。
+ */
+export const MOTION_BACKDROP_HEARTBEAT_STALE_MS = 1400;
+
+export function isMotionBackdropHeartbeatStale(
+  lastHeartbeatAtMs: number,
+  nowMs: number,
+): boolean {
+  if (!lastHeartbeatAtMs) return true;
+  return nowMs - lastHeartbeatAtMs > MOTION_BACKDROP_HEARTBEAT_STALE_MS;
+}
+
+/**
+ * 直式 tall 封面下方延伸版面（v2.8.3 空帶修正）：影片框全寬 3:4
+ * 貼頂，底邊以下到螢幕底緣必須由鏡像模糊層＋模糊延伸層連續填滿，
+ * 任何螢幕高度都不能留深色空帶、也不能與控制區重疊出硬邊。
+ * 鏡像層自影片底邊上方 150px 起重疊、到影片底邊時已完全不透明，
+ * 高度一路延伸到槽位底緣；模糊延伸層在影片底邊前後完成淡入。
+ * CSS（NowPlayingSheet .art-mirror / is-motion-backdrop-tall）與
+ * 這裡的公式必須一致，測試同時斷言兩邊。
+ */
+export interface TallCoverExtensionLayout {
+  /** 影片框底邊（距螢幕頂，px）；螢幕較矮時以螢幕高為上限。 */
+  videoBottomPx: number;
+  /** 鏡像層頂邊（距螢幕頂，px）。 */
+  mirrorTopPx: number;
+  /** 鏡像層高度（px），至少延伸到螢幕底緣。 */
+  mirrorHeightPx: number;
+  /** 鏡像層完全不透明的起點（距螢幕頂，px），不得晚於影片底邊。 */
+  mirrorOpaqueFromPx: number;
+  /** 模糊延伸層完全不透明的起點（距螢幕頂，px）。 */
+  blurOpaqueFromPx: number;
+}
+
+export function tallCoverExtensionLayout(
+  viewportWidthPx: number,
+  viewportHeightPx: number,
+): TallCoverExtensionLayout {
+  const videoBottomPx = Math.min(viewportHeightPx, (viewportWidthPx * 4) / 3);
+  const mirrorTopPx = (viewportWidthPx * 4) / 3 - 150;
+  return {
+    videoBottomPx,
+    mirrorTopPx,
+    mirrorHeightPx: Math.max(220, viewportHeightPx - mirrorTopPx),
+    mirrorOpaqueFromPx: mirrorTopPx + 150,
+    blurOpaqueFromPx: (viewportWidthPx * 4) / 3 + 24,
+  };
+}

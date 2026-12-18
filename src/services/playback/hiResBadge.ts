@@ -153,18 +153,14 @@ function formatKhz(rate: number): string {
 }
 
 /**
- * Playback spec label, format first, shown exactly once per playback
- * screen (v2.8.1): "FLAC · 24-bit / 48 kHz" for bit-depth formats,
- * "AAC · 256 kbps / 44.1 kHz" for lossy. Only known fields render;
- * nothing is invented from the container or output depth.
+ * Playback spec label (v2.8.2 統一格式，一處顯示）:
+ * 無損「ALAC 24 Bit 48 kHz」、有損「AAC 256 kbps 44.1 kHz」。
+ * 格式在前、空格分隔、無分隔點；只顯示已知欄位，不臆造。
  */
 export function formatSpecLabel(spec?: AudioSpecLike | null): string {
   if (!spec) return '';
   const rawCodec = String(spec.codec || '').trim().toUpperCase();
-  if (rawCodec.startsWith('DSD')) {
-    const rate = Number(spec.sampleRate || 0);
-    return rate > 0 ? `${rawCodec} · ${formatKhz(rate)}` : rawCodec;
-  }
+  if (rawCodec.startsWith('DSD')) return rawCodec;
   const codec =
     rawCodec === 'EAC3-JOC' || rawCodec === 'E-AC-3-JOC' || rawCodec === 'EC-3-JOC'
       ? 'E-AC-3'
@@ -174,36 +170,22 @@ export function formatSpecLabel(spec?: AudioSpecLike | null): string {
   const bits = Number(spec.bitDepth || 0);
   const rate = Number(spec.sampleRate || 0);
   const kbps = Math.round(Number(spec.bitrateKbps || 0));
-  const detail: string[] = [];
+  const parts: string[] = [];
+  if (codec) parts.push(codec);
   if (bits > 0 && isLosslessCodec(codec)) {
-    detail.push(`${bits}-bit`);
-    if (rate > 0) detail.push(formatKhz(rate));
+    parts.push(`${bits} Bit`);
+    if (rate > 0) parts.push(formatKhz(rate));
   } else {
-    if (kbps > 0) detail.push(`${kbps} kbps`);
-    if (rate > 0) detail.push(formatKhz(rate));
-    if (!detail.length && bits > 0) detail.push(`${bits}-bit`);
+    if (kbps > 0) parts.push(`${kbps} kbps`);
+    if (rate > 0) parts.push(formatKhz(rate));
+    if (parts.length === (codec ? 1 : 0) && bits > 0) parts.push(`${bits} Bit`);
   }
-  const tail = detail.join(' / ');
-  if (codec && tail) return `${codec} · ${tail}`;
-  return codec || tail;
+  return parts.join(' ');
 }
 
-/** e.g. "24-bit / 96 kHz · ALAC"; empty when no real spec is known. */
+/** 同 formatSpecLabel 的統一格式（舊呼叫端共用同一支，避免格式分岔）。 */
 export function formatAudioSpecLabel(spec?: AudioSpecLike | null): string {
-  if (!spec) return '';
-  const codec = String(spec.codec || '').trim().toUpperCase();
-  if (codec.startsWith('DSD')) return codec;
-  const bits = Number(spec.bitDepth || 0);
-  const rate = Number(spec.sampleRate || 0);
-  const parts: string[] = [];
-  if (bits > 0) parts.push(`${bits}-bit`);
-  if (rate > 0) {
-    const khz = rate / 1000;
-    parts.push(`${Number.isInteger(khz) ? khz : khz.toFixed(1)} kHz`);
-  }
-  const head = parts.join(' / ');
-  if (head && codec) return `${head} · ${codec}`;
-  return head || codec;
+  return formatSpecLabel(spec);
 }
 
 export interface PurchaseEvidenceLike {
@@ -283,33 +265,9 @@ export function surroundSpecLabel(
   return '';
 }
 
-/**
- * Single spec line for surfaces that show the spec exactly once
- * (landscape deck): "24-bit / 48 kHz · ALAC" for bit-depth formats,
- * "E-AC-3 · 48 kHz · 768 kbps" / "AAC · 48 kHz · 256 kbps" for lossy.
- * No output-container text, no JOC suffix, nothing invented.
- */
+/** 單行規格（橫屏等一處顯示的表面）：同統一格式。 */
 export function formatSpecLineLabel(spec?: AudioSpecLike | null): string {
-  if (!spec) return '';
-  const rawCodec = String(spec.codec || '').trim().toUpperCase();
-  if (rawCodec.startsWith('DSD')) return rawCodec;
-  const codec =
-    rawCodec === 'EAC3-JOC' || rawCodec === 'E-AC-3-JOC' || rawCodec === 'EC-3-JOC'
-      ? 'E-AC-3'
-      : rawCodec;
-  if (Number(spec.bitDepth || 0) > 0) {
-    return formatAudioSpecLabel({ ...spec, codec });
-  }
-  const parts: string[] = [];
-  if (codec) parts.push(codec);
-  const rate = Number(spec.sampleRate || 0);
-  if (rate > 0) {
-    const khz = rate / 1000;
-    parts.push(`${Number.isInteger(khz) ? khz : khz.toFixed(1)} kHz`);
-  }
-  const kbps = Math.round(Number(spec.bitrateKbps || 0));
-  if (kbps > 0) parts.push(`${kbps} kbps`);
-  return parts.join(' · ');
+  return formatSpecLabel(spec);
 }
 
 export interface AlbumFormatSongLike {
@@ -389,17 +347,10 @@ export function resolveDisplayAudioSpec(
   };
 }
 
-function formatSampleRateKhz(rate: number): string {
-  const khz = rate / 1000;
-  return `${Number.isInteger(khz) ? khz : khz.toFixed(1)}kHz`;
-}
-
 /**
- * Playback-page quality pill from the actual spec, e.g.
- * "ALAC 24位元/48kHz", "FLAC 16位元/44.1kHz", "AAC 48kHz · 256kbps".
- * Only fields that are actually known are shown — nothing is invented:
- * lossy codecs (no bit depth) show sample rate / bitrate instead.
- * Empty string when no real spec is known.
+ * Playback-page quality pill:同統一規格格式
+ * 「ALAC 24 Bit 48 kHz」/「AAC 256 kbps 44.1 kHz」。
+ * 輸出容器預設不顯示（v2.6.1），includeOutput 才附在尾端供診斷。
  */
 export function formatQualityPillLabel(
   spec?: AudioSpecLike | null,
@@ -407,23 +358,8 @@ export function formatQualityPillLabel(
   options?: { includeOutput?: boolean },
 ): string {
   if (!spec) return '';
-  const codec = String(spec.codec || '').trim().toUpperCase();
-  if (codec.startsWith('DSD')) return codec;
+  const head = formatSpecLabel(spec);
   const bits = Number(spec.bitDepth || 0);
-  const rate = Number(spec.sampleRate || 0);
-  const kbps = Math.round(Number(spec.bitrateKbps || 0));
-  const bitUnit = effectiveLocale === 'en' ? '-bit' : effectiveLocale === 'zh-CN' ? '位' : '位元';
-  const specParts: string[] = [];
-  if (bits > 0 && rate > 0) specParts.push(`${bits}${bitUnit}/${formatSampleRateKhz(rate)}`);
-  else if (bits > 0) specParts.push(`${bits}${bitUnit}`);
-  else if (rate > 0) specParts.push(formatSampleRateKhz(rate));
-  // Bitrate is the meaningful figure for lossy codecs; for lossless the
-  // bit depth / sample rate already say it, so don't clutter the pill.
-  if (kbps > 0 && !isLosslessCodec(codec)) specParts.push(`${kbps}kbps`);
-  // Output container (v2.6.1): playback surfaces never show it — the
-  // user marked "輸出 float32" as clutter next to the file spec. It is
-  // opt-in only (includeOutput: true) for diagnostic contexts; the
-  // signal-path panel / audio sheet use formatOutputSpecLabel directly.
   const outputLabel = formatOutputSpecLabel(spec, effectiveLocale);
   const outputBits = Number(spec.outputBitDepth || 0);
   if (
@@ -431,10 +367,9 @@ export function formatQualityPillLabel(
     outputLabel &&
     (spec.outputIsFloat || (bits > 0 && outputBits > 0 && outputBits < bits))
   ) {
-    specParts.push(outputLabel);
+    return head ? `${head} · ${outputLabel}` : outputLabel;
   }
-  const head = [codec, specParts[0]].filter(Boolean).join(' ');
-  return [head, ...specParts.slice(1)].filter(Boolean).join(' · ');
+  return head;
 }
 
 /**
@@ -465,9 +400,9 @@ export function isGenericQualityTag(tag?: string | null): boolean {
   if (!clean) return true;
   // v2.6.2: the codec list must cover every label formatQualityPillLabel
   // can produce — E-AC-3 was missing, so an Atmos track's spec label
-  // ("E-AC-3 48kHz · 768kbps") was misread as a special source tag and
+  // ("E-AC-3 768 kbps 48 kHz") was misread as a special source tag and
   // the landscape spec pill survived the v2.6.1 de-duplication.
-  return /^(?:Hi-Res|HIFI|本地(?:無損|无损|音訊|音频|音樂|音乐)?\s*[A-Za-z0-9-]*|(?:無損|无损)\s*(?:FLAC|WAV|ALAC|PCM|AIFF|AIF|APE|WV|WAVPACK|TTA|DSD\d*)|高品\s*320k|標準\s*128k|标准\s*128k|(?:OGG|OPUS|AAC|MP3)\s*(?:128|320)k|(?:FLAC|ALAC|WAV|PCM|AIFF|AIF|APE|WV|WAVPACK|TTA|MPC|AAC|MP3|OGG|OPUS|E-?AC-?3(?:-JOC)?|EC-?3(?:-JOC)?|AC-?3|DSD\d*)(?:\s+\d+(?:位元|位|-bit)(?:\/[\d.]+kHz)?|\s+[\d.]+kHz(?:\s*·\s*\d+kbps)?)?(?:\s*·\s*(?:輸出|输出|out)\s*(?:float32|\d+(?:位元|位|-bit)))?|\d+-bit\s*\/\s*[\d.]+\s*kHz\s*·\s*[A-Za-z0-9-]+|(?:E-?AC-?3|EC-?3|AC-?3|AAC|MP3|OGG|OPUS)\s*·\s*[\d.]+\s*kHz(?:\s*·\s*\d+\s*kbps)?)$/i.test(
+  return /^(?:Hi-Res|HIFI|本地(?:無損|无损|音訊|音频|音樂|音乐)?\s*[A-Za-z0-9-]*|(?:無損|无损)\s*(?:FLAC|WAV|ALAC|PCM|AIFF|AIF|APE|WV|WAVPACK|TTA|DSD\d*)|高品\s*320k|標準\s*128k|标准\s*128k|(?:OGG|OPUS|AAC|MP3)\s*(?:128|320)k|(?:FLAC|ALAC|WAV|PCM|AIFF|AIF|APE|WV|WAVPACK|TTA|MPC|AAC|MP3|OGG|OPUS|E-?AC-?3(?:-JOC)?|EC-?3(?:-JOC)?|AC-?3|DSD\d*)(?:\s+\d+\s+Bit(?:\s+[\d.]+\s+kHz)?|\s+\d+\s+kbps(?:\s+[\d.]+\s+kHz)?|\s+[\d.]+\s+kHz|\s+\d+(?:位元|位|-bit)(?:\/[\d.]+kHz)?|\s+[\d.]+kHz(?:\s*·\s*\d+kbps)?)?(?:\s*·\s*(?:輸出|输出|out)\s*(?:float32|\d+(?:位元|位|-bit)))?|\d+-bit\s*\/\s*[\d.]+\s*kHz\s*·\s*[A-Za-z0-9-]+|(?:E-?AC-?3|EC-?3|AC-?3|AAC|MP3|OGG|OPUS)\s*·\s*[\d.]+\s*kHz(?:\s*·\s*\d+\s*kbps)?)$/i.test(
     clean,
   );
 }

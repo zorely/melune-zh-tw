@@ -6,8 +6,8 @@ import HrBadge from './HrBadge.vue';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
 
 /**
- * Apple-Music-style info line: "Genre · Year · [Dolby Atmos] [HR]".
- * (Lossless label removed in v2.2 per user request; the HR badge covers it.)
+ * Apple-Music-style info line: "Genre · Year · [Dolby Atmos] [HR／保真壓縮]".
+ * 16-bit 無損在專輯資訊行以保真壓縮呈現（判定不變，v2.8.2 定版）。
  * Only parts backed by real data render. Badges are self-drawn
  * approximations, not Apple/Dolby/Sony trademark artwork.
  *
@@ -43,7 +43,7 @@ const hasAny = computed(() => Boolean(props.genre || props.year || showAtmos.val
     <span v-if="year" class="tabular-nums">{{ year }}</span>
     <DolbyAtmosBadge v-if="showAtmos" data-meta-atmos />
     <HrBadge v-if="showHr" data-meta-hr />
-    <HrBadge v-else-if="showHiFi" kind="hifi" data-meta-hifi />
+    <HrBadge v-else-if="showHiFi" kind="lossless" data-meta-lossless />
   </span>
 </template>
 

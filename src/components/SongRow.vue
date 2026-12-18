@@ -320,9 +320,9 @@ onUnmounted(() => {
 
       <div class="song-row-body flex-1 min-w-0 py-2.5 am-hairline-b flex items-center gap-2">
         <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-1.5 min-w-0">
+          <div class="title-badge-row" data-title-badge-row="list">
             <span
-              class="text-[15.5px] font-medium truncate leading-snug tracking-[-0.01em] min-w-0"
+              class="title-badge-row__title text-[15.5px] font-medium truncate leading-snug tracking-[-0.01em]"
               :class="[
                 isCurrent ? 'am-accent-text font-semibold' : 'text-[var(--text-primary)]',
                 song.isGray ? 'opacity-55' : '',
@@ -439,9 +439,9 @@ onUnmounted(() => {
 
 .song-cover {
   position: relative;
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
+  width: 48px;
+  height: 48px;
+  border-radius: 5px;
   overflow: hidden;
   flex-shrink: 0;
   border: 0.5px solid rgba(128, 128, 128, 0.16);

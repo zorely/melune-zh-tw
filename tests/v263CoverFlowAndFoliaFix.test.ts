@@ -124,7 +124,7 @@ describe('v2.6.3 Single-Canvas 3D CoverFlow, Landscape Stage Sync & Folia UX Pol
     expect(pkg.version).toBe('2.8.3');
     expect(FALLBACK_APP_VERSION).toBe(pkg.version);
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 95');
+    expect(gradle).toContain('versionCode 96');
     expect(gradle).toContain(`versionName "${pkg.version}-miyin.2.8.1"`);
   });
 

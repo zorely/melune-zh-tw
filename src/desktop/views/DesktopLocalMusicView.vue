@@ -612,8 +612,8 @@ onUnmounted(() => {
               <Icon :icon="iconPlayerPlayFilled" class="w-4 h-4 translate-x-[0.5px]" />
             </button>
           </div>
-          <div class="flex items-center gap-1.5 min-w-0">
-            <span class="text-[13px] font-semibold text-[var(--text-primary)] truncate min-w-0">{{ alb.name }}</span>
+          <div class="title-badge-row" data-title-badge-row="desktop-album">
+            <span class="title-badge-row__title text-[13px] font-semibold text-[var(--text-primary)] truncate">{{ alb.name }}</span>
             <DolbyAtmosBadge v-if="albumIsDolbyAtmos(alb.tracks)" data-album-grid-atmos-badge />
             <HrBadge v-if="albumIsHr(alb.tracks)" data-album-grid-hr-badge />
           </div>

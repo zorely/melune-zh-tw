@@ -148,7 +148,7 @@ describe('MELUNE v2.7.4-beta.1 — 5-Pillar Architecture & Guardrails', () => {
 
     const songRow = read('src/components/SongRow.vue');
     expect(songRow).toContain('min-height: 58px');
-    expect(songRow).toContain('border-radius: 8px');
+    expect(songRow).toContain('border-radius: 5px'); // v2.8.2 定版曲目縮圖 48／圓角 5
   });
 
   it('Pillar 4: Pure Standard MediaSession (HeartRating + Binder-safe artwork), Self-Drawn Island Removal & System Native Island Support', () => {
@@ -262,8 +262,8 @@ describe('MELUNE v2.7.4-beta.1 — 5-Pillar Architecture & Guardrails', () => {
     const gradle = read('android/app/build.gradle');
     expect(pkg.version).toBe('2.8.3');
     expect(FALLBACK_APP_VERSION).toBe('2.8.3');
-    expect(gradle).toContain('versionCode 95');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.8.1"');
+    expect(gradle).toContain('versionCode 96');
+    expect(gradle).toContain('versionName "2.8.3-miyin.2.8.2"');
   });
 
   it('compiles all modified/new Vue SFCs cleanly with zero Chromium 80+ CSS or v-html regressions', () => {

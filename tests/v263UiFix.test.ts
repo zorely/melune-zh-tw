@@ -21,12 +21,12 @@ const read = (p: string) => readFileSync(p, 'utf8');
 describe('v2.6.3 HIFI badge light blue', () => {
   const badge = read('src/components/HrBadge.vue');
 
-  it('HIFI is always light blue with dark text, HR keeps its styles', () => {
-    // v2.8.1: HiFi cyan thin outline on dark fill (same family as HR gold).
+  it('HIFI monochrome mark + text, HR keeps its styles', () => {
+    // v2.8.2: Apple 式單色標誌加文字、無框無底（取代 v2.8.1 描邊風）。
     expect(badge).toContain('`is-${props.kind}`');
-    expect(badge).toContain('.hr-badge.is-hifi');
-    expect(badge).toContain('color: #7dd3fc');
-    expect(badge).toContain('background: rgba(4, 20, 32, 0.72)');
+    expect(badge).toContain('data-badge-waveform-mark');
+    expect(badge).toContain('color: inherit');
+    expect(badge).not.toContain('border: 1px solid');
     expect(badge).not.toContain('is-style-silver is-hifi');
     expect(badge).not.toContain('is-style-outline.is-hifi');
     // HR style setting (gold/silver/outline) unchanged.
@@ -57,10 +57,10 @@ describe('v2.6.3 Atmos badge transparent + title slot', () => {
   const cf = read('src/components/CoverFlowStage.vue');
 
   it('transparent background, mark + text only, inherited colour', () => {
-    // v2.8.1: Dolby badge redone as dark fill + thin violet outline.
-    expect(atmos).toContain('background: rgba(18, 12, 34, 0.72)');
-    expect(atmos).toContain('color: #c4b5fd');
-    expect(atmos).toContain('border: 1px solid rgba(167, 139, 250, 0.8)');
+    // v2.8.2: Dolby 雙 D 標誌加 ATMOS，單色無框（取代描邊風）。
+    expect(atmos).toContain('>ATMOS<');
+    expect(atmos).toContain('color: inherit');
+    expect(atmos).not.toContain('border: 1px solid');
     expect(atmos).not.toContain('#1b1b22');
     expect(atmos).toContain('Dolby Atmos');
   });
@@ -121,7 +121,8 @@ describe('v2.6.3 aspect-fit artwork + blurred extension', () => {
 
   it('web motion video contain; native aspect-fit + palette gradient', () => {
     expect(mc).toContain('object-fit: contain');
-    expect(mc).not.toContain('object-fit: cover');
+    // v2.8.2 定版：直式 tall 框內 cover 貼頂（3:4 框本身不裁主體）。
+    expect(mc).toContain('.motion-cover-video.is-tall-frame');
     expect(mc).toContain('backdropColors');
     const plugin = read(
       'android/app/src/main/java/com/xhd2005/puretone/plugins/MotionCoverPlugin.kt',
@@ -149,18 +150,20 @@ describe('v2.6.3 immersive bottom block raised', () => {
     expect(np).toContain(
       '.np-content.is-immersive .np-controls {\n  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.4);',
     );
-    expect(np).toContain('padding-bottom: calc(var(--safe-bottom) + 16px)'); // v2.8.1 moved up
-    // v2.8.1: taller lyric area, meta reservation follows the move up.
-    expect(np).toContain('.np-content.is-immersive .np-live-lyric {\n  margin: 12px 0 10px;');
-    expect(np).toContain('padding-bottom: calc(var(--safe-bottom) + 264px)');
+    expect(np).toContain('padding-bottom: calc(var(--safe-bottom) + 14px)'); // v2.8.2 定版底 margin 14
+    // v2.8.2: lyric area elastic by viewport height, meta follows.
+    expect(np).toContain('min-height: clamp(76px, 13dvh, 124px)');
+    expect(np).toContain(
+      'padding-bottom: calc(var(--safe-bottom) + 233px + clamp(76px, 13dvh, 124px))',
+    );
   });
 });
 
 describe('v2.7 version (v2.6.3 UI fix retained)', () => {
-  it('versionCode 95 / 2.7 everywhere', () => {
+  it('versionCode 96 / 2.7 everywhere', () => {
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 95');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.8.1"');
+    expect(gradle).toContain('versionCode 96');
+    expect(gradle).toContain('versionName "2.8.3-miyin.2.8.2"');
     expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v2.8');
   });
 });

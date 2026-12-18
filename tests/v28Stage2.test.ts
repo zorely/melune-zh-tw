@@ -29,10 +29,10 @@ import { md5Hex } from '@/services/v27/v27Core';
 const read = (path: string) => readFileSync(path, 'utf8');
 
 describe('v2.8 version', () => {
-  it('versionCode 95 / 2.8 everywhere', () => {
+  it('versionCode 96 / 2.8 everywhere', () => {
     const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain('versionCode 95');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.8.1"');
+    expect(gradle).toContain('versionCode 96');
+    expect(gradle).toContain('versionName "2.8.3-miyin.2.8.2"');
     expect(read('.github/workflows/zh-tw-build.yml')).toContain('ARM64-v2.8');
   });
 

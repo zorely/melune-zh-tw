@@ -117,7 +117,8 @@ onUnmounted(() => {
 }
 .is-scrolling .marquee-track {
   max-width: none;
-  animation: marquee-scroll var(--mq-duration, 6000ms) linear infinite;
+  /* 先靜止 3 秒才開始跑（v2.8.2 定版參數） */
+  animation: marquee-scroll var(--mq-duration, 6000ms) linear 3s infinite;
 }
 .is-scrolling .marquee-text {
   max-width: none;

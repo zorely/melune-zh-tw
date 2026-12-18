@@ -51,27 +51,27 @@ describe('name conversion is s2t character-shape only (曾比特 regression)', (
 describe('quality pill shows the actual encoding/spec', () => {
   it('lossless shows codec + bit depth/sample rate', () => {
     expect(formatQualityPillLabel({ codec: 'ALAC', bitDepth: 24, sampleRate: 48000 })).toBe(
-      'ALAC 24位元/48kHz',
+      'ALAC 24 Bit 48 kHz',
     );
     expect(formatQualityPillLabel({ codec: 'FLAC', bitDepth: 16, sampleRate: 44100 })).toBe(
-      'FLAC 16位元/44.1kHz',
+      'FLAC 16 Bit 44.1 kHz',
     );
     expect(formatQualityPillLabel({ codec: 'ALAC', bitDepth: 24, sampleRate: 48000 }, 'en')).toBe(
-      'ALAC 24-bit/48kHz',
+      'ALAC 24 Bit 48 kHz',
     );
   });
 
   it('lossy shows sample rate/bitrate, never an invented bit depth', () => {
     expect(formatQualityPillLabel({ codec: 'AAC', sampleRate: 48000, bitrateKbps: 256 })).toBe(
-      'AAC 48kHz · 256kbps',
+      'AAC 256 kbps 48 kHz',
     );
-    expect(formatQualityPillLabel({ codec: 'MP3', bitrateKbps: 320 })).toBe('MP3 320kbps');
-    expect(formatQualityPillLabel({ codec: 'AAC', sampleRate: 44100 })).toBe('AAC 44.1kHz');
+    expect(formatQualityPillLabel({ codec: 'MP3', bitrateKbps: 320 })).toBe('MP3 320 kbps');
+    expect(formatQualityPillLabel({ codec: 'AAC', sampleRate: 44100 })).toBe('AAC 44.1 kHz');
   });
 
   it('shows only what is known', () => {
     expect(formatQualityPillLabel({ codec: 'ALAC' })).toBe('ALAC');
-    expect(formatQualityPillLabel({ codec: 'ALAC', sampleRate: 48000 })).toBe('ALAC 48kHz');
+    expect(formatQualityPillLabel({ codec: 'ALAC', sampleRate: 48000 })).toBe('ALAC 48 kHz');
     expect(formatQualityPillLabel(null)).toBe('');
     expect(formatQualityPillLabel({})).toBe('');
     expect(formatQualityPillLabel({ codec: 'DSD64', sampleRate: 2822400 })).toBe('DSD64');
@@ -98,7 +98,7 @@ describe('display spec prefers file metadata over decoder output', () => {
     );
     expect(spec).toMatchObject({ codec: 'ALAC', bitDepth: 24, sampleRate: 48000 });
     expect(isHiResSpec(spec)).toBe(true);
-    expect(formatQualityPillLabel(spec)).toBe('ALAC 24位元/48kHz');
+    expect(formatQualityPillLabel(spec)).toBe('ALAC 24 Bit 48 kHz');
   });
 
   it('local file with unknown depth does not borrow decoder output depth', () => {
@@ -108,7 +108,7 @@ describe('display spec prefers file metadata over decoder output', () => {
       { isLocal: true },
     );
     expect(spec?.bitDepth).toBeUndefined();
-    expect(formatQualityPillLabel(spec)).toBe('ALAC 48kHz');
+    expect(formatQualityPillLabel(spec)).toBe('ALAC 48 kHz');
   });
 
   it('streaming falls back to decoded spec; AAC bitrate fills from decoder', () => {
@@ -117,9 +117,9 @@ describe('display spec prefers file metadata over decoder output', () => {
       { codec: 'AAC', bitDepth: 16, sampleRate: 48000, bitrateKbps: 256 },
       { isLocal: true },
     );
-    expect(formatQualityPillLabel(spec)).toBe('AAC 48kHz · 256kbps');
+    expect(formatQualityPillLabel(spec)).toBe('AAC 256 kbps 48 kHz');
     const streamed = resolveDisplayAudioSpec(null, { codec: 'FLAC', bitDepth: 24, sampleRate: 96000 });
-    expect(formatQualityPillLabel(streamed)).toBe('FLAC 24位元/96kHz');
+    expect(formatQualityPillLabel(streamed)).toBe('FLAC 24 Bit 96 kHz');
     expect(resolveDisplayAudioSpec(null, null)).toBeNull();
   });
 });
@@ -159,7 +159,7 @@ describe('local motion cover', () => {
     });
     expect(song.motionCover).toBe('content://media/external/video/9');
     expect(song.bitrateKbps).toBe(1400);
-    expect(song.sourceTag).toBe('ALAC 24位元/48kHz');
+    expect(song.sourceTag).toBe('ALAC 24 Bit 48 kHz');
   });
 
   it('setting exists in all three locales, default on, wired into playing page', () => {

@@ -75,6 +75,7 @@ import {
   atmosBadgeLabel,
   formatSpecLabel,
   hasAppleDigitalMasterEvidence,
+  isLosslessCodec,
   purchaseBadgeLabel,
   titleBadgeKind,
 } from '@/services/playback/hiResBadge';
@@ -152,9 +153,12 @@ const currentBadgeSpec = computed(() => player.displayAudioSpec);
 const currentTitleBadge = computed(() =>
   titleBadgeKind(currentBadgeSpec.value, player.currentSong),
 );
-// Spec label (v2.8.1): format first, exactly one place per screen —
-// the meta line under the artist ("FLAC · 24-bit / 48 kHz").
+// Spec label: exactly one place per screen — immersive portrait shows
+// it as the centre pill on the progress row (Apple-Music-style, with
+// the 保真壓縮 mark for lossless), other modes keep the meta line
+// under the artist ("FLAC 24 Bit 48 kHz").
 const currentSpecLabel = computed(() => formatSpecLabel(currentBadgeSpec.value));
+const currentIsLossless = computed(() => isLosslessCodec(currentBadgeSpec.value?.codec));
 // Fluid theme (v2.8.1): light / dark / follow interface + dynamic toggle.
 const fluidTheme = computed(() => resolveFluidTheme(settings.fluidThemeMode, settings.isDark));
 // Dolby Atmos badge (v2.6.3, user screenshot): transparent mark + text
@@ -334,11 +338,75 @@ const motionBackdropSquareStyle = computed(() => {
   const topPct = Math.max(0, ((h - w) / 2 / h) * 100);
   return { '--np-motion-square-top': `${topPct.toFixed(2)}%` } as Record<string, string>;
 });
+// 真直式版（抓取快取 tall）才用全寬 3:4 貼頂框；本地影片／方形退回
+// 維持全框 aspect-fit＋模糊延伸，不裁主體。
+const motionCoverIsTall = computed(
+  () =>
+    motionBackdropWanted.value &&
+    motionCoverPair.value.fromCache &&
+    Boolean(motionCoverPair.value.tall) &&
+    motionCoverCenterSrc.value === motionCoverPair.value.tall,
+);
 
 watch([motionCoverCenterSrc, motionBackdropWanted, () => ui.nowPlayingOpen], () => {
   motionBackdropReady.value = false;
   if (!ui.nowPlayingOpen) motionDiagOpen.value = false;
 });
+
+// 迷你→全屏展開轉場（v2.8.2 定版）：單一容器自迷你播放器矩形展開、
+// 頂角圓角 16、曲線 cubic-bezier(0.2, 0.06, 0, 1)；overlay 不重建、
+// 靜幀墊底，封面連續不跳、不黑屏。無矩形（其他入口）退回上拉。
+function npExpandKeyframes(el: HTMLElement, reverse: boolean): Keyframe[] | null {
+  const rect = ui.miniPlayerRect;
+  if (!rect || typeof window === 'undefined' || !window.innerWidth || !window.innerHeight) {
+    return null;
+  }
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return null;
+  const sx = Math.max(0.05, rect.width / window.innerWidth);
+  const sy = Math.max(0.05, rect.height / window.innerHeight);
+  const from: Keyframe = {
+    transform: `translate3d(${rect.left}px, ${rect.top}px, 0) scale3d(${sx}, ${sy}, 1)`,
+    borderRadius: '16px',
+    opacity: 1,
+  };
+  const to: Keyframe = {
+    transform: 'translate3d(0, 0, 0) scale3d(1, 1, 1)',
+    borderRadius: '0px',
+    opacity: 1,
+  };
+  void el;
+  return reverse ? [to, from] : [from, to];
+}
+function onNpEnter(el: Element, done: () => void) {
+  const node = el as HTMLElement;
+  const frames = npExpandKeyframes(node, false);
+  node.style.transformOrigin = '0 0';
+  const anim = node.animate(
+    frames ?? [
+      { transform: 'translate3d(0, 100%, 0)', opacity: 0.96 },
+      { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+    ],
+    { duration: 460, easing: 'cubic-bezier(0.2, 0.06, 0, 1)', fill: 'both' },
+  );
+  anim.onfinish = () => {
+    anim.cancel();
+    node.style.transformOrigin = '';
+    done();
+  };
+}
+function onNpLeave(el: Element, done: () => void) {
+  const node = el as HTMLElement;
+  const frames = npExpandKeyframes(node, true);
+  node.style.transformOrigin = '0 0';
+  const anim = node.animate(
+    frames ?? [
+      { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+      { transform: 'translate3d(0, 100%, 0)', opacity: 0.96 },
+    ],
+    { duration: 380, easing: 'cubic-bezier(0.2, 0.06, 0, 1)', fill: 'both' },
+  );
+  anim.onfinish = () => done();
+}
 
 watch(motionBackdropReady, (ready) => {
   if (typeof document !== 'undefined') {
@@ -1437,7 +1505,7 @@ function measureArtworkSlots() {
     const boundsEl = wrap || cover!;
     const br = boundsEl.getBoundingClientRect();
     if (br.width < 10 || br.height < 10) return;
-    const vwCap = typeof window !== 'undefined' && window.innerWidth > 0 ? Math.min(336, window.innerWidth * 0.79) : 336;
+    const vwCap = typeof window !== 'undefined' && window.innerWidth > 0 ? Math.min(520, window.innerWidth - 32) : 336;
     nextCover = computeInscribedSquareRect(
       { left: br.left, top: br.top, width: br.width, height: br.height },
       vwCap,
@@ -2249,7 +2317,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Transition name="am-sheet">
+  <Transition name="np-expand" @enter="onNpEnter" @leave="onNpLeave">
     <div
       v-if="ui.nowPlayingOpen && player.currentSong"
       class="np-overlay"
@@ -2399,6 +2467,17 @@ onUnmounted(() => {
                 <Icon :icon="iconMusic" class="w-20 h-20" />
               </div>
 
+              <!-- 直式封面下半部：鏡像翻轉模糊層（自封面底邊上方
+                   150px 起重疊融合）＋漸層融進深色，主體不裁 -->
+              <img
+                v-if="slotId === centerSlotId && immersiveCover && slotUrls[slotId]"
+                :src="slotUrls[slotId]"
+                decoding="async"
+                alt=""
+                aria-hidden="true"
+                class="art-mirror"
+                data-np-art-mirror
+              />
               <MotionCover
                 v-if="slotId === centerSlotId && motionCoverCenterSrc"
                 :src="motionCoverCenterSrc"
@@ -2406,6 +2485,7 @@ onUnmounted(() => {
                 :priority="MOTION_COVER_PRIORITY.nowPlaying"
                 :backdrop="motionBackdropWanted"
                 :backdrop-colors="player.palette.fluidColors"
+                :tall-frame="motionCoverIsTall"
                 @ready="motionBackdropReady = motionBackdropWanted"
               />
 
@@ -2500,10 +2580,10 @@ onUnmounted(() => {
                 />
               </div>
               <div class="np-mini-meta min-w-0 flex-1">
-                <div class="flex items-center gap-2 min-w-0">
+                <div class="title-badge-row text-white" data-title-badge-row="mini">
                   <MarqueeTitle
                     :text="player.currentDisplayTitle"
-                    class="text-[16px] font-semibold text-white flex-1"
+                    class="title-badge-row__title text-[16px] font-semibold text-white"
                     data-np-mini-title
                   />
                   <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0" data-np-mini-atmos-badge />
@@ -2667,8 +2747,8 @@ onUnmounted(() => {
                  transport flanks below). -->
             <div class="np-meta-row">
               <div class="min-w-0 flex-1 pr-3">
-                <div class="flex items-center gap-2 min-w-0">
-                  <h1 class="text-[20px] font-bold text-white tracking-tight leading-snug min-w-0 flex-1 m-0">
+                <div class="title-badge-row text-white" data-title-badge-row="cover">
+                  <h1 class="title-badge-row__title text-[20px] font-bold text-white tracking-tight leading-snug m-0">
                     <MarqueeTitle :text="player.currentDisplayTitle" data-np-title-marquee />
                   </h1>
                   <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0" data-np-title-atmos-badge />
@@ -2693,7 +2773,7 @@ onUnmounted(() => {
                   <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" hide-hi-res hide-atmos hide-markers />
                 </div>
                 <div
-                  v-if="currentSpecLabel"
+                  v-if="currentSpecLabel && !(immersiveCover && ui.nowPlayingMode === 'cover')"
                   class="mt-1 text-[12px] font-medium text-white/60 tabular-nums"
                   data-np-meta-line
                 >
@@ -2709,7 +2789,7 @@ onUnmounted(() => {
                 >
                   <Icon
                     :icon="player.isCurrentFavorite ? iconHeartFilled : iconHeart"
-                    class="w-[21px] h-[21px] transition-transform duration-200"
+                    class="w-7 h-7 transition-transform duration-200"
                     :class="[
                       player.isCurrentFavorite ? 'text-[#ff375f] scale-108' : 'text-white/95',
                       heartPopAnim ? 'is-heart-pop' : '',
@@ -2722,7 +2802,7 @@ onUnmounted(() => {
                   :aria-label="t('player.moreOptions')"
                   @click="ui.openSongActions(player.currentSong)"
                 >
-                  <Icon :icon="iconDots" class="w-[21px] h-[21px] text-white/95" />
+                  <Icon :icon="iconDots" class="w-7 h-7 text-white/95" />
                 </button>
               </div>
             </div>
@@ -2884,7 +2964,7 @@ onUnmounted(() => {
               </div>
             </div>
             <div
-              class="flex items-center justify-between text-[11px] font-medium tabular-nums mt-0.5 transition-colors gap-2"
+              class="flex items-center justify-between text-[12px] font-medium tabular-nums mt-0.5 transition-colors gap-2"
               :class="scrubbing ? 'text-white' : 'text-white/58'"
             >
               <span>{{ fmtTime(displayElapsedMs) }}</span>
@@ -2899,6 +2979,19 @@ onUnmounted(() => {
                   <Icon :icon="iconAdjustments" class="w-3 h-3 shrink-0 opacity-85" />
                   <span class="truncate">{{ player.specialSourceTag }}</span>
                 </button>
+                <span
+                  v-if="
+                    immersiveCover &&
+                    ui.nowPlayingMode === 'cover' &&
+                    currentSpecLabel &&
+                    !player.specialSourceTag
+                  "
+                  class="np-spec-pill"
+                  data-np-spec-pill
+                >
+                  <HrBadge v-if="currentIsLossless" kind="lossless" />
+                  <span class="tabular-nums">{{ currentSpecLabel }}</span>
+                </span>
                 <span
                   v-if="
                     player.activeSongEffectId !== 'off' ||
@@ -2970,7 +3063,7 @@ onUnmounted(() => {
                 <Icon
                   :key="player.isPlaying ? 'pause' : 'play'"
                   :icon="player.isPlaying ? iconPlayerPauseFilled : iconPlayerPlayFilled"
-                  class="w-12 h-12"
+                  class="w-[38px] h-[38px]"
                 />
               </Transition>
             </button>
@@ -3029,13 +3122,9 @@ onUnmounted(() => {
             >{{ liveLyricLine.translation }}</span>
           </button>
 
-          <!-- Apple-Music-style volume row (v2.5: removed from the
-               immersive fullscreen page; square/lyrics/queue keep it) -->
-          <div
-            v-if="!immersiveCover || ui.nowPlayingMode !== 'cover'"
-            class="np-volume-row"
-            data-np-volume-row
-          >
+          <!-- Apple-Music-style volume row (v2.8.2: back on the immersive
+               page too, under the live lyric, above the footer icons) -->
+          <div class="np-volume-row" data-np-volume-row>
             <Icon
               :icon="npVolume <= 0.001 ? iconVolume3 : iconVolume2"
               class="w-[18px] h-[18px] shrink-0 text-white/55"
@@ -3223,8 +3312,8 @@ onUnmounted(() => {
               <!-- Title / Artist / Quick Buttons -->
               <div class="flex items-center justify-between gap-2">
                 <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-2 min-w-0">
-                    <h1 class="text-[20px] font-bold text-white tracking-tight leading-snug m-0 min-w-0 flex-1">
+                  <div class="title-badge-row text-white" data-title-badge-row="tablet">
+                    <h1 class="title-badge-row__title text-[20px] font-bold text-white tracking-tight leading-snug m-0">
                       <MarqueeTitle :text="player.currentDisplayTitle" data-np-tablet-title-marquee />
                     </h1>
                     <DolbyAtmosBadge v-if="currentIsAtmos" class="shrink-0" data-np-title-atmos-badge />
@@ -3609,6 +3698,7 @@ onUnmounted(() => {
 
 <style scoped>
 .np-overlay {
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.35);
   position: fixed;
   top: 0;
   right: 0;
@@ -3744,11 +3834,12 @@ onUnmounted(() => {
   position: relative;
   width: 100%;
   height: 100%;
-  border-radius: 22px;
+  /* 方形封面定版：圓角 8、陰影 elevation 15（暫停 8） */
+  border-radius: 8px;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.08);
   transform-origin: center center;
-  box-shadow: 0 24px 58px rgba(0, 0, 0, 0.48), 0 8px 20px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 15px 32px rgba(0, 0, 0, 0.42), 0 4px 12px rgba(0, 0, 0, 0.24);
   transition: none;
   will-change: transform, opacity;
   backface-visibility: hidden;
@@ -3769,7 +3860,7 @@ onUnmounted(() => {
 }
 
 .np-shared-artwork.is-paused-depth {
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 
 .np-mini-header {
@@ -3777,12 +3868,12 @@ onUnmounted(() => {
   top: 0;
   left: 0;
   right: 0;
-  height: 64px;
+  height: 76px;
   z-index: 20;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 24px 8px;
+  padding: 8px 20px 8px 32px;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -3803,8 +3894,8 @@ onUnmounted(() => {
 
 .np-mini-slot {
   position: relative;
-  width: 48px;
-  height: 48px;
+  width: 60px;
+  height: 60px;
   flex-shrink: 0;
   pointer-events: none;
   border-radius: 9px;
@@ -3873,7 +3964,7 @@ onUnmounted(() => {
 }
 
 .np-pane-detail {
-  padding-top: 64px;
+  padding-top: 80px;
   transform: translate3d(0, 14px, 0);
 }
 
@@ -3910,7 +4001,7 @@ onUnmounted(() => {
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
-  max-height: min(79vw, 336px);
+  max-height: min(calc(100vw - 32px), 520px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3919,8 +4010,8 @@ onUnmounted(() => {
 }
 
 .np-artwork-slot {
-  width: min(79vw, 336px);
-  height: min(79vw, 336px);
+  width: min(calc(100vw - 32px), 520px);
+  height: min(calc(100vw - 32px), 520px);
   max-height: 100%;
   max-width: 100%;
   aspect-ratio: 1;
@@ -4029,7 +4120,12 @@ onUnmounted(() => {
   justify-content: center;
 }
 
+@keyframes np-controls-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 .np-controls {
+  animation: np-controls-fade 500ms ease;
   position: absolute;
   left: 0;
   right: 0;
@@ -4071,10 +4167,10 @@ onUnmounted(() => {
 
 .scrub-track {
   position: relative;
-  height: 5px;
+  height: 3px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.25);
-  overflow: hidden;
+  overflow: visible;
   transition: height 180ms var(--spring-ease);
 }
 
@@ -4088,7 +4184,24 @@ onUnmounted(() => {
 }
 
 .scrub-track.is-scrubbing {
-  height: 10px;
+  height: 6px;
+}
+.scrub-fill::after {
+  content: '';
+  position: absolute;
+  right: -4.5px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffffff;
+  transform: translateY(-50%);
+  transition: width 160ms ease, height 160ms ease, right 160ms ease;
+}
+.scrub-track.is-scrubbing .scrub-fill::after {
+  width: 36px;
+  height: 36px;
+  right: -18px;
 }
 
 .scrub-fill {
@@ -4322,7 +4435,8 @@ onUnmounted(() => {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 70%;
+  /* v2.8.2:控制區塊上移，漸層跟著拉高，封面與控制區銜接不留空白 */
+  height: 78%;
   z-index: 25;
   background: linear-gradient(
     180deg,
@@ -4437,14 +4551,16 @@ onUnmounted(() => {
 .np-content.is-immersive .np-controls {
   text-shadow: 0 1px 10px rgba(0, 0, 0, 0.4);
   /* v2.8.1:底部圖標貼近底緣，進度/控制列因歌詞區加高而整體上移 */
-  padding-bottom: calc(var(--safe-bottom) + 16px);
+  padding-bottom: calc(var(--safe-bottom) + 14px);
 }
 
-/* v2.8.1:即時歌詞給足高度，不再擠在控制列與底部圖標之間 */
+/* v2.8.2:底部即時歌詞區再放大（依螢幕高度彈性伸縮，小螢幕不擠壓），
+   進度／控制列隨之整體上移，歌詞有呼吸空間。 */
 .np-content.is-immersive .np-live-lyric {
-  margin: 12px 0 10px;
-  min-height: 58px;
+  margin: clamp(10px, 1.8dvh, 18px) 0 clamp(8px, 1.4dvh, 14px);
+  min-height: clamp(76px, 13dvh, 124px);
   justify-content: center;
+  gap: 3px;
 }
 .np-content.is-immersive .np-live-lyric-text {
   font-size: 16.5px;
@@ -4461,6 +4577,44 @@ onUnmounted(() => {
   object-fit: cover;
   border-radius: 9px;
   display: block;
+}
+
+/* v2.8.2 Apple 直屏比例：上一首／播放／下一首大按鈕置中、間距寬；
+   進度列中央規格小標籤（保真壓縮標誌＋規格格式）。 */
+.np-content.is-immersive .np-transport {
+  justify-content: center;
+  gap: clamp(20px, 7vw, 40px);
+}
+.np-footer-bar {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+.np-footer-bar .np-tool-btn svg {
+  width: 28px;
+  height: 28px;
+}
+.np-content.is-immersive .np-play-btn {
+  width: 64px;
+  height: 64px;
+}
+.np-content.is-immersive .np-skip-btn {
+  width: 56px;
+  height: 56px;
+}
+.np-spec-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
 }
 
 /* ==================== TABLET LANDSCAPE APPLE MUSIC DUAL-COLUMN STAGE ==================== */
@@ -4670,8 +4824,9 @@ onUnmounted(() => {
    bottom clearance + 12px lyric breathing room) so the meta row
    moves up with the scrubber instead of overlapping it. */
 .np-content.is-immersive .np-cover-stage {
-  /* v2.8.1 整體上移：歌名/歌手再往上，底部留給歌詞更大空間 */
-  padding-bottom: calc(var(--safe-bottom) + 264px);
+  /* v2.8.2 整體再上移：與放大後的底部歌詞區同步，
+     歌名／歌手／規格緊貼進度列上方，不留大片空白。 */
+  padding-bottom: calc(var(--safe-bottom) + 233px + clamp(76px, 13dvh, 124px));
 }
 
 .np-content.is-hud-hidden .np-pane-cover .np-meta-row {
@@ -4681,9 +4836,35 @@ onUnmounted(() => {
 }
 
 /* ==================== v2.8.1 沉浸封面上移 + 底部漸層融入 ==================== */
-/* 全幅封面靠上對齊：頂部不再留模糊空白，方形封面佔滿上半部寬度 */
+/* 直式封面定版：全寬 3:4 貼頂（靜幀墊在影片下同尺寸，就緒才露
+   影片、不黑屏）；方形靜幀在框內完整顯示、不裁主體。 */
 .np-content.is-immersive .np-shared-artwork .art-layer:not(.art-blur-fill) {
-  object-position: 50% 10%;
+  top: 0;
+  bottom: auto;
+  height: min(calc(100vw * 4 / 3), 100%);
+  object-fit: contain;
+  object-position: center top;
+}
+/* 鏡像翻轉模糊層：自封面底邊上方 150px 起重疊，往下融進深色 */
+.art-mirror {
+  display: none;
+}
+.np-content.is-immersive .art-mirror {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100vw * 4 / 3 - 150px);
+  width: 100%;
+  height: 62dvh;
+  object-fit: cover;
+  object-position: center bottom;
+  transform: scaleY(-1);
+  filter: blur(56px) saturate(150%) brightness(0.62);
+  opacity: 0.85;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 34%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 34%, #000 78%, transparent 100%);
 }
 /* 封面/影片底部漸層融入背景主色（流光層在下，漸層壓暗銜接） */
 .np-content.is-immersive .np-shared-artwork::after {

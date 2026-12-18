@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { isHiResSpec } from '@/services/playback/hiResBadge';
+import { formatSpecLabel, isHiResSpec } from '@/services/playback/hiResBadge';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconPlayerPlayFilled from '@iconify/icons-tabler/player-play-filled';
@@ -189,16 +189,9 @@ const qualityBadge = computed(() => {
   return { text: '128k', accent: false };
 });
 
-const qualityTooltip = computed(() => {
-  const sp = player.activeAudioSpec;
-  if (sp && sp.codec) {
-    const sr = sp.sampleRate ? `${(sp.sampleRate / 1000).toFixed(sp.sampleRate % 1000 === 0 ? 0 : 1)}kHz` : '';
-    const bits = sp.bitDepth ? `${sp.bitDepth}bit` : '';
-    const kbps = sp.bitrateKbps ? `${sp.bitrateKbps}kbps` : '';
-    return [sp.codec, sr, bits, kbps].filter(Boolean).join(' · ');
-  }
-  return t('desktop.playback.qualityBtnHint');
-});
+const qualityTooltip = computed(
+  () => formatSpecLabel(player.activeAudioSpec) || t('desktop.playback.qualityBtnHint'),
+);
 
 const hasAnyAudioFxActive = computed(
   () =>

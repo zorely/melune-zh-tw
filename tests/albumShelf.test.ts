@@ -100,8 +100,8 @@ describe('album shelf (唱片架) display mode', () => {
   it('second Miyin release bumps Android version for overwrite install', () => {
     const gradle = read('android/app/build.gradle');
     expect(gradle).toContain('applicationId "tw.zorely.miyin"');
-    expect(gradle).toContain('versionCode 95');
-    expect(gradle).toContain('versionName "2.8.3-miyin.2.8.1"');
+    expect(gradle).toContain('versionCode 96');
+    expect(gradle).toContain('versionName "2.8.3-miyin.2.8.2"');
   });
 });
 
@@ -131,7 +131,7 @@ describe('cover-dominant detail pages', () => {
     const src = read('src/views/AlbumDetailView.vue');
     expect(src).toContain("t('common.play')");
     expect(src).toContain("t('common.shuffle')");
-    expect(src).toContain('rounded-full am-accent-bg');
+    expect(src).toContain('album-pill-btn'); // v2.8.2 定版藥丸列
     expect(src).toContain('AlbumMetaLine');
     expect(src).toContain('discGroups');
     expect(src).toContain("t('album.discNumber'");

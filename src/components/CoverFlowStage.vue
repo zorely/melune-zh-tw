@@ -27,6 +27,12 @@ import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
 import MarqueeTitle from './MarqueeTitle.vue';
 import TitleMarkerBadges from './TitleMarkerBadges.vue';
 import { atmosBadgeLabel, formatSpecLabel, titleBadgeKind } from '@/services/playback/hiResBadge';
+import {
+  lyricSubMode,
+  lyricSubModeLabel,
+  nextLyricSubSettings,
+  pickLyricSubLine,
+} from '@/services/playback/lyricSubLine';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import {
@@ -89,6 +95,38 @@ const focusedIsAtmos = computed(
     isFocusedCurrent.value &&
     Boolean(atmosBadgeLabel(player.currentSong, player.displayAudioSpec)),
 );
+
+// v2.8.2 第 6 條：3D 封面牆歌詞面板——目前行下方顯示翻譯或羅馬拼音
+// （有資料才顯示），切換寫回歌詞頁共用設定，兩邊同步。
+const coverFlowLyric = computed(() => {
+  if (!props.active || !isFocusedCurrent.value) return null;
+  const lines = player.lyrics.lines;
+  if (!lines.length) return null;
+  const tMs = Math.max(0, player.currentTimeMs + 120);
+  let idx = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i].startMs <= tMs) idx = i;
+    else break;
+  }
+  if (idx < 0 || !lines[idx].text) return null;
+  return {
+    text: lines[idx].text,
+    sub: pickLyricSubLine(lines[idx], settings),
+  };
+});
+const lyricSubToggleVisible = computed(
+  () =>
+    isFocusedCurrent.value &&
+    Boolean(player.lyrics.hasTranslation || player.lyrics.hasRomanization),
+);
+const lyricSubLabel = computed(() => lyricSubModeLabel(lyricSubMode(settings)));
+function cycleLyricSub() {
+  const next = nextLyricSubSettings(settings);
+  settings.showTranslation = next.showTranslation;
+  settings.showRomanization = next.showRomanization;
+  echoSystem.haptic('selection');
+  wakeControls(true);
+}
 
 // v2.5: the centred card plays its album motion cover (one native
 // overlay, centre only, so the 3D wall stays cheap). Active only while
@@ -689,24 +727,24 @@ onUnmounted(() => {
     <!-- Compact Centered Track Metadata + Auto-Hiding Floating Glass Controls -->
     <div v-if="focusedSong" class="cf-bottom-bar" @touchstart.stop>
       <div class="cf-meta-block">
-        <div class="flex items-center justify-center min-w-0">
+        <div class="title-badge-row is-centered text-white" data-title-badge-row="coverflow">
           <MarqueeTitle
             :text="player.displayTextOf(focusedSong.title)"
-            class="text-[19px] font-bold text-white max-w-[62vw] leading-tight"
+            class="title-badge-row__title text-[19px] font-bold text-white leading-tight"
             data-coverflow-title-marquee
           />
           <DolbyAtmosBadge
             v-if="focusedIsAtmos"
-            class="ml-2 shrink-0 text-white"
+            class="shrink-0 text-white"
             data-coverflow-atmos-badge
           />
           <HrBadge
             v-if="focusedQualityBadge"
-            class="ml-2 shrink-0"
+            class="shrink-0"
             :kind="focusedQualityBadge"
             data-coverflow-quality-badge
           />
-          <TitleMarkerBadges v-if="isFocusedCurrent" :song="focusedSong" class="ml-1.5" />
+          <TitleMarkerBadges v-if="isFocusedCurrent" :song="focusedSong" />
         </div>
         <div class="text-[13.5px] text-white/68 truncate mt-1 leading-tight">
           {{ player.displayTextOf(focusedSong.artist) }}
@@ -720,6 +758,31 @@ onUnmounted(() => {
         >
           {{ focusedSpecLabel }}
         </div>
+      </div>
+
+      <div
+        v-if="coverFlowLyric"
+        class="cf-lyric-panel"
+        data-coverflow-lyric-panel
+      >
+        <div class="cf-lyric-line" data-coverflow-lyric-line>{{ coverFlowLyric.text }}</div>
+        <div
+          v-if="coverFlowLyric.sub"
+          class="cf-lyric-sub"
+          :data-coverflow-lyric-sub="coverFlowLyric.sub.kind"
+        >
+          {{ coverFlowLyric.sub.text }}
+        </div>
+        <button
+          v-if="lyricSubToggleVisible"
+          type="button"
+          class="cf-lyric-sub-toggle am-tap"
+          :aria-label="t('player.toggleRomanization')"
+          data-coverflow-lyric-sub-toggle
+          @click="cycleLyricSub"
+        >
+          {{ lyricSubLabel }}
+        </button>
       </div>
 
       <div class="cf-controls-row mt-2" :class="{ 'is-idle-hidden': !controlsVisible }" data-coverflow-controls>
@@ -959,7 +1022,56 @@ onUnmounted(() => {
 
 .cf-meta-block {
   text-align: center;
-  max-width: 88vw;
+  width: min(88vw, 720px);
+}
+
+/* v2.8.2 歌詞面板：目前行＋翻譯／羅馬拼音副行，切換鈕在右側 */
+.cf-lyric-panel {
+  position: relative;
+  width: min(88vw, 720px);
+  margin-top: 8px;
+  padding: 8px 44px 8px 16px;
+  border-radius: 16px;
+  background: rgba(10, 12, 22, 0.42);
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  text-align: center;
+}
+.cf-lyric-line {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.96);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cf-lyric-sub {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.66);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cf-lyric-sub-toggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 0.5px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .cf-controls-row {

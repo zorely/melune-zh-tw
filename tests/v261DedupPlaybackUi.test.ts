@@ -62,8 +62,9 @@ describe('v2.6.1 wiring', () => {
     expect(np).not.toContain('show-spec');
     expect(np).not.toContain('data-np-audio-pill');
     expect(np).toContain('data-np-special-tag-pill');
-    // Square/lyrics/queue volume row unchanged from v2.5.
-    expect(np).toContain('data-np-volume-row');
+    // v2.8.3 批 B：直屏／平板音量滑桿移除，與橫屏一致。
+    expect(np).not.toContain('data-np-volume-row');
+    expect(np).not.toContain('data-np-tablet-volume-row');
   });
 
   it('landscape: one spec label under artist, no volume row (v2.8.1)', () => {

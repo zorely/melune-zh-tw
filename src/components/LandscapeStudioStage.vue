@@ -1340,7 +1340,7 @@ onUnmounted(() => {
 
 .ls-scrub-track {
   position: relative;
-  height: 4px;
+  height: 6px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.24);
   overflow: hidden;
@@ -1348,7 +1348,7 @@ onUnmounted(() => {
 }
 
 .ls-scrub-track.is-scrubbing {
-  height: 8px;
+  height: 10px;
 }
 
 .ls-scrub-climax {

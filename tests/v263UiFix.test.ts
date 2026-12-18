@@ -151,10 +151,10 @@ describe('v2.6.3 immersive bottom block raised', () => {
       '.np-content.is-immersive .np-controls {\n  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.4);',
     );
     expect(np).toContain('padding-bottom: calc(var(--safe-bottom) + 14px)'); // v2.8.2 定版底 margin 14
-    // v2.8.2: lyric area elastic by viewport height, meta follows.
-    expect(np).toContain('min-height: clamp(76px, 13dvh, 124px)');
+    // v2.8.3 批 B：歌詞區再加高（吸收音量列空間），meta 預留同步。
+    expect(np).toContain('min-height: clamp(94px, 15dvh, 142px)');
     expect(np).toContain(
-      'padding-bottom: calc(var(--safe-bottom) + 233px + clamp(76px, 13dvh, 124px))',
+      'padding-bottom: calc(var(--safe-bottom) + 212px + clamp(94px, 15dvh, 142px))',
     );
   });
 });

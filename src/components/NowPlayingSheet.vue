@@ -32,9 +32,6 @@ import iconLayoutGrid from '@iconify/icons-tabler/layout-grid';
 import iconGripVertical from '@iconify/icons-tabler/grip-vertical';
 import iconRefresh from '@iconify/icons-tabler/refresh';
 import iconDevices from '@iconify/icons-tabler/devices';
-import iconVolume from '@iconify/icons-tabler/volume';
-import iconVolume2 from '@iconify/icons-tabler/volume-2';
-import iconVolume3 from '@iconify/icons-tabler/volume-3';
 import iconArrowsMaximize from '@iconify/icons-tabler/arrows-maximize';
 import iconArrowsMinimize from '@iconify/icons-tabler/arrows-minimize';
 import type { PlayMode, SongClimaxRange } from '@/types/music';
@@ -75,7 +72,6 @@ import {
   atmosBadgeLabel,
   formatSpecLabel,
   hasAppleDigitalMasterEvidence,
-  isLosslessCodec,
   purchaseBadgeLabel,
   titleBadgeKind,
 } from '@/services/playback/hiResBadge';
@@ -98,7 +94,6 @@ import { useUiStore } from '@/stores/ui';
 import { useNetworkStore } from '@/stores/network';
 import { useConnectStore } from '@/services/sync/meluneConnectService';
 import { useI18n } from '@/i18n';
-import { echoPlayer } from '@/native/echoPlayer';
 import { echoSystem } from '@/native/echoSystem';
 import FluidCoverBackground from './FluidCoverBackground.vue';
 import KrcLyricsView from './KrcLyricsView.vue';
@@ -153,12 +148,10 @@ const currentBadgeSpec = computed(() => player.displayAudioSpec);
 const currentTitleBadge = computed(() =>
   titleBadgeKind(currentBadgeSpec.value, player.currentSong),
 );
-// Spec label: exactly one place per screen — immersive portrait shows
-// it as the centre pill on the progress row (Apple-Music-style, with
-// the 保真壓縮 mark for lossless), other modes keep the meta line
-// under the artist ("FLAC 24 Bit 48 kHz").
+// 規格標籤一屏一處：沉浸直屏在進度列中央小標籤只顯示規格本身
+// （如「ALAC 24 Bit 48 kHz」，不加保真壓縮圖標／文字），其他模式
+// 在歌手下方 meta 行顯示。
 const currentSpecLabel = computed(() => formatSpecLabel(currentBadgeSpec.value));
-const currentIsLossless = computed(() => isLosslessCodec(currentBadgeSpec.value?.codec));
 // Fluid theme (v2.8.1): light / dark / follow interface + dynamic toggle.
 const fluidTheme = computed(() => resolveFluidTheme(settings.fluidThemeMode, settings.isDark));
 // Dolby Atmos badge (v2.6.3, user screenshot): transparent mark + text
@@ -492,6 +485,7 @@ watch(
 const lyricPalette = computed(() => lyricPaletteFromCover(player.palette));
 const lyricPaletteStyle = computed(() => ({
   '--np-lyric-active': lyricPalette.value.activeCss,
+  '--np-lyric-highlight': lyricPalette.value.highlightCss,
   '--np-lyric-upcoming': lyricPalette.value.upcomingCss,
   '--np-lyric-sub': lyricPalette.value.subCss,
 }));
@@ -1746,9 +1740,8 @@ const coverLyricsPreview = computed(() => {
   };
 });
 
-// Realtime single-line lyric between the transport and the volume row
-// (immersive cover mode only; the full lyrics page covers lyrics mode,
-// and the square mode keeps its two-line cover preview instead).
+// 即時單行歌詞在播放控制下方（僅沉浸封面模式；歌詞模式有完整歌詞頁，
+// 方形模式保留兩行封面預覽）。音量滑桿已移除，空間還給歌詞區。
 // Text comes from player.lyrics, so TTML / LRC / embedded sources and
 // the Traditional-Chinese conversion all apply unchanged. Word timing
 // (TTML/KRC) highlights sung words when the words reassemble into the
@@ -2191,53 +2184,6 @@ function toggleRepeatMode() {
   cyclePlayModeTo(player.playMode === 'repeat-one' ? 'sequence' : 'repeat-one');
 }
 
-// Portrait volume slider (Apple-Music-style row under the transport).
-// App-level player volume via the existing echoPlayer.setVolume bridge
-// (native targetVolume defaults to 1.0); not the system volume.
-const npVolume = ref(1);
-const npVolumeDragging = ref(false);
-let npVolumeLastSent = -1;
-
-function applyNpVolume(next: number) {
-  const clean = Math.max(0, Math.min(1, Math.round(next * 100) / 100));
-  npVolume.value = clean;
-  if (clean !== npVolumeLastSent) {
-    npVolumeLastSent = clean;
-    void echoPlayer.setVolume(clean);
-  }
-}
-
-function npVolumeFromPointer(e: PointerEvent): number {
-  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  if (rect.width <= 0) return npVolume.value;
-  return (e.clientX - rect.left) / rect.width;
-}
-
-function onNpVolumePointerDown(e: PointerEvent) {
-  npVolumeDragging.value = true;
-  (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-  applyNpVolume(npVolumeFromPointer(e));
-}
-
-function onNpVolumePointerMove(e: PointerEvent) {
-  if (!npVolumeDragging.value) return;
-  applyNpVolume(npVolumeFromPointer(e));
-}
-
-function onNpVolumePointerEnd() {
-  npVolumeDragging.value = false;
-}
-
-function onNpVolumeKeydown(e: KeyboardEvent) {
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
-    e.preventDefault();
-    applyNpVolume(npVolume.value - 0.05);
-  } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-    e.preventDefault();
-    applyNpVolume(npVolume.value + 0.05);
-  }
-}
-
 function handleClearQueue() {
   player.clearQueue();
   ui.nowPlayingOpen = false;
@@ -2402,10 +2348,7 @@ onUnmounted(() => {
             <Icon :icon="iconMoon" class="w-3.5 h-3.5" />
             <span class="tabular-nums">{{ player.sleepTimerBadge }}</span>
           </button>
-          <!-- v2.5: no drag pill in immersive fullscreen; drag-down on
-               the cover itself (or a tap to reveal chrome, then the top
-               area) still dismisses. Square/lyrics modes keep the pill. -->
-          <div v-else-if="!immersiveCover || ui.nowPlayingMode !== 'cover'" class="np-handle" data-np-drag-pill />
+          <!-- 頂部不放拖曳把手小橫條；下拉封面／點頂部區仍可關閉。 -->
           <button
             v-if="ui.nowPlayingMode === 'cover' && plugins.hasLandscapeCapability && plugins.isPlayerShortcutVisible('melune-folia')"
             type="button"
@@ -2415,6 +2358,18 @@ onUnmounted(() => {
             @click.stop="enterLandscapeMode"
           >
             <Icon :icon="iconDeviceMobileRotated" class="w-4 h-4 text-white/92" />
+          </button>
+          <button
+            v-if="ui.nowPlayingMode === 'cover'"
+            type="button"
+            class="np-cover-style-toggle np-glass-chip am-tap"
+            :class="{ 'is-chrome-hidden': immersiveChromeHidden }"
+            :aria-label="t('np.landscapeArtCover')"
+            :aria-pressed="immersiveCover"
+            data-np-cover-style-toggle
+            @click.stop="toggleImmersiveCover"
+          >
+            <Icon :icon="immersiveCover ? iconArrowsMinimize : iconArrowsMaximize" class="w-4 h-4 text-white/92" />
           </button>
         </div>
 
@@ -2519,18 +2474,6 @@ onUnmounted(() => {
             @touchend.passive="onCoverTouchEnd"
             @touchcancel.passive="onCoverTouchCancel"
           />
-          <button
-            v-if="ui.nowPlayingMode === 'cover'"
-            type="button"
-            class="np-cover-style-toggle np-glass-chip am-tap"
-            :class="{ 'is-chrome-hidden': immersiveChromeHidden }"
-            :aria-label="t('np.landscapeArtCover')"
-            :aria-pressed="immersiveCover"
-            data-np-cover-style-toggle
-            @click.stop="toggleImmersiveCover"
-          >
-            <Icon :icon="immersiveCover ? iconArrowsMinimize : iconArrowsMaximize" class="w-4 h-4 text-white/92" />
-          </button>
 
           <!-- 長按封面：動態封面診斷 sheet（下半部，不遮住封面主體） -->
           <div
@@ -2719,23 +2662,23 @@ onUnmounted(() => {
                 class="np-cover-lyrics-line leading-snug truncate transition-colors duration-300"
                 :class="[
                   settings.coverLyricsFontSize === 'xlarge'
-                    ? 'text-[18px]'
+                    ? 'text-[19.5px]'
                     : settings.coverLyricsFontSize === 'standard'
-                      ? 'text-[14px]'
-                      : 'text-[16px]',
-                  coverLyricsPreview?.isIntro ? 'text-white/64 font-medium' : 'text-white/95 font-semibold',
+                      ? 'text-[15.5px]'
+                      : 'text-[17.5px]',
+                  coverLyricsPreview?.isIntro ? 'is-intro font-medium' : 'font-semibold',
                 ]"
               >
                 {{ coverLyricsPreview?.current || '\u00A0' }}
               </div>
               <div
-                class="np-cover-lyrics-sub leading-snug text-white/50 truncate mt-0.5"
+                class="np-cover-lyrics-sub leading-snug truncate mt-0.5"
                 :class="
                   settings.coverLyricsFontSize === 'xlarge'
-                    ? 'text-[14.5px]'
+                    ? 'text-[15.5px]'
                     : settings.coverLyricsFontSize === 'standard'
-                      ? 'text-[12px]'
-                      : 'text-[13px]'
+                      ? 'text-[13px]'
+                      : 'text-[14px]'
                 "
               >
                 {{ coverLyricsPreview?.next || '\u00A0' }}
@@ -2989,7 +2932,6 @@ onUnmounted(() => {
                   class="np-spec-pill"
                   data-np-spec-pill
                 >
-                  <HrBadge v-if="currentIsLossless" kind="lossless" />
                   <span class="tabular-nums">{{ currentSpecLabel }}</span>
                 </span>
                 <span
@@ -3122,36 +3064,6 @@ onUnmounted(() => {
             >{{ liveLyricLine.translation }}</span>
           </button>
 
-          <!-- Apple-Music-style volume row (v2.8.2: back on the immersive
-               page too, under the live lyric, above the footer icons) -->
-          <div class="np-volume-row" data-np-volume-row>
-            <Icon
-              :icon="npVolume <= 0.001 ? iconVolume3 : iconVolume2"
-              class="w-[18px] h-[18px] shrink-0 text-white/55"
-              aria-hidden="true"
-            />
-            <div
-              class="np-volume-hit"
-              role="slider"
-              tabindex="0"
-              :aria-label="t('desktop.dock.volume')"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              :aria-valuenow="Math.round(npVolume * 100)"
-              data-np-volume-slider
-              @pointerdown="onNpVolumePointerDown"
-              @pointermove="onNpVolumePointerMove"
-              @pointerup="onNpVolumePointerEnd"
-              @pointercancel="onNpVolumePointerEnd"
-              @keydown="onNpVolumeKeydown"
-            >
-              <div class="np-volume-track" :class="{ 'is-dragging': npVolumeDragging }">
-                <div class="np-volume-fill" :style="{ width: `${npVolume * 100}%` }" />
-              </div>
-            </div>
-            <Icon :icon="iconVolume" class="w-[22px] h-[22px] shrink-0 text-white/55" aria-hidden="true" />
-          </div>
-
           <!-- Clean Monochrome Footer Tools + Plugin Footer Actions (max 2) -->
           <div class="np-footer-bar">
             <button
@@ -3239,7 +3151,6 @@ onUnmounted(() => {
             >
               <Icon :icon="iconLayoutGrid" class="w-4 h-4 text-white/92" />
             </button>
-            <div class="np-handle" />
             <button
               v-if="plugins.hasLandscapeCapability && plugins.isPlayerShortcutVisible('melune-folia')"
               type="button"
@@ -3447,34 +3358,6 @@ onUnmounted(() => {
                 <button type="button" class="np-skip-btn np-transport-btn np-skip-next" :aria-label="t('player.next')" @click="player.next()">
                   <Icon :icon="iconPlayerTrackNextFilled" class="w-8 h-8" />
                 </button>
-              </div>
-
-              <div class="np-volume-row" data-np-tablet-volume-row>
-                <Icon
-                  :icon="npVolume <= 0.001 ? iconVolume3 : iconVolume2"
-                  class="w-[18px] h-[18px] shrink-0 text-white/55"
-                  aria-hidden="true"
-                />
-                <div
-                  class="np-volume-hit"
-                  role="slider"
-                  tabindex="0"
-                  :aria-label="t('desktop.dock.volume')"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  :aria-valuenow="Math.round(npVolume * 100)"
-                  data-np-tablet-volume-slider
-                  @pointerdown="onNpVolumePointerDown"
-                  @pointermove="onNpVolumePointerMove"
-                  @pointerup="onNpVolumePointerEnd"
-                  @pointercancel="onNpVolumePointerEnd"
-                  @keydown="onNpVolumeKeydown"
-                >
-                  <div class="np-volume-track" :class="{ 'is-dragging': npVolumeDragging }">
-                    <div class="np-volume-fill" :style="{ width: `${npVolume * 100}%` }" />
-                  </div>
-                </div>
-                <Icon :icon="iconVolume" class="w-[22px] h-[22px] shrink-0 text-white/55" aria-hidden="true" />
               </div>
 
               <!-- Tablet Footer Tools (Right column owns Lyrics/Queue switcher — zero duplicate buttons!) -->
@@ -3793,11 +3676,9 @@ onUnmounted(() => {
   right: 22px;
 }
 
-.np-handle {
-  width: 40px;
-  height: 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.38);
+/* 直屏頂部列右端是全屏（沉浸切換）鈕，橫屏鈕往左讓一格，兩鈕同排不重疊 */
+.np-content .np-landscape-trigger {
+  right: 64px;
 }
 
 .np-glass-chip {
@@ -3994,7 +3875,7 @@ onUnmounted(() => {
   flex-direction: column;
   justify-content: center;
   gap: 16px;
-  padding: 8px 28px calc(var(--safe-bottom) + 214px);
+  padding: 8px 28px calc(var(--safe-bottom) + 210px);
 }
 
 .np-artwork-wrap {
@@ -4040,7 +3921,7 @@ onUnmounted(() => {
   flex-direction: column;
   justify-content: center;
   width: 100%;
-  min-height: 44px;
+  min-height: 48px;
   text-align: center;
   background: transparent;
   border: 0;
@@ -4052,16 +3933,28 @@ onUnmounted(() => {
     transform 360ms var(--spring-ease);
 }
 
-.np-cover-lyrics.is-size-standard {
-  min-height: 40px;
+.np-cover-lyrics-line {
+  text-align: center;
+  color: var(--np-lyric-highlight, rgba(255, 255, 255, 0.96));
+}
+.np-cover-lyrics-line.is-intro {
+  color: var(--np-lyric-upcoming, rgba(255, 255, 255, 0.58));
+}
+.np-cover-lyrics .np-cover-lyrics-sub {
+  text-align: center;
+  color: var(--np-lyric-sub, rgba(255, 255, 255, 0.62));
 }
 
-.np-cover-lyrics.is-size-large {
+.np-cover-lyrics.is-size-standard {
   min-height: 44px;
 }
 
+.np-cover-lyrics.is-size-large {
+  min-height: 48px;
+}
+
 .np-cover-lyrics.is-size-xlarge {
-  min-height: 50px;
+  min-height: 54px;
 }
 
 .np-pane-cover.is-active .np-cover-lyrics.is-empty,
@@ -4140,6 +4033,12 @@ onUnmounted(() => {
     background 260ms ease;
 }
 
+/* 方形（非沉浸）控制區塊上移一點：底部留白 14→38px，
+   音量列移除後進度／播放控制不往下沉、底部圖標離底緣遠一點。 */
+.np-content:not(.is-immersive) .np-controls {
+  padding-bottom: calc(var(--safe-bottom) + 38px);
+}
+
 .np-controls.is-lyrics-backdrop {
   padding-top: 24px;
   background: linear-gradient(
@@ -4167,7 +4066,7 @@ onUnmounted(() => {
 
 .scrub-track {
   position: relative;
-  height: 3px;
+  height: 6px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.25);
   overflow: visible;
@@ -4184,15 +4083,15 @@ onUnmounted(() => {
 }
 
 .scrub-track.is-scrubbing {
-  height: 6px;
+  height: 9px;
 }
 .scrub-fill::after {
   content: '';
   position: absolute;
-  right: -4.5px;
+  right: -7px;
   top: 50%;
-  width: 9px;
-  height: 9px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: #ffffff;
   transform: translateY(-50%);
@@ -4245,42 +4144,6 @@ onUnmounted(() => {
 
 .np-mode-btn:active {
   transform: scale(0.88);
-}
-
-/* Volume row under the transport (speaker icons + thin slider) */
-.np-volume-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 2px 4px 0;
-}
-
-.np-volume-hit {
-  flex: 1;
-  min-width: 0;
-  padding: 12px 0;
-  cursor: pointer;
-  touch-action: none;
-  user-select: none;
-  outline: none;
-}
-
-.np-volume-track {
-  height: 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.25);
-  overflow: hidden;
-  transition: height 180ms var(--spring-ease);
-}
-
-.np-volume-track.is-dragging {
-  height: 9px;
-}
-
-.np-volume-fill {
-  height: 100%;
-  background: rgba(255, 255, 255, 0.94);
-  border-radius: 999px;
 }
 
 .np-skip-btn,
@@ -4460,8 +4323,9 @@ onUnmounted(() => {
 
 .np-cover-style-toggle {
   position: absolute;
-  top: 10px;
+  top: 50%;
   right: 22px;
+  transform: translateY(-50%);
   z-index: 30;
   width: 34px;
   height: 34px;
@@ -4554,16 +4418,19 @@ onUnmounted(() => {
   padding-bottom: calc(var(--safe-bottom) + 14px);
 }
 
-/* v2.8.2:底部即時歌詞區再放大（依螢幕高度彈性伸縮，小螢幕不擠壓），
-   進度／控制列隨之整體上移，歌詞有呼吸空間。 */
+/* 沉浸版面微調：歌詞區加高吸收移除的音量列空間、上邊距收緊使歌詞
+   上移貼近控制列，下邊距放大留呼吸空間；淨效果進度／時間／規格／
+   播放控制整體下移一點，歌詞框上移一點。 */
 .np-content.is-immersive .np-live-lyric {
-  margin: clamp(10px, 1.8dvh, 18px) 0 clamp(8px, 1.4dvh, 14px);
-  min-height: clamp(76px, 13dvh, 124px);
+  margin: clamp(0px, 0.4dvh, 4px) 0 clamp(24px, 3.6dvh, 34px);
+  min-height: clamp(94px, 15dvh, 142px);
   justify-content: center;
-  gap: 3px;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
 }
 .np-content.is-immersive .np-live-lyric-text {
-  font-size: 16.5px;
+  font-size: 19px;
   line-height: 1.45;
   white-space: normal;
   display: -webkit-box;
@@ -4579,8 +4446,8 @@ onUnmounted(() => {
   display: block;
 }
 
-/* v2.8.2 Apple 直屏比例：上一首／播放／下一首大按鈕置中、間距寬；
-   進度列中央規格小標籤（保真壓縮標誌＋規格格式）。 */
+/* Apple 直屏比例：上一首／播放／下一首大按鈕置中、間距寬；
+   進度列中央規格小標籤只顯示規格（如 ALAC 24 Bit 48 kHz）。 */
 .np-content.is-immersive .np-transport {
   justify-content: center;
   gap: clamp(20px, 7vw, 40px);
@@ -4708,7 +4575,7 @@ onUnmounted(() => {
   transform: translate3d(0, -10px, 0);
 }
 .np-cover-style-toggle.is-chrome-hidden {
-  transform: translate3d(10px, -10px, 0);
+  transform: translate3d(10px, calc(-50% - 10px), 0);
 }
 /* Immersive cover: the top area is a transparent tap/drag zone only —
    no return bar, no pill (drag-down on cover dismisses). */
@@ -4804,7 +4671,7 @@ onUnmounted(() => {
 }
 .np-live-lyric-text .is-sung,
 .np-live-lyric-text.is-sung {
-  color: var(--np-lyric-active, rgba(255, 255, 255, 0.96));
+  color: var(--np-lyric-highlight, rgba(255, 255, 255, 0.96));
 }
 .np-live-lyric-text .is-upcoming {
   color: var(--np-lyric-upcoming, rgba(255, 255, 255, 0.42));
@@ -4814,19 +4681,16 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  text-align: center;
+  font-size: 13.5px;
   font-weight: 500;
   line-height: 1.3;
   color: var(--np-lyric-sub, rgba(255, 255, 255, 0.62));
 }
-/* Volume row gone in immersive: meta sits closer to the transport.
-   v2.6.3: +24px reservation for the raised bottom block (12px extra
-   bottom clearance + 12px lyric breathing room) so the meta row
-   moves up with the scrubber instead of overlapping it. */
+/* 歌名區預留：跟著進度列位置走，不與控制列重疊。 */
 .np-content.is-immersive .np-cover-stage {
-  /* v2.8.2 整體再上移：與放大後的底部歌詞區同步，
-     歌名／歌手／規格緊貼進度列上方，不留大片空白。 */
-  padding-bottom: calc(var(--safe-bottom) + 233px + clamp(76px, 13dvh, 124px));
+  /* 與底部歌詞區同步：歌名／歌手緊貼進度列上方，間距不變。 */
+  padding-bottom: calc(var(--safe-bottom) + 212px + clamp(94px, 15dvh, 142px));
 }
 
 .np-content.is-hud-hidden .np-pane-cover .np-meta-row {

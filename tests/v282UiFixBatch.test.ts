@@ -101,22 +101,22 @@ describe('第 2 條：直屏沉浸整體上移', () => {
   const np = read('src/components/NowPlayingSheet.vue');
 
   it('底部即時歌詞區依螢幕高度彈性放大', () => {
-    expect(np).toContain('min-height: clamp(76px, 13dvh, 124px)');
+    expect(np).toContain('min-height: clamp(94px, 15dvh, 142px)');
   });
 
-  it('Apple 直屏比例：規格中央小標籤、音量滑桿、大控制鈕置中', () => {
+  it('Apple 直屏比例：規格中央小標籤只留規格、無音量滑桿、大控制鈕置中', () => {
     expect(np).toContain('data-np-spec-pill');
-    expect(np).toContain('kind="lossless"');
-    expect(np).toContain('class="np-volume-row" data-np-volume-row');
+    expect(np).not.toContain('kind="lossless"');
+    expect(np).not.toContain('data-np-volume-row');
     expect(np).toContain('gap: clamp(20px, 7vw, 40px)');
   });
 
-  it('定版參數：直式 3:4 貼頂＋鏡像模糊、進度 3／thumb 9-36、底部圖標 28', () => {
+  it('定版參數：直式 3:4 貼頂＋鏡像模糊、進度 6／thumb 14-36、底部圖標 28', () => {
     expect(np).toContain('data-np-art-mirror');
     expect(np).toContain('top: calc(100vw * 4 / 3 - 150px)');
     expect(np).toContain('transform: scaleY(-1)');
     expect(np).toContain(':tall-frame="motionCoverIsTall"');
-    expect(np).toContain('height: 3px');
+    expect(np).toContain('height: 6px');
     expect(np).toContain('width: 36px');
     expect(read('src/components/MotionCover.vue')).toContain('is-tall-frame');
     expect(read('src/components/MarqueeTitle.vue')).toContain('linear 3s infinite');
@@ -142,7 +142,7 @@ describe('第 2 條：直屏沉浸整體上移', () => {
 
   it('歌名區與控制列同步上移（同一 clamp 公式）', () => {
     expect(np).toContain(
-      'padding-bottom: calc(var(--safe-bottom) + 233px + clamp(76px, 13dvh, 124px))',
+      'padding-bottom: calc(var(--safe-bottom) + 212px + clamp(94px, 15dvh, 142px))',
     );
   });
 });

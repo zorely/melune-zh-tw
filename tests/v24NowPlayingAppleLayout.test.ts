@@ -44,7 +44,7 @@ describe('v2.4 now-playing immersive cover', () => {
   });
 });
 
-describe('v2.4 now-playing transport + volume', () => {
+describe('v2.4 now-playing transport', () => {
   it('meta row keeps only favorite + more; play mode moves to transport flanks', () => {
     const src = np();
     const metaIdx = src.indexOf('class="np-meta-row"');
@@ -67,27 +67,22 @@ describe('v2.4 now-playing transport + volume', () => {
     expect(src).toContain(':aria-pressed="player.playMode === \'repeat-one\'"');
   });
 
-  it('volume row wires the existing echoPlayer.setVolume bridge', () => {
+  it('音量滑桿已移除（直屏／平板與橫屏一致，無死碼引用）', () => {
     const src = np();
-    expect(src).toContain('data-np-volume-row');
-    expect(src).toContain('data-np-volume-slider');
-    expect(src).toContain('role="slider"');
-    expect(src).toContain('void echoPlayer.setVolume(clean)');
-    // Volume row sits between transport and the footer tool bar.
-    const transportIdx = src.indexOf('data-np-repeat-btn');
-    const volumeIdx = src.indexOf('data-np-volume-row');
-    const footerIdx = src.indexOf('class="np-footer-bar"');
-    expect(volumeIdx).toBeGreaterThan(transportIdx);
-    expect(footerIdx).toBeGreaterThan(volumeIdx);
+    expect(src).not.toContain('data-np-volume-row');
+    expect(src).not.toContain('data-np-volume-slider');
+    expect(src).not.toContain('data-np-tablet-volume-row');
+    expect(src).not.toContain('npVolume');
+    expect(src).not.toContain('echoPlayer.setVolume');
   });
 
-  it('realtime single-line lyric sits between transport and volume row', () => {
+  it('realtime single-line lyric sits between transport and footer', () => {
     const src = np();
     const transportIdx = src.indexOf('data-np-repeat-btn');
     const lyricIdx = src.indexOf('data-np-live-lyric');
-    const volumeIdx = src.indexOf('data-np-volume-row');
+    const footerIdx = src.indexOf('class="np-footer-bar"');
     expect(lyricIdx).toBeGreaterThan(transportIdx);
-    expect(volumeIdx).toBeGreaterThan(lyricIdx);
+    expect(footerIdx).toBeGreaterThan(lyricIdx);
     // From player.lyrics (TTML/LRC/embedded + Traditional conversion),
     // word-timing highlight when words reassemble into the line.
     expect(src).toContain('const liveLyricLine = computed');
@@ -104,8 +99,8 @@ describe('v2.4 now-playing transport + volume', () => {
     expect(src).toContain('player.specialSourceTag');
     expect(src).toContain('data-np-title-hr-badge');
     expect(src).not.toContain('data-np-hr-badge');
-    // v2.8.2: 進度列中央小標籤顯示保真壓縮標誌＋規格格式。
+    // v2.8.3 批 B：進度列中央小標籤只留規格，不加保真壓縮圖標／文字。
     expect(src).toContain('data-np-spec-pill');
-    expect(src).toContain('kind="lossless"');
+    expect(src).not.toContain('kind="lossless"');
   });
 });

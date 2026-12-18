@@ -488,9 +488,9 @@ class EmbeddedCoverParserTest {
             .joinToString("") { "%02x".format(it) }
             .take(20)
         assertNotEquals(legacy, key)
-        // v4: tiered cover cache; the bump invalidates blurry 320px v3
-        // images so they are re-extracted at full resolution once.
-        assertEquals("v4", LocalAudioTagParser.COVER_CACHE_KEY_VERSION)
+        // v5: 480px thumbs + 1200px system-cover tier; the bump invalidates
+        // blurry v4 images so they are re-extracted once.
+        assertEquals("v5", LocalAudioTagParser.COVER_CACHE_KEY_VERSION)
         assertNotEquals(
             LocalAudioTagParser.coverCacheKey(uri, 123456L, version = "v3"),
             key,

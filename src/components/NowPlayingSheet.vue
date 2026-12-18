@@ -307,7 +307,8 @@ const motionBackdropWanted = computed(
     !isTabletLandscapeSplit.value,
 );
 
-// 直屏沉浸（backdrop）優先直式 tall 全屏鋪滿，方形框用 square；
+// 直屏沉浸（backdrop）優先直式 tall（全寬 3:4 貼頂、完整不裁，
+// 下半部模糊漸層由 UI 層融進深色），方形框用 square；
 // 缺 tall 時退回 square 完整顯示＋模糊延伸（原生 aspect-fit，
 // 靜態封面模糊層保留）。本地影片只有一支，長寬比由原生判斷
 // 鋪滿或完整顯示。

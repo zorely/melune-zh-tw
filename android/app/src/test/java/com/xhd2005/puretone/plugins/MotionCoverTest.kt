@@ -232,7 +232,7 @@ class MotionCoverTest {
         assertTrue(MotionCover.retryDue(1000L, 6000L))
     }
 
-    // --- v2.8.2 discovery / backdrop fill / track cap ----------------
+    // --- v2.8.2 discovery / tall 3:4 backdrop / track cap ------------
 
     @Test
     fun m4vAndFolderArtworkNamesAreCandidates() {
@@ -259,34 +259,31 @@ class MotionCoverTest {
     }
 
     @Test
-    fun tallBackdropFillsScreenSquareStaysFit() {
-        // Tall Apple renditions fill the portrait screen.
-        assertTrue(MotionCover.backdropShouldFill(1080, 2400, 1080f / 1920f))
-        assertTrue(MotionCover.backdropShouldFill(1080, 2400, 1080f / 1440f))
-        // Square stays fully visible with blurred extension.
-        assertTrue(!MotionCover.backdropShouldFill(1080, 2400, 1f))
-        // Landscape video / landscape container never fills.
-        assertTrue(!MotionCover.backdropShouldFill(1080, 2400, 16f / 9f))
-        assertTrue(!MotionCover.backdropShouldFill(2400, 1080, 0.5625f))
-        assertTrue(!MotionCover.backdropShouldFill(1080, 2400, 0f))
+    fun tallBackdropDetection() {
+        // Tall Apple renditions take the 3:4 top rect.
+        assertTrue(MotionCover.isTallBackdropVideo(1080f / 1920f))
+        assertTrue(MotionCover.isTallBackdropVideo(1080f / 1440f))
+        // Square / landscape / unknown stay centred aspect-fit.
+        assertTrue(!MotionCover.isTallBackdropVideo(1f))
+        assertTrue(!MotionCover.isTallBackdropVideo(16f / 9f))
+        assertTrue(!MotionCover.isTallBackdropVideo(0f))
     }
 
     @Test
-    fun aspectFillCoversWholeContainerCentered() {
-        // 1080x1920 tall on 1080x2400: height matches, width overflows
-        // symmetrically (subject centered, sides cropped).
-        val tall = MotionCover.aspectFillLayout(1080, 2400, 1080f / 1920f, 0)!!
-        assertEquals(1350, tall.visualWidthPx)
-        assertEquals(2400, tall.visualHeightPx)
-        // 3:4 tall on a wide album header: width covers, height overflows.
-        val header = MotionCover.aspectFillLayout(1080, 734, 0.75f, 0)!!
-        assertTrue(header.visualWidthPx >= 1080)
-        assertTrue(header.visualHeightPx >= 734)
-        // Square on album header fills full width.
-        val square = MotionCover.aspectFillLayout(1080, 734, 1f, 0)!!
-        assertEquals(1080, square.visualWidthPx)
-        assertEquals(1080, square.visualHeightPx)
-        assertNull(MotionCover.aspectFillLayout(1080, 2400, 0f, 0))
+    fun tallBackdropIsFullWidthThreeFourTopUncropped() {
+        // Rect height = width * 4/3, capped by the container.
+        assertEquals(1440, MotionCover.backdropTallRectHeight(1080, 2400))
+        assertEquals(1000, MotionCover.backdropTallRectHeight(1080, 1000))
+        // 3:4 rendition fills the rect exactly, nothing cropped.
+        val threeFour = MotionCover.backdropTallLayout(1080, 2400, 0.75f, 0)!!
+        assertEquals(1080, threeFour.visualWidthPx)
+        assertEquals(1440, threeFour.visualHeightPx)
+        // 9:16 rendition fits complete inside the rect (no crop):
+        // height = rect height, width centred narrower than screen.
+        val nineSixteen = MotionCover.backdropTallLayout(1080, 2400, 1080f / 1920f, 0)!!
+        assertEquals(810, nineSixteen.visualWidthPx)
+        assertEquals(1440, nineSixteen.visualHeightPx)
+        assertNull(MotionCover.backdropTallLayout(1080, 2400, 0f, 0))
     }
 
     @Test

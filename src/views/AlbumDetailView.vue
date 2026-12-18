@@ -319,13 +319,13 @@ watch(albumId, () => void loadAlbum());
         </template>
       </DesktopPlaylistHero>
 
-      <!-- Full-width motion-cover header (only when a local motion
-           video exists for this album) -->
+      <!-- Full-width 3:4 top motion-cover header (Apple Music
+           treatment; only when a local motion video exists) -->
       <div
         v-if="!isDesktop && albumMotionCoverSrc"
         class="relative w-full overflow-hidden album-motion-header"
         :class="{ 'is-motion-ready': albumMotionReady }"
-        style="height: min(68vw, 460px)"
+        style="aspect-ratio: 3 / 4"
         data-album-motion-header
       >
         <img
@@ -340,12 +340,11 @@ watch(albumId, () => void loadAlbum());
           v-if="displayCover"
           :src="displayCover"
           :alt="displayTitle"
-          class="absolute inset-0 w-full h-full object-cover album-motion-poster"
+          class="absolute inset-0 w-full h-full object-contain album-motion-poster"
         />
         <MotionCover
           :src="albumMotionCoverSrc"
           :active="!ui.nowPlayingOpen"
-          fill
           :priority="MOTION_COVER_PRIORITY.albumHeader"
           data-album-motion-cover
           @ready="albumMotionReady = true"

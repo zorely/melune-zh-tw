@@ -48,12 +48,6 @@ const props = withDefaults(
      */
     backdrop?: boolean;
     /**
-     * Aspect-fill the rect (crop, subject centered) instead of
-     * aspect-fit. Album-page top header is full-bleed; square cover
-     * frames keep the whole frame visible.
-     */
-    fill?: boolean;
-    /**
      * Cover palette colours for the native backdrop gradient (v2.6.3):
      * the aspect-fit video no longer fills the screen, so the area
      * around it is filled natively with a darkened palette gradient
@@ -72,7 +66,6 @@ const props = withDefaults(
     src: '',
     active: false,
     backdrop: false,
-    fill: false,
     backdropColors: undefined,
     priority: MOTION_COVER_PRIORITY.preview,
   },
@@ -325,7 +318,6 @@ function measureAndSync(): boolean {
     dpr: window.devicePixelRatio || 1,
     badge,
     backdrop: Boolean(props.backdrop),
-    fill: Boolean(props.fill),
     priority: props.priority,
     backdropColors: props.backdrop ? props.backdropColors : undefined,
   };
@@ -412,7 +404,7 @@ watch(nativeVisible, () => {
   startLoop();
 }, { flush: 'post' });
 watch(
-  () => [props.src, props.active, props.backdrop, props.fill, props.backdropColors?.join(','), props.priority],
+  () => [props.src, props.active, props.backdrop, props.backdropColors?.join(','), props.priority],
   (next, prev) => {
     // Returning to this surface (sheet reopened, rotation back,
     // lyrics -> cover) retries a previously failed source at once
@@ -498,7 +490,6 @@ onBeforeUnmount(() => {
     ref="videoRef"
     :src="resolvedSrc"
     class="motion-cover-video"
-    :class="{ 'is-fill': fill }"
     data-motion-cover
     loop
     muted
@@ -526,9 +517,4 @@ onBeforeUnmount(() => {
   object-fit: contain;
 }
 
-.motion-cover-video.is-fill {
-  /* Album-page top header: full-bleed, subject centered. */
-  object-fit: cover;
-  object-position: 50% 50%;
-}
 </style>

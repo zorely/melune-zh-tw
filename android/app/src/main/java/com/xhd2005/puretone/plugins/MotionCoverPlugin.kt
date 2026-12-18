@@ -96,7 +96,6 @@ class MotionCoverPlugin : Plugin() {
     private var preloadFirstFrame: Boolean = false
 
     private var backdropMode: Boolean = false
-    private var fillMode: Boolean = false
     // Owner-handoff grace (album header / mini player -> fullscreen):
     // the outgoing owner hides or deactivates a frame before the
     // incoming owner shows; pausing instantly made the cover stutter
@@ -154,7 +153,6 @@ class MotionCoverPlugin : Plugin() {
         val dpr = data.optDouble("dpr", 0.0)
         val badge = data.optJSONObject("badge")
         val backdrop = data.optBoolean("backdrop", false)
-        val fill = data.optBoolean("fill", false)
         val priority = data.optInt("priority", 0)
         val backdropColors = data.optJSONArray("backdropColors")?.let { arr ->
             (0 until arr.length()).mapNotNull { i ->
@@ -167,7 +165,7 @@ class MotionCoverPlugin : Plugin() {
             runCatching {
                 applyShow(
                     owner, src, x, y, width, height, cornerRadius, alpha,
-                    active, visible, dpr, backdrop, fill, backdropColors, priority,
+                    active, visible, dpr, backdrop, backdropColors, priority,
                     badge?.let {
                         doubleArrayOf(
                             it.optDouble("x", 0.0),
@@ -455,7 +453,6 @@ class MotionCoverPlugin : Plugin() {
         visible: Boolean,
         dpr: Double,
         backdrop: Boolean,
-        fill: Boolean,
         backdropColors: List<String>,
         priority: Int,
         badgeCss: DoubleArray?,
@@ -489,7 +486,6 @@ class MotionCoverPlugin : Plugin() {
         lastRectCss = doubleArrayOf(xCss, yCss, widthCss, heightCss)
         desiredVisible = visible
         desiredActive = active
-        fillMode = fill
         if (visible && active) {
             pauseGraceUntilMs = 0L
         } else if (wasActive) {
@@ -923,16 +919,14 @@ class MotionCoverPlugin : Plugin() {
     private fun applyTextureLayout() {
         val texture = textureView ?: return
         if (containerWidthPx <= 0 || containerHeightPx <= 0) return
-        // Portrait immersive backdrop with a tall rendition fills the
-        // screen (aspect-fill, subject centered, lower half melted by
-        // the WebView gradient scrim). Square/landscape video and
-        // every non-backdrop surface keep aspect-fit whole-frame.
-        val fit = if (
-            fillMode ||
-            (backdropMode &&
-                MotionCover.backdropShouldFill(containerWidthPx, containerHeightPx, videoAspect))
-        ) {
-            MotionCover.aspectFillLayout(
+        // Portrait immersive backdrop with a tall rendition: full-width
+        // 3:4 rect pinned to the top, complete frame uncropped (Apple
+        // Music treatment); the mirrored blurred extension + gradient
+        // below it are the WebView UI layer's job. Square / landscape
+        // renditions and every framed cover aspect-fit centred.
+        val tallBackdrop = backdropMode && MotionCover.isTallBackdropVideo(videoAspect)
+        val fit = if (tallBackdrop) {
+            MotionCover.backdropTallLayout(
                 containerWidthPx,
                 containerHeightPx,
                 videoAspect,
@@ -946,18 +940,23 @@ class MotionCoverPlugin : Plugin() {
                 videoRotationDeg,
             )
         }
+        val targetGravity = if (tallBackdrop) {
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        } else {
+            Gravity.CENTER
+        }
         val targetWidth = fit?.layoutWidthPx ?: ViewGroup.LayoutParams.MATCH_PARENT
         val targetHeight = fit?.layoutHeightPx ?: ViewGroup.LayoutParams.MATCH_PARENT
         val current = texture.layoutParams as? FrameLayout.LayoutParams
         if (current == null ||
             current.width != targetWidth ||
             current.height != targetHeight ||
-            current.gravity != Gravity.CENTER
+            current.gravity != targetGravity
         ) {
             texture.layoutParams = FrameLayout.LayoutParams(
                 targetWidth,
                 targetHeight,
-                Gravity.CENTER,
+                targetGravity,
             )
         }
         texture.rotation = if (fit != null) videoRotationDeg.toFloat() else 0f

@@ -254,52 +254,38 @@ object MotionCover {
     }
 
     /**
-     * Whether the fullscreen portrait backdrop should aspect-fill
-     * (crop, subject centered) instead of aspect-fit. Tall Apple
-     * renditions (1080x1920 = 0.5625, 1080x1440 = 0.75) fill the
-     * screen like Apple Music immersive; a square rendition (1.0)
-     * stays fully visible with the blurred extension around it, and
-     * landscape video is never cropped into a portrait screen.
+     * Whether a backdrop rendition is the tall (portrait) variant:
+     * 1080x1440 = 0.75 or 1080x1920 = 0.5625, both < 0.9. Square and
+     * landscape renditions take the centred aspect-fit path instead.
      */
-    fun backdropShouldFill(containerWidthPx: Int, containerHeightPx: Int, videoAspect: Float): Boolean {
-        if (containerWidthPx <= 0 || containerHeightPx <= 0 || videoAspect <= 0f) return false
-        if (containerHeightPx <= containerWidthPx) return false
-        return videoAspect < 0.9f
-    }
+    fun isTallBackdropVideo(videoAspect: Float): Boolean =
+        videoAspect > 0f && videoAspect < 0.9f
 
     /**
-     * Aspect-fill (object-fit: cover) layout for the tall backdrop:
-     * the smallest rect with the video's aspect that covers the whole
-     * container, centered by the parent's gravity so the subject
-     * stays centered; overflow is clipped by the overlay. Ceil (not
-     * floor) so no 1px letterbox line survives. The lower half is
-     * melted into the dark UI by the WebView gradient scrim above.
+     * Height of the tall backdrop rect (Apple Music treatment, v2.8.2):
+     * full screen width, 3:4, pinned to the top — NOT an aspect-fill
+     * fullscreen crop. The lower half of the screen is the mirrored
+     * blurred extension + colour gradient (WebView UI layer), so the
+     * video itself keeps its whole frame and subject uncropped.
      */
-    fun aspectFillLayout(
+    fun backdropTallRectHeight(containerWidthPx: Int, containerHeightPx: Int): Int =
+        minOf(containerHeightPx, containerWidthPx * 4 / 3)
+
+    /**
+     * Tall backdrop layout: aspect-fit (complete, uncropped) inside the
+     * full-width 3:4 top rect. A 3:4 rendition fills it exactly; a
+     * taller 9:16 rendition fits by height and centres horizontally.
+     * The caller pins the TextureView to the top of the container.
+     */
+    fun backdropTallLayout(
         containerWidthPx: Int,
         containerHeightPx: Int,
         videoAspect: Float,
         rotationDeg: Int,
-    ): AspectFitLayout? {
-        if (containerWidthPx <= 0 || containerHeightPx <= 0 || videoAspect <= 0f) return null
-        val containerAspect = containerWidthPx.toFloat() / containerHeightPx.toFloat()
-        val visualWidth: Int
-        val visualHeight: Int
-        if (videoAspect > containerAspect) {
-            visualHeight = containerHeightPx
-            visualWidth = kotlin.math.ceil(containerHeightPx * videoAspect).toInt()
-                .coerceAtLeast(containerWidthPx)
-        } else {
-            visualWidth = containerWidthPx
-            visualHeight = kotlin.math.ceil(containerWidthPx / videoAspect).toInt()
-                .coerceAtLeast(containerHeightPx)
-        }
-        val rotated = rotationDeg == 90 || rotationDeg == 270
-        return AspectFitLayout(
-            layoutWidthPx = if (rotated) visualHeight else visualWidth,
-            layoutHeightPx = if (rotated) visualWidth else visualHeight,
-            visualWidthPx = visualWidth,
-            visualHeightPx = visualHeight,
-        )
-    }
+    ): AspectFitLayout? = aspectFitLayout(
+        containerWidthPx,
+        backdropTallRectHeight(containerWidthPx, containerHeightPx),
+        videoAspect,
+        rotationDeg,
+    )
 }

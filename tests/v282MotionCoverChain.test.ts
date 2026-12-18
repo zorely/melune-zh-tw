@@ -138,19 +138,27 @@ describe('v2.8.2 動態封面鏈接線', () => {
     );
   });
 
-  it('沉浸 tall 鋪滿、方形模糊延伸、專輯頁頂部全幅', () => {
+  it('沉浸 tall 全寬 3:4 貼頂完整不裁、方形模糊延伸、專輯頁頂部 3:4', () => {
     const np = read('src/components/NowPlayingSheet.vue');
     expect(np).toContain('motionBackdropVariant');
     expect(np).toContain('is-motion-backdrop-square');
+    // 靜態 preview 墊底：首幀 ready 前流體背景與靜態封面不退場，不黑屏。
+    expect(np).toContain('v-if="!motionBackdropReady"');
+    expect(np).toContain('.np-content.is-motion-backdrop .np-shared-artwork .art-layer');
     const album = read('src/views/AlbumDetailView.vue');
     expect(album).toContain("pickMotionCoverSrc(albumMotionCoverPair.value, 'tall')");
-    expect(album).toContain('fill');
+    expect(album).toContain('aspect-ratio: 3 / 4');
+    expect(album).toContain('object-contain album-motion-poster');
     const plugin = read(
       'android/app/src/main/java/com/xhd2005/puretone/plugins/MotionCoverPlugin.kt',
     );
-    expect(plugin).toContain('backdropShouldFill');
-    expect(plugin).toContain('aspectFillLayout');
-    expect(plugin).toContain('fillMode');
+    expect(plugin).toContain('backdropTallLayout');
+    expect(plugin).toContain('Gravity.TOP or Gravity.CENTER_HORIZONTAL');
+    expect(plugin).not.toContain('aspectFillLayout');
+    const cover = read(
+      'android/app/src/main/java/com/xhd2005/puretone/plugins/MotionCover.kt',
+    );
+    expect(cover).toContain('containerWidthPx * 4 / 3');
   });
 
   it('owner 交接不中斷：首幀補發與暫停寬限', () => {

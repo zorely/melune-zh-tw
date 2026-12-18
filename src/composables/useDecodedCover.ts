@@ -88,9 +88,11 @@ export function useDecodedCover(sourceUrl: () => string): { displayedCoverUrl: R
         return;
       }
 
-      void preloadAndDecodeImage(next).then((ok) => {
+      void preloadAndDecodeImage(next).then(() => {
         if (seq !== reqSeq) return;
-        displayedCoverUrl.value = ok ? next : '';
+        // 解碼預載失敗也不空白（1.0.0）：保留 URL 交給 <img> 顯示，
+        // 靜態封面永遠第一優先，任何失敗都退回靜態而不是消失。
+        displayedCoverUrl.value = next;
       });
     },
     { flush: 'sync' },

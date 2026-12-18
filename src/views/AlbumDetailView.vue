@@ -359,6 +359,12 @@ watch(albumId, () => void loadAlbum());
           :alt="displayTitle"
           class="absolute inset-0 w-full h-full object-contain album-motion-poster"
         />
+        <div
+          v-else
+          class="absolute inset-0 album-motion-poster-placeholder"
+          data-album-poster-placeholder
+          aria-hidden="true"
+        />
         <MotionCover
           :src="albumMotionCoverSrc"
           :active="!ui.nowPlayingOpen"
@@ -561,6 +567,13 @@ watch(albumId, () => void loadAlbum());
 }
 .album-motion-header.is-motion-ready .album-motion-poster {
   /* 首幀就緒後靜幀完全退場，影片全幅鋪滿不蒙霧 */
+  opacity: 0;
+}
+.album-motion-poster-placeholder {
+  background: linear-gradient(180deg, #3b2d5c 0%, #241a3d 45%, var(--bg-canvas) 100%);
+  transition: opacity 0.45s ease;
+}
+.album-motion-header.is-motion-ready .album-motion-poster-placeholder {
   opacity: 0;
 }
 .album-motion-header {

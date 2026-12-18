@@ -384,6 +384,7 @@ export interface EchoSystemPluginInterface {
   controlDlna(options: { action: DlnaControlAction; positionMs?: number }): Promise<DlnaControlResult>;
   openExternalTagEditor(options: { uri: string; mimeType?: string }): Promise<ExternalTagEditorResult>;
   readLocalLyrics(options: { uri: string }): Promise<LocalLyricsResult>;
+  extractLocalCover(options: { uri: string; sizeBytes?: number; format?: string }): Promise<{ coverFilePath: string; coverThumbFilePath: string }>;
   downloadAudioFile(options: DownloadAudioFileOptions): Promise<DownloadAudioFileResult>;
   cancelAudioDownload(options: { taskId: string }): Promise<{ cancelled: boolean }>;
   isIgnoringBatteryOptimizations(): Promise<{ ignored: boolean }>;
@@ -996,6 +997,19 @@ export const echoSystem = {
       };
     } catch {
       return null;
+    }
+  },
+
+  /** 即時提取本地歌曲內嵌封面，回傳可顯示 URL；無內嵌圖回空字串。 */
+  async extractLocalCoverUrl(uri: string, sizeBytes = 0, format = ''): Promise<string> {
+    const target = String(uri || '').trim();
+    if (!target || !Capacitor.isNativePlatform()) return '';
+    try {
+      const res = await EchoSystemNative.extractLocalCover({ uri: target, sizeBytes, format });
+      const path = res?.coverFilePath || res?.coverThumbFilePath || '';
+      return path ? Capacitor.convertFileSrc(path) : '';
+    } catch {
+      return '';
     }
   },
 

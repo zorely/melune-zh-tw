@@ -62,7 +62,13 @@ import { useResponsiveViewport } from '@/composables/useResponsiveViewport';
 import { usePlayerStore } from '@/stores/player';
 import { usePluginsStore } from '@/stores/plugins';
 import { useSettingsStore } from '@/stores/settings';
-import { isLocalSong, isRemoteStreamUri } from '@/services/playback/localOfflineGuard';
+import {
+  getLocalFileUri,
+  isLocalSong,
+  staticCoverSourceLabel,
+  visibleCoverUrlFor,
+} from '@/services/playback/localOfflineGuard';
+import { resolveSongCoverUrl } from '@/services/itunes/itunesMeta';
 import AudioBadges from './AudioBadges.vue';
 import HrBadge from './HrBadge.vue';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
@@ -93,7 +99,6 @@ import {
   pickMotionCoverSrc,
   type MotionCoverPair,
 } from '@/services/animatedArtwork/animatedArtwork';
-import { pickCoverUrl } from '@/utils/coverImage';
 import AlbumMetaLine from './AlbumMetaLine.vue';
 import { useUiStore } from '@/stores/ui';
 import { useNetworkStore } from '@/stores/network';
@@ -130,15 +135,49 @@ const weakNetworkPill = computed<{ text: string; canRetry: boolean } | null>(() 
   return null;
 });
 
-// Local offline mode: a local file never fetches a remote cover; only
-// embedded/local artwork is shown.
+// 靜態封面第一優先（1.0.0 封面管線簡化，照 Apple 原則）：
+// 共用退回鏈（本地封面檔→本地縮圖→已下載補圖），本地離線擋
+// 遠端時退回本地，絕不整張消失。播放中仍無封面（重裝後快取
+// 未回填）即時原生提取內嵌圖，靜態必顯。
+const extractedCoverUrl = ref('');
+const extractedCoverForId = ref('');
 function visibleCoverUrl(song: typeof player.currentSong): string {
   if (!song) return '';
-  if (settings.localOfflineModeEnabled && isLocalSong(song) && isRemoteStreamUri(song.coverUrl)) return '';
-  // Player page is a large surface: large cover tier / upgraded remote
-  // size, never the 480px list URL stretched fullscreen (v2.8.1).
-  return pickCoverUrl(song, 420);
+  const resolved = resolveSongCoverUrl(song);
+  const withOverride =
+    resolved && resolved !== song.coverUrl ? { ...song, coverUrl: resolved } : song;
+  const url = visibleCoverUrlFor(withOverride, settings.localOfflineModeEnabled, 420);
+  if (url) return url;
+  if (extractedCoverForId.value === song.id && extractedCoverUrl.value) {
+    return extractedCoverUrl.value;
+  }
+  return '';
 }
+const staticCoverSource = computed(() =>
+  staticCoverSourceLabel(
+    player.currentSong,
+    settings.localOfflineModeEnabled,
+    extractedCoverForId.value === player.currentSong?.id ? extractedCoverUrl.value : '',
+  ),
+);
+watch(
+  () => player.currentSong?.id,
+  async () => {
+    const song = player.currentSong;
+    extractedCoverUrl.value = '';
+    extractedCoverForId.value = '';
+    if (!song || !isLocalSong(song)) return;
+    if (visibleCoverUrl(song)) return;
+    const uri = getLocalFileUri(song);
+    if (!uri) return;
+    const url = await echoSystem.extractLocalCoverUrl(uri);
+    if (url && player.currentSong?.id === song.id) {
+      extractedCoverUrl.value = url;
+      extractedCoverForId.value = song.id;
+    }
+  },
+  { immediate: true },
+);
 
 // Hi-Res / purchase badges use the actual file spec first (scanner/probe
 // metadata on the song); the decoded-stream spec only fills gaps, since
@@ -2343,14 +2382,20 @@ onUnmounted(() => {
            （全寬 3:4 貼頂完整不裁＋模糊延伸填滿下半部），
            永不棕色空白；首幀心跳就緒才淡出露出原生影片。 -->
       <div
-        v-if="displayedCoverUrl && immersiveCover && ui.nowPlayingMode === 'cover' && !renderedLandscape"
+        v-if="immersiveCover && ui.nowPlayingMode === 'cover' && !renderedLandscape"
         class="np-static-poster"
         :class="{ 'is-video-ready': motionBackdropReady }"
         data-np-static-poster
         aria-hidden="true"
       >
-        <img :src="displayedCoverUrl" alt="" class="np-static-poster-blur" decoding="async" />
-        <img :src="displayedCoverUrl" alt="" class="np-static-poster-art" decoding="async" />
+        <template v-if="displayedCoverUrl">
+          <img :src="displayedCoverUrl" alt="" class="np-static-poster-blur" decoding="async" />
+          <img :src="displayedCoverUrl" alt="" class="np-static-poster-art" decoding="async" />
+        </template>
+        <!-- 無任何封面來源：品牌漸層佔位，永不棕色空白、無硬邊 -->
+        <div v-else class="np-static-poster-placeholder" data-np-static-poster-placeholder>
+          <Icon :icon="iconMusic" class="w-24 h-24" />
+        </div>
       </div>
       <FluidCoverBackground
         v-if="!motionBackdropReady"
@@ -2571,6 +2616,9 @@ onUnmounted(() => {
             >
               {{ t('common.close') }}
             </button>
+            <div class="np-static-cover-diag" data-np-static-cover-diag>
+              靜態封面來源：{{ staticCoverSource }}
+            </div>
             <MotionCoverDiagnostics :active="motionDiagOpen" />
           </div>
 
@@ -4944,6 +4992,21 @@ onUnmounted(() => {
 }
 .np-static-poster.is-video-ready {
   opacity: 0;
+}
+.np-static-poster-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 22vh;
+  color: rgba(255, 255, 255, 0.35);
+  background: linear-gradient(180deg, #3b2d5c 0%, #241a3d 45%, #120d22 100%);
+}
+.np-static-cover-diag {
+  padding: 10px 14px 0;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 .np-static-poster-blur {
   position: absolute;

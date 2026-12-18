@@ -71,6 +71,7 @@ import changelogMd from '../../CHANGELOG.md?raw';
 import PureToneMark from './PureToneMark.vue';
 import SegmentedControl from './SegmentedControl.vue';
 import AudioSourcePriorityCard from './AudioSourcePriorityCard.vue';
+import QueueRulesPanel from './QueueRulesPanel.vue';
 import ChangelogCardView from './ChangelogCardView.vue';
 import SmoothCollapse from './SmoothCollapse.vue';
 import LibraryManagementPanel from './LibraryManagementPanel.vue';
@@ -1044,6 +1045,46 @@ async function handleCopyDiagnostics() {
           <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)]" />
         </div>
       </button>
+
+      <!-- 1.0.1 四項功能明顯入口（輸出設定檔／Crossfade／佇列規則／頻譜） -->
+      <div class="px-4 py-3 space-y-1" data-v101-feature-entries>
+        <button
+          type="button"
+          class="w-full py-2 bg-transparent border-0 flex items-center justify-between gap-2 text-left am-tap"
+          data-entry-output-profiles
+          @click="openAudioEffectSheet"
+        >
+          <span class="min-w-0">
+            <span class="block text-[14px] font-medium text-[var(--text-primary)]">輸出裝置設定檔</span>
+            <span class="block text-[11px] text-[var(--text-secondary)] mt-0.5">喇叭／耳機／藍牙／USB DAC 各自保存音效設定，切換自動套用（在音效面板）</span>
+          </span>
+          <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
+        </button>
+        <button
+          type="button"
+          class="w-full py-2 bg-transparent border-0 flex items-center justify-between gap-2 text-left am-tap"
+          data-entry-crossfade
+          @click="openAudioEffectSheet"
+        >
+          <span class="min-w-0">
+            <span class="block text-[14px] font-medium text-[var(--text-primary)]">切歌淡入淡出（Crossfade）</span>
+            <span class="block text-[11px] text-[var(--text-secondary)] mt-0.5">自動／手動切歌分開設定時長（在音效面板）</span>
+          </span>
+          <Icon :icon="iconChevronRight" class="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
+        </button>
+        <div class="py-2" data-entry-queue-rules>
+          <div class="text-[14px] font-medium text-[var(--text-primary)]">插播佇列規則</div>
+          <div class="text-[11px] text-[var(--text-secondary)] mt-0.5 mb-2">插播位置、播完行為、忽略隨機（播放頁佇列裡也有）</div>
+          <QueueRulesPanel />
+        </div>
+        <label class="py-2 flex items-center justify-between gap-3 cursor-pointer" data-entry-spectrum>
+          <span class="min-w-0">
+            <span class="block text-[14px] font-medium text-[var(--text-primary)]">播放頁頻譜律動</span>
+            <span class="block text-[11px] text-[var(--text-secondary)] mt-0.5">播放頁控制區上方顯示真實音訊頻譜，顏色跟隨封面主色</span>
+          </span>
+          <input v-model="settings.spectrumBarsEnabled" type="checkbox" class="ios-switch shrink-0" />
+        </label>
+      </div>
 
       <!-- Multi-Source Audio Priority Routing (Apple Grouped Inset) -->
       <AudioSourcePriorityCard variant="mobile" @open-plugins="emit('switch-to-plugins')" />

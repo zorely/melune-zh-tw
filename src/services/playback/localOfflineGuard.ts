@@ -126,8 +126,44 @@ export function visibleCoverUrlFor(
   displayCssPx = 56,
 ): string {
   if (!song) return '';
-  if (localOfflineModeEnabled && isLocalSong(song) && isRemoteStreamUri(song.coverUrl)) return '';
+  // 靜態封面第一優先（1.0.0 封面管線簡化）：本地離線擋遠端封面時，
+  // 退回本地縮圖／內嵌圖，絕不整張消失只剩棕色空白。
+  if (localOfflineModeEnabled && isLocalSong(song) && isRemoteStreamUri(song.coverUrl)) {
+    const thumb = String(song.coverThumbUrl || '').trim();
+    if (thumb && !isRemoteStreamUri(thumb)) return thumb;
+    return '';
+  }
   // Resolution tier for this surface (thumb for rows, large/upgraded
   // remote for player-sized art) — never an upscaled small image.
-  return pickCoverUrl(song, displayCssPx);
+  const picked = pickCoverUrl(song, displayCssPx);
+  if (picked) return picked;
+  const thumb = String(song.coverThumbUrl || '').trim();
+  if (thumb && !(localOfflineModeEnabled && isLocalSong(song) && isRemoteStreamUri(thumb))) {
+    return thumb;
+  }
+  return '';
+}
+
+/** 靜態封面來源標籤（診斷用）：一截圖看出封面卡在哪一層。 */
+export function staticCoverSourceLabel(
+  song: Partial<Song> | null | undefined,
+  localOfflineModeEnabled: boolean,
+  extractedCoverUrl = '',
+): string {
+  if (!song) return '無歌曲';
+  if (extractedCoverUrl) return '內嵌封面（即時提取）';
+  const cover = String(song.coverUrl || '').trim();
+  const thumb = String(song.coverThumbUrl || '').trim();
+  if (cover.startsWith('data:')) return 'iTunes 補圖（已下載）';
+  if (cover && !isRemoteStreamUri(cover)) return '本地封面檔';
+  if (cover && isRemoteStreamUri(cover)) {
+    if (localOfflineModeEnabled && isLocalSong(song)) {
+      return thumb && !isRemoteStreamUri(thumb)
+        ? '遠端封面被本地離線擋下，退回本地縮圖'
+        : '遠端封面被本地離線擋下，無本地封面';
+    }
+    return '遠端封面';
+  }
+  if (thumb) return '本地縮圖';
+  return '無封面來源（顯示佔位圖）';
 }

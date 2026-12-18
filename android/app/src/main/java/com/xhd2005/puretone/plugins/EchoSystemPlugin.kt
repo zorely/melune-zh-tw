@@ -1565,6 +1565,42 @@ class EchoSystemPlugin : Plugin() {
      * Either field is JSON null when absent/unreachable; never rejects for a missing
      * lyric, only for a missing uri parameter.
      */
+    /**
+     * 即時提取單首本地歌曲的內嵌封面（1.0.0 封面管線簡化）：
+     * 重裝後快取清空、掃描預算沒輪到這首時，播放頁直接提取，
+     * 靜態封面必顯，不等下次掃描。無內嵌圖回空字串。
+     */
+    @PluginMethod
+    fun extractLocalCover(call: PluginCall) {
+        val rawUri = call.getString("uri")?.trim().orEmpty()
+        if (rawUri.isEmpty()) {
+            call.reject("Missing uri")
+            return
+        }
+        val sizeBytes = call.getLong("sizeBytes") ?: 0L
+        val formatHint = call.getString("format")?.trim().orEmpty()
+        ioExecutor.execute {
+            val result = JSObject()
+            try {
+                val coverDir = File(context.applicationContext.cacheDir, "local_covers").apply { mkdirs() }
+                val resolution = resolveLocalAudioCoverAndTags(
+                    contentUri = rawUri,
+                    sizeBytes = sizeBytes,
+                    formatHint = formatHint,
+                    coverDir = coverDir,
+                    needTags = false,
+                    allowFreshExtract = true,
+                )
+                result.put("coverFilePath", resolution.coverFilePath)
+                result.put("coverThumbFilePath", resolution.coverThumbFilePath)
+            } catch (_: Exception) {
+                result.put("coverFilePath", "")
+                result.put("coverThumbFilePath", "")
+            }
+            call.resolve(result)
+        }
+    }
+
     @PluginMethod
     fun readLocalLyrics(call: PluginCall) {
         val rawUri = call.getString("uri")?.trim().orEmpty()

@@ -1308,7 +1308,7 @@ async function handleCopyDiagnostics() {
 
         <SmoothCollapse :open="settings.desktopLyricsEnabled">
           <div class="st-inset-box p-3 space-y-3" data-desktop-lyrics-controls>
-            <div class="grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-1 gap-2">
               <button
                 type="button"
                 class="h-8.5 px-3 rounded-xl am-accent-bg text-[var(--accent-fg)] text-[12px] font-semibold border-0 inline-flex items-center justify-center gap-1 am-tap truncate"
@@ -1724,7 +1724,333 @@ async function handleCopyDiagnostics() {
                   >{{ bgDiagReport?.formattedText || t('settings.bgDiagEmpty') }}</pre>
 
                   <div class="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      class="h-7.5 px-2 rounded-xl bg-[var(--bg-card)] text-[11.5px] font-semibold text-[var(--text-primary)] border-0 inline-flex items-center justify-center gap-1 am-tap"
+                      :disabled="bgDiagLoading"
+                      @click="refreshBgDiagnostics"
+                    >
+                      <Icon :icon="iconRefresh" class="w-3.5 h-3.5 shrink-0" :class="{ 'animate-spin': bgDiagLoading }" />
+                      <span>{{ t('settings.bgDiagRefresh') }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="h-7.5 px-2 rounded-xl am-accent-bg text-[var(--accent-fg)] text-[11.5px] font-semibold border-0 inline-flex items-center justify-center gap-1 am-tap"
+                      @click="handleCopyBgDiagnostics"
+                    >
+                      <Icon :icon="iconCopy" class="w-3.5 h-3.5 shrink-0" />
+                      <span>{{ t('settings.bgDiagCopy') }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="h-7.5 px-2 rounded-xl bg-[var(--bg-card)] text-[11.5px] font-semibold text-[var(--text-secondary)] border-0 inline-flex items-center justify-center gap-1 am-tap"
+                      @click="handleClearBgDiagnostics"
+                    >
+                      <Icon :icon="iconTrash" class="w-3.5 h-3.5 shrink-0" />
+                      <span>{{ t('settings.bgDiagClear') }}</span>
+                    </button>
                   </div>
+                </div>
+              </SmoothCollapse>
+            </div>
+          </div>
+        </SmoothCollapse>
+      </div>
+
+      <!-- Folded Subpanel 2: JSON Backup & Restore -->
+      <div>
+        <button
+          type="button"
+          class="w-full px-4 py-3 bg-transparent border-0 flex items-center justify-between gap-2.5 text-left am-row-press"
+          @click="echoSystem.haptic('selection'); showBackupPanel = !showBackupPanel"
+        >
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="st-badge st-tone-teal">
+              <Icon :icon="iconFileExport" class="w-4 h-4" />
+            </span>
+            <span class="text-[14px] font-medium text-[var(--text-primary)] truncate">{{ t('settings.backupEntryTitle') }}</span>
+          </div>
+          <Icon
+            :icon="iconChevronDown"
+            class="w-3.5 h-3.5 shrink-0 transition-transform opacity-70"
+            :class="{ 'rotate-180': showBackupPanel }"
+          />
+        </button>
+        <SmoothCollapse :open="showBackupPanel">
+          <div class="px-4 pb-3.5 pt-0.5 space-y-2.5">
+            <div class="text-[11px] text-[var(--text-secondary)] leading-snug">{{ t('settings.backupSub') }}</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                class="h-8.5 px-3 rounded-xl bg-[var(--bg-subtle)] text-[12px] font-semibold am-accent-text border-0 inline-flex items-center justify-center gap-1 am-tap truncate"
+                @click="handleExportBackup"
+              >
+                <Icon :icon="iconFileExport" class="w-3.5 h-3.5 shrink-0" />
+                <span class="truncate">{{ t('settings.btnBackup') }}</span>
+              </button>
+              <button
+                type="button"
+                class="h-8.5 px-3 rounded-xl am-accent-bg text-[var(--accent-fg)] text-[12px] font-semibold border-0 inline-flex items-center justify-center gap-1 am-tap truncate"
+                :disabled="importingBackup"
+                @click="handleRestoreBackup"
+              >
+                <Icon :icon="iconFileImport" class="w-3.5 h-3.5 shrink-0" />
+                <span class="truncate">{{ importingBackup ? t('common.loading') : t('settings.btnConfirmRestore') }}</span>
+              </button>
+            </div>
+            <textarea
+              v-model="importJsonText"
+              rows="3"
+              :placeholder="t('settings.restorePlaceholder')"
+              class="w-full rounded-xl bg-[var(--bg-subtle)] p-2.5 text-[12px] text-[var(--text-primary)] border-0 outline-none resize-none"
+            />
+          </div>
+        </SmoothCollapse>
+      </div>
+    </div>
+  </section>
+
+  <!-- Group 4: 更新与关于 (Version Hero Card, Auto-Check, Channels & Folded About) -->
+  <section class="space-y-2.5" data-settings-update>
+    <div class="st-group-head">
+      <span class="st-group-dot st-tone-amber">
+        <Icon :icon="iconDownload" class="w-3.5 h-3.5" />
+      </span>
+      <span class="st-group-title">{{ t('settings.groupUpdate') }}</span>
+    </div>
+
+    <div class="st-card divide-y divide-[var(--hairline)]">
+      <!-- Hero Version Row -->
+      <div class="px-4 py-3.5 space-y-2.5">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <PureToneMark :size="40" class="rounded-[12px] shadow-xs shrink-0" />
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[15px] font-bold text-[var(--text-primary)] tabular-nums truncate">
+                  Mein v{{ appVersion }}
+                </span>
+                <span class="px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[10px] font-semibold text-[var(--text-secondary)] shrink-0">
+                  {{ settings.updateChannel === 'beta' ? t('update.releaseBetaShort') : t('update.releaseStable') }}
+                </span>
+                <span v-if="ui.availableUpdateVersion" class="w-2 h-2 rounded-full bg-[#ff3b30] shrink-0" />
+              </div>
+              <div class="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
+                {{
+                  ui.availableUpdateVersion
+                    ? t('settings.updateStatusNew', { ver: ui.availableUpdateVersion })
+                    : t('settings.updateStatusLatest')
+                }}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="h-8.5 px-3.5 rounded-full text-[12px] font-semibold border-0 inline-flex items-center gap-1.5 am-tap shrink-0"
+            :class="ui.availableUpdateVersion ? 'am-accent-bg text-[var(--accent-fg)] shadow-xs' : 'bg-[var(--bg-subtle)] text-[var(--text-primary)]'"
+            :disabled="checkingUpdate"
+            @click="handleCheckUpdate"
+          >
+            <Icon :icon="checkingUpdate ? iconRefresh : iconDownload" class="w-3.5 h-3.5 shrink-0" :class="{ 'animate-spin': checkingUpdate }" />
+            <span>
+              {{
+                checkingUpdate
+                  ? t('about.checking')
+                  : ui.availableUpdateVersion
+                    ? t('update.newBadge', { ver: ui.availableUpdateVersion })
+                    : t('about.checkUpdate')
+              }}
+            </span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="w-full h-8.5 px-3 rounded-xl bg-[var(--bg-subtle)] border-0 flex items-center justify-between gap-2 text-[12px] font-semibold text-[var(--text-primary)] am-row-press"
+          data-current-changelog-toggle
+          @click="echoSystem.haptic('selection'); showCurrentChangelog = !showCurrentChangelog"
+        >
+          <span class="inline-flex items-center gap-1.5 min-w-0 truncate">
+            <Icon :icon="iconFileText" class="w-3.5 h-3.5 am-accent-text shrink-0" />
+            <span class="truncate">{{ showCurrentChangelog ? t('update.hideCurrentChangelog') : t('update.viewCurrentChangelog') }}</span>
+          </span>
+          <Icon :icon="iconChevronDown" class="w-3.5 h-3.5 shrink-0 transition-transform opacity-70" :class="{ 'rotate-180': showCurrentChangelog }" />
+        </button>
+
+        <SmoothCollapse :open="showCurrentChangelog">
+          <div
+            class="rounded-2xl bg-[var(--bg-subtle)] p-2.5 max-h-72 overflow-y-auto"
+            data-current-changelog-body
+          >
+            <ChangelogCardView :markdown="currentChangelogBody || `v${appVersion}`" compact />
+          </div>
+        </SmoothCollapse>
+      </div>
+
+      <!-- Auto-check Update Toggle -->
+      <label class="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="st-badge st-tone-blue">
+            <Icon :icon="iconRefresh" class="w-4 h-4" />
+          </span>
+          <div class="min-w-0">
+            <div class="text-[14px] font-medium text-[var(--text-primary)] leading-snug">{{ t('settings.autoCheckUpdate') }}</div>
+            <div class="text-[11px] text-[var(--text-secondary)] leading-snug truncate mt-0.5">{{ t('settings.autoCheckUpdateSub') }}</div>
+          </div>
+        </div>
+        <input v-model="settings.autoCheckUpdate" type="checkbox" class="ios-switch shrink-0" />
+      </label>
+
+      <!-- Collapsible Channel / Mirror -->
+      <div data-update-channel-fold>
+        <button
+          type="button"
+          class="w-full px-4 py-3 bg-transparent border-0 flex items-center justify-between gap-2.5 text-left am-row-press"
+          @click="echoSystem.haptic('selection'); showUpdateRoutePanel = !showUpdateRoutePanel"
+        >
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="st-badge st-tone-amber">
+              <Icon :icon="iconWorld" class="w-4 h-4" />
+            </span>
+            <span class="text-[14px] font-medium text-[var(--text-primary)] truncate">{{ t('update.channel') }}</span>
+          </div>
+          <div class="flex items-center gap-1 text-[12px] text-[var(--text-secondary)] shrink-0">
+            <span>
+              {{ settings.updateChannel === 'beta' ? t('update.releaseBetaShort') : t('update.releaseStable') }} ·
+              {{ settings.updateMirrorMode === 'direct' ? t('update.channelDirect') : t('update.channelAuto') }}
+            </span>
+            <Icon :icon="iconChevronDown" class="w-3.5 h-3.5 transition-transform opacity-70" :class="{ 'rotate-180': showUpdateRoutePanel }" />
+          </div>
+        </button>
+
+        <SmoothCollapse :open="showUpdateRoutePanel">
+          <div class="px-4 pb-3.5 pt-0.5 space-y-2.5">
+            <div class="space-y-1.5">
+              <div class="text-[11.5px] font-medium text-[var(--text-secondary)]">{{ t('update.releaseChannelLabel') }}</div>
+              <SegmentedControl v-model="settings.updateChannel" :options="releaseChannelOptions" />
+              <p class="text-[11px] text-[var(--text-tertiary)] leading-relaxed m-0">
+                {{ settings.updateChannel === 'beta' ? t('update.releaseBetaHint') : t('update.releaseStableHint') }}
+              </p>
+            </div>
+            <div class="space-y-1.5 pt-1">
+              <div class="text-[11.5px] font-medium text-[var(--text-secondary)]">{{ t('update.routeLabel') }}</div>
+              <SegmentedControl v-model="settings.updateMirrorMode" :options="mirrorOptions" />
+            </div>
+            <input
+              v-model.trim="settings.customUpdateMirror"
+              type="url"
+              inputmode="url"
+              :placeholder="t('update.customMirrorPlaceholder')"
+              class="w-full h-9 px-3 rounded-xl bg-[var(--bg-subtle)] text-[12.5px] text-[var(--text-primary)] border-0 outline-none"
+            />
+            <p class="text-[11px] text-[var(--text-tertiary)] leading-relaxed m-0">{{ t('update.customMirrorHint') }}</p>
+          </div>
+        </SmoothCollapse>
+      </div>
+
+      <!-- Folded About / Brand / Author / Diagnostics Row -->
+      <div>
+        <button
+          type="button"
+          class="w-full px-4 py-3 bg-transparent border-0 flex items-center justify-between gap-2.5 text-left am-row-press"
+          @click="echoSystem.haptic('selection'); showUpdateMorePanel = !showUpdateMorePanel"
+        >
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="st-badge st-tone-slate">
+              <Icon :icon="iconInfoCircle" class="w-4 h-4" />
+            </span>
+            <span class="text-[14px] font-medium text-[var(--text-primary)] truncate">{{ t('settings.moreAboutEntryTitle') }}</span>
+          </div>
+          <div class="flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)] shrink-0">
+            <span>{{ t('settings.groupAbout') }}</span>
+            <Icon :icon="iconChevronDown" class="w-3.5 h-3.5 transition-transform opacity-70" :class="{ 'rotate-180': showUpdateMorePanel }" />
+          </div>
+        </button>
+
+        <SmoothCollapse :open="showUpdateMorePanel">
+          <div class="px-4 pb-4 pt-1 space-y-3" data-settings-about>
+            <!-- Compact Brand Card -->
+            <div class="ml-about-hero relative rounded-[20px] px-4 py-3.5 overflow-hidden" data-brand-philosophy>
+              <div class="ml-about-glow pointer-events-none absolute -top-12 -right-10 w-44 h-44 rounded-full" />
+              <div class="relative z-10">
+                <div class="flex items-center gap-3">
+                  <PureToneMark :size="44" class="shadow-md rounded-[12px] shrink-0" />
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                      <span class="text-[16px] font-bold tracking-[0.04em] ml-about-title truncate">{{ t('app.fullName') }}</span>
+                      <span class="px-2 py-0.5 rounded-full ml-about-meta-pill text-[10px] font-semibold tabular-nums shrink-0">
+                        v{{ appVersion }} · GPL-3.0
+                      </span>
+                    </div>
+                    <p class="m-0 mt-0.5 text-[11.5px] ml-about-copy truncate">{{ t('app.slogan') }}</p>
+                  </div>
+                </div>
+
+                <div class="mt-3 pt-2.5 ml-about-divider flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    class="flex items-center gap-1.5 bg-transparent border-0 p-0 text-[12px] font-semibold ml-about-title am-tap min-w-0"
+                    @click="echoSystem.haptic('selection'); showPhilosophy = !showPhilosophy"
+                  >
+                    <span class="truncate">{{ t('about.philosophyToggle') }}</span>
+                    <Icon :icon="iconChevronDown" class="w-3.5 h-3.5 shrink-0 transition-transform duration-200 opacity-75" :class="{ 'rotate-180': showPhilosophy }" />
+                  </button>
+                  <button
+                    type="button"
+                    class="h-7 px-2.5 rounded-full ml-about-secondary-btn text-[11px] font-semibold inline-flex items-center gap-1 am-tap shrink-0"
+                    @click="ui.replaySplash()"
+                  >
+                    <Icon :icon="iconSparkles" class="w-3 h-3 shrink-0" />
+                    <span>{{ t('about.replaySplash') }}</span>
+                  </button>
+                </div>
+
+                <SmoothCollapse :open="showPhilosophy">
+                  <div class="mt-2.5 pt-2.5 ml-about-divider space-y-2">
+                    <p class="m-0 flex items-start gap-2">
+                      <span class="ml-about-char w-[18px] h-[18px] rounded-[5px] text-[10px] font-bold inline-flex items-center justify-center shrink-0 mt-[2px]">
+                        {{ t('about.miChar') }}
+                      </span>
+                      <span class="text-[12px] leading-relaxed ml-about-copy">{{ t('about.miDesc') }}</span>
+                    </p>
+                    <p class="m-0 flex items-start gap-2">
+                      <span class="ml-about-char w-[18px] h-[18px] rounded-[5px] text-[10px] font-bold inline-flex items-center justify-center shrink-0 mt-[2px]">
+                        {{ t('about.yinChar') }}
+                      </span>
+                      <span class="text-[12px] leading-relaxed ml-about-copy">{{ t('about.yinDesc') }}</span>
+                    </p>
+                    <p class="m-0 pt-0.5 text-[11.5px] font-semibold ml-about-title">{{ t('about.closing') }}</p>
+                  </div>
+                </SmoothCollapse>
+              </div>
+            </div>
+
+            <!-- Author & Links Card -->
+            <div class="rounded-[20px] bg-[var(--bg-subtle)] p-3.5 space-y-2.5" data-about-author-card>
+              <div class="flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-xl am-accent-bg text-[var(--accent-fg)] text-[12px] font-extrabold flex items-center justify-center shrink-0">
+                  迷
+                </span>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-[14px] font-bold text-[var(--text-primary)]">{{ t('about.authorTitle') }}</span>
+                    <span class="px-1.5 py-0.5 rounded-full bg-[var(--bg-card)] text-[10.5px] font-mono text-[var(--text-secondary)]">
+                      @{{ APP_AUTHOR }}
+                    </span>
+                  </div>
+                  <p class="m-0 text-[11px] text-[var(--text-secondary)] truncate">{{ t('about.authorShortBio') }}</p>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  class="h-8 px-2 rounded-xl bg-[var(--bg-card)] border-0 inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-[var(--text-primary)] am-tap truncate"
+                  @click="openAuthorProfile"
+                >
+                  <Icon :icon="iconBrandGithub" class="w-3.5 h-3.5 shrink-0" />
+                  <span class="truncate">GitHub</span>
+                </button>
+              </div>
             </div>
 
             <!-- Repo / Compliance / Copy Diagnostics -->

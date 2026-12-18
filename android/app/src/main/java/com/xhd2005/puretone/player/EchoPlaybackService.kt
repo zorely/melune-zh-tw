@@ -206,6 +206,8 @@ interface PlayerBridgeListener {
         levelingEnabled: Boolean,
     )
     fun onSleepTimerEnded(mode: String) {}
+    /** Spectrum bars data (32 bands 0–255 + energy 0–1), only while enabled. */
+    fun onSpectrumUpdate(bands: IntArray, energy: Float) {}
     fun onAudioSpec(
         codec: String,
         sampleRate: Int,
@@ -562,6 +564,9 @@ class EchoPlaybackService : MediaLibraryService() {
     @Volatile
     private var isAppInForeground: Boolean = true
     private var timeTickerScheduled: Boolean = false
+    @Volatile
+    private var spectrumTapEnabled: Boolean = false
+    private var spectrumEmitterScheduled: Boolean = false
 
     private data class CachedArtwork(
         val bytes: ByteArray,
@@ -2009,6 +2014,7 @@ class EchoPlaybackService : MediaLibraryService() {
             setVolumeLeveling(volumeLevelingEnabled)
             setTargetLufs(volumeTargetLufs)
             setOutputGainDb(outputGainDb)
+            setSpectrumTapEnabled(spectrumTapEnabled)
         }
         val deckMediaSourceFactory = DefaultMediaSourceFactory(routingDataSourceFactory, extractorsFactory)
             .setLoadErrorHandlingPolicy(ResilientAudioLoadErrorPolicy())
@@ -4991,6 +4997,48 @@ class EchoPlaybackService : MediaLibraryService() {
         setLoudnessConfig(enabled, volumeTargetLufs)
     }
 
+    /**
+     * Spectrum bars visualisation (v1.0.1): enables the DSP PCM tap on both
+     * decks and streams band snapshots to the UI at ~15 Hz, only while the
+     * app is foregrounded, the screen is on and playback is running.
+     */
+    fun setSpectrumTapEnabled(enabled: Boolean) = mainHandler.post {
+        spectrumTapEnabled = enabled
+        if (isPlayerReady()) {
+            for (deck in decks) deck.dsp.setSpectrumTapEnabled(enabled)
+        }
+        if (enabled) {
+            scheduleSpectrumEmitter(0L)
+        } else {
+            mainHandler.removeCallbacks(spectrumEmitter)
+            spectrumEmitterScheduled = false
+        }
+    }
+
+    private fun scheduleSpectrumEmitter(delayMs: Long) {
+        if (spectrumEmitterScheduled) return
+        spectrumEmitterScheduled = true
+        mainHandler.postDelayed(spectrumEmitter, delayMs)
+    }
+
+    private val spectrumEmitter = object : Runnable {
+        override fun run() {
+            spectrumEmitterScheduled = false
+            if (!spectrumTapEnabled) return
+            val visible = isAppInForeground && isScreenOn
+            val playing = isPlayerReady() && exoPlayer.isPlaying
+            if (visible && playing) {
+                val snap = activeDeck.dsp.spectrumSnapshot()
+                bridgeListener?.onSpectrumUpdate(snap.bands, snap.energy)
+                scheduleSpectrumEmitter(SPECTRUM_EMIT_INTERVAL_MS)
+            } else {
+                // Idle: poll slowly so resuming playback/foreground picks up
+                // quickly without burning wakeups in the background.
+                scheduleSpectrumEmitter(if (visible) 250L else 1_000L)
+            }
+        }
+    }
+
     fun getLoudnessSnapshot(): PureToneDspAudioProcessor.LoudnessSnapshot {
         return if (isPlayerReady()) {
             activeDeck.dsp.getLoudnessSnapshot()
@@ -7259,6 +7307,7 @@ class EchoPlaybackService : MediaLibraryService() {
         }
         val DEFAULT_USER_AGENT = "MELUNE-Android/${BuildConfig.VERSION_NAME} (Linux; Android 16)"
         const val RECOVERY_FALLBACK_TIMEOUT_MS = 6_000L
+        const val SPECTRUM_EMIT_INTERVAL_MS = 66L
         const val TRIAL_RECOVERY_FALLBACK_TIMEOUT_MS = 3_500L
         const val BACKGROUND_LOCK_GRACE_MS = 45_000L
         const val URL_STALE_TTL_MS = 4 * 60_000L

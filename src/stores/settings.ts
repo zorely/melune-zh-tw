@@ -34,6 +34,12 @@ import {
   type LiquidGlassPreset,
 } from '@/utils/liquidGlassTheme';
 import {
+  sanitizeSpectrumBarsDensity,
+  sanitizeSpectrumBarsHeight,
+  type SpectrumBarsDensity,
+  type SpectrumBarsHeight,
+} from '@/utils/spectrumBars';
+import {
   DEFAULT_V27_SETTINGS,
   sanitizeV27Settings,
   type V27Settings,
@@ -210,6 +216,14 @@ export interface PersistedSettings {
   localOfflineModeEnabled?: boolean;
   /** Local motion cover video on the playing page. Default on. */
   motionCoverEnabled?: boolean;
+  /** 播放頁頻譜 bars 視覺化層。預設關。 */
+  spectrumBarsEnabled?: boolean;
+  /** 頻譜 bars 密度（根數）。 */
+  spectrumBarsDensity?: SpectrumBarsDensity;
+  /** 頻譜 bars 高度。 */
+  spectrumBarsHeight?: SpectrumBarsHeight;
+  /** 頻譜 bars 左右鏡像（低頻置中）。 */
+  spectrumBarsMirror?: boolean;
   /** HR badge style: gold (default) / silver / outline. */
   hrBadgeStyle?: 'gold' | 'silver' | 'outline';
   /** Main-interface wallpaper: blurred current cover behind the shell. */
@@ -334,6 +348,10 @@ const DEFAULTS: PersistedSettings = {
   autoSkipUnplayableEnabled: true,
   localOfflineModeEnabled: true,
   motionCoverEnabled: true,
+  spectrumBarsEnabled: false,
+  spectrumBarsDensity: 'standard',
+  spectrumBarsHeight: 'standard',
+  spectrumBarsMirror: false,
   hrBadgeStyle: 'gold',
   coverWallpaperEnabled: false,
   itunesEnabled: true,
@@ -792,6 +810,10 @@ export const useSettingsStore = defineStore('settings', () => {
   const autoSkipUnplayableEnabled = ref<boolean>(true);
   const localOfflineModeEnabled = ref<boolean>(true);
   const motionCoverEnabled = ref<boolean>(true);
+  const spectrumBarsEnabled = ref<boolean>(false);
+  const spectrumBarsDensity = ref<SpectrumBarsDensity>('standard');
+  const spectrumBarsHeight = ref<SpectrumBarsHeight>('standard');
+  const spectrumBarsMirror = ref<boolean>(false);
   const hrBadgeStyle = ref<'gold' | 'silver' | 'outline'>('gold');
   const coverWallpaperEnabled = ref<boolean>(false);
   const itunesEnabled = ref<boolean>(true);
@@ -1683,6 +1705,10 @@ export const useSettingsStore = defineStore('settings', () => {
       typeof saved.localOfflineModeEnabled === 'boolean' ? saved.localOfflineModeEnabled : true;
     motionCoverEnabled.value =
       typeof saved.motionCoverEnabled === 'boolean' ? saved.motionCoverEnabled : true;
+    spectrumBarsEnabled.value = saved.spectrumBarsEnabled === true;
+    spectrumBarsDensity.value = sanitizeSpectrumBarsDensity(saved.spectrumBarsDensity);
+    spectrumBarsHeight.value = sanitizeSpectrumBarsHeight(saved.spectrumBarsHeight);
+    spectrumBarsMirror.value = saved.spectrumBarsMirror === true;
     hrBadgeStyle.value =
       saved.hrBadgeStyle === 'silver' || saved.hrBadgeStyle === 'outline' ? saved.hrBadgeStyle : 'gold';
     coverWallpaperEnabled.value =
@@ -1862,6 +1888,10 @@ export const useSettingsStore = defineStore('settings', () => {
       autoSkipUnplayableEnabled,
       localOfflineModeEnabled,
       motionCoverEnabled,
+      spectrumBarsEnabled,
+      spectrumBarsDensity,
+      spectrumBarsHeight,
+      spectrumBarsMirror,
       hrBadgeStyle,
       coverWallpaperEnabled,
       itunesEnabled,
@@ -2016,6 +2046,10 @@ export const useSettingsStore = defineStore('settings', () => {
       autoSkipUnplayableEnabled: autoSkipUnplayableEnabled.value,
       localOfflineModeEnabled: localOfflineModeEnabled.value,
       motionCoverEnabled: motionCoverEnabled.value,
+      spectrumBarsEnabled: spectrumBarsEnabled.value,
+      spectrumBarsDensity: sanitizeSpectrumBarsDensity(spectrumBarsDensity.value),
+      spectrumBarsHeight: sanitizeSpectrumBarsHeight(spectrumBarsHeight.value),
+      spectrumBarsMirror: spectrumBarsMirror.value,
       hrBadgeStyle: hrBadgeStyle.value,
       coverWallpaperEnabled: coverWallpaperEnabled.value,
       itunesEnabled: itunesEnabled.value,
@@ -2223,6 +2257,18 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     if (typeof saved.motionCoverEnabled === 'boolean') {
       motionCoverEnabled.value = saved.motionCoverEnabled;
+    }
+    if (typeof saved.spectrumBarsEnabled === 'boolean') {
+      spectrumBarsEnabled.value = saved.spectrumBarsEnabled;
+    }
+    if (saved.spectrumBarsDensity !== undefined) {
+      spectrumBarsDensity.value = sanitizeSpectrumBarsDensity(saved.spectrumBarsDensity);
+    }
+    if (saved.spectrumBarsHeight !== undefined) {
+      spectrumBarsHeight.value = sanitizeSpectrumBarsHeight(saved.spectrumBarsHeight);
+    }
+    if (typeof saved.spectrumBarsMirror === 'boolean') {
+      spectrumBarsMirror.value = saved.spectrumBarsMirror;
     }
     if (saved.hrBadgeStyle === 'gold' || saved.hrBadgeStyle === 'silver' || saved.hrBadgeStyle === 'outline') {
       hrBadgeStyle.value = saved.hrBadgeStyle;
@@ -2550,6 +2596,10 @@ export const useSettingsStore = defineStore('settings', () => {
     autoSkipUnplayableEnabled,
     localOfflineModeEnabled,
     motionCoverEnabled,
+    spectrumBarsEnabled,
+    spectrumBarsDensity,
+    spectrumBarsHeight,
+    spectrumBarsMirror,
     hrBadgeStyle,
     coverWallpaperEnabled,
     itunesEnabled,

@@ -33,6 +33,7 @@ import { useUiStore } from '@/stores/ui';
 import { useI18n } from '@/i18n';
 import { echoSystem } from '@/native/echoSystem';
 import KrcLyricsView from './KrcLyricsView.vue';
+import SpectrumBars from './SpectrumBars.vue';
 import MotionCover from './MotionCover.vue';
 import { MOTION_COVER_PRIORITY } from '@/utils/motionCover';
 import AudioBadges from './AudioBadges.vue';
@@ -703,7 +704,7 @@ onUnmounted(() => {
     </div>
 
     <!-- ==================== NON-BLOCKING STAGE BODY (Instant switch; zero out-in lock!) ==================== -->
-    <div v-if="mode === 'studio' && activePluginStudioStage" class="ls-split-grid ls-stage-layer" data-landscape-split>
+    <div v-if="mode === 'studio' && activePluginStudioStage" class="ls-split-grid ls-stage-layer" :class="{ 'has-spectrum': settings.spectrumBarsEnabled }" data-landscape-split>
         <!-- Left Column (42%): Crisp Cover OR Compact Spinning Vinyl + Height-Safe Deck (<= 94px) -->
         <div class="ls-left-col">
           <div
@@ -859,6 +860,12 @@ onUnmounted(() => {
             >
               {{ currentSpecLabel }}
             </div>
+
+            <SpectrumBars
+              v-if="settings.spectrumBarsEnabled"
+              :active="active && mode === 'studio'"
+              :max-height-px="32"
+            />
 
             <div class="flex items-center gap-2">
               <span class="text-[11.5px] font-medium tabular-nums text-white/58 shrink-0">{{ fmtTime(displayElapsedMs) }}</span>
@@ -1114,6 +1121,10 @@ onUnmounted(() => {
   gap: clamp(18px, 3.5vw, 44px);
   padding: var(--ls-pad-y) max(var(--safe-right), 20px) var(--ls-pad-y) max(var(--safe-left), 20px);
   overflow: hidden;
+}
+
+.ls-split-grid.has-spectrum {
+  --ls-deck-reserve: clamp(210px, 52dvh, 234px);
 }
 
 .ls-left-col {

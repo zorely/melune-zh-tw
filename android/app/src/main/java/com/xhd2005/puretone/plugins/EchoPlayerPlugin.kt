@@ -592,6 +592,15 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
     }
 
     @PluginMethod
+    fun setSpectrumTapEnabled(call: PluginCall) {
+        val enabled = call.getBoolean("enabled") ?: false
+        ensureServiceBound(onTimeout = { call.resolve() }) { svc ->
+            svc.setSpectrumTapEnabled(enabled)
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
     fun setEqBands(call: PluginCall) {
         val arr = call.getArray("bands") ?: call.getArray("gainsDb")
         val gains = DoubleArray(10) { idx ->
@@ -1980,6 +1989,17 @@ class EchoPlayerPlugin : Plugin(), PlayerBridgeListener {
                 .put("isPlaying", isPlaying)
                 .put("trackSeq", trackSeq)
                 .put("sampledAt", System.currentTimeMillis()),
+        )
+    }
+
+    override fun onSpectrumUpdate(bands: IntArray, energy: Float) {
+        val arr = JSArray()
+        for (band in bands) arr.put(band)
+        notifyListeners(
+            "spectrumUpdate",
+            JSObject()
+                .put("spectrum", arr)
+                .put("energy", energy.toDouble()),
         )
     }
 

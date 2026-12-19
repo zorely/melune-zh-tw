@@ -7,3 +7,7 @@
 - 授權：GNU General Public License v3.0，見 [LICENSE](LICENSE)；第三方授權聲明見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
 音樂、歌詞、封面等內容權利歸原權利人所有，請支持正版音樂服務。
+
+擴充套件開發規範見 [docs/PLUGIN_SPEC.md](docs/PLUGIN_SPEC.md)。
+
+嚴禁倒賣：迷音 Mein 免費開源發布，嚴禁倒賣、收費分發與商業利用。

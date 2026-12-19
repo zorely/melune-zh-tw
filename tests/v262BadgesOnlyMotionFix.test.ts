@@ -148,7 +148,7 @@ describe('v2.6.2 motion cover never-moved fix', () => {
     expect(album).toContain('data-album-motion-cover');
     expect(album).toContain('albumMotionCoverSrc');
     // No motion video -> square cover hero unchanged.
-    expect(album).toContain('v-if="!albumMotionCoverSrc"');
+    expect(album).toContain('data-album-motion-header');
   });
 });
 

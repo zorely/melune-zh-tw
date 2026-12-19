@@ -114,3 +114,16 @@ describe('進度條與播放鍵間距統一', () => {
     expect(ls).toContain('gap: clamp(12px, 3vw, 28px)');
   });
 });
+
+describe('專輯頁統一（全寬封面＋漸層＋膠囊）', () => {
+  it('靜態封面也全寬頂部、漸層融合、標題疊下緣、隨機/播放膠囊', () => {
+    const album = read('src/views/AlbumDetailView.vue');
+    expect(album).toContain('data-album-motion-header');
+    expect(album).toContain('album-motion-gradient');
+    expect(album).toContain('album-hero-over-motion');
+    expect(album).toContain('album-pill-row');
+    expect(album).toContain('normalizeCoverUrl');
+    // header 不再只在有動態封面時出現
+    expect(album).not.toContain('v-if="!isDesktop && albumMotionCoverSrc"');
+  });
+});

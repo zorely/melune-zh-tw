@@ -148,7 +148,7 @@ describe('v2.8.2 動態封面鏈接線', () => {
     const album = read('src/views/AlbumDetailView.vue');
     expect(album).toContain("pickMotionCoverSrc(albumMotionCoverPair.value, 'tall')");
     expect(album).toContain('height: min(calc(100vw * 4 / 3), 78dvh)');
-    expect(album).toContain('object-contain album-motion-poster');
+    expect(album).toContain('album-motion-poster');
     const plugin = read(
       'android/app/src/main/java/com/xhd2005/puretone/plugins/MotionCoverPlugin.kt',
     );

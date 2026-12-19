@@ -24,6 +24,7 @@ import { resolveFluidTheme } from '@/utils/playerUi';
 import MotionCover from '@/components/MotionCover.vue';
 import { MOTION_COVER_PRIORITY } from '@/utils/motionCover';
 import { coverUrlAtSize, pickCoverUrl } from '@/utils/coverImage';
+import { normalizeCoverUrl } from '@/services/cover/artwork';
 import { useSettingsStore } from '@/stores/settings';
 import { isLocalSong } from '@/services/playback/localOfflineGuard';
 import { formatArtistDisplayName, formatReleaseDate } from '@/services/itunes/itunesClient';
@@ -78,7 +79,7 @@ const displayCover = computed(() => {
   if (overrideCover) return overrideCover;
   const songCover = songs.value.find((s) => s.coverUrl || s.coverThumbUrl);
   const raw = album.value?.coverUrl || fallbackCover.value || '';
-  if (raw) return coverUrlAtSize(raw, 1080);
+  if (raw) return coverUrlAtSize(normalizeCoverUrl(raw), 1080);
   return songCover ? pickCoverUrl(songCover, 420) : '';
 });
 const displayReleaseDate = computed(
@@ -340,7 +341,7 @@ watch(albumId, () => void loadAlbum());
       <!-- Full-width 3:4 top motion-cover header (Apple Music
            treatment; only when a local motion video exists) -->
       <div
-        v-if="!isDesktop && albumMotionCoverSrc"
+        v-if="!isDesktop"
         class="relative w-full overflow-hidden album-motion-header"
         :class="{ 'is-motion-ready': albumMotionReady, 'is-tall': albumMotionIsTall }"
         data-album-motion-header
@@ -358,6 +359,7 @@ watch(albumId, () => void loadAlbum());
           :src="displayCover"
           :alt="displayTitle"
           class="absolute inset-0 w-full h-full object-contain album-motion-poster"
+          referrerpolicy="no-referrer"
         />
         <div
           v-else
@@ -366,6 +368,7 @@ watch(albumId, () => void loadAlbum());
           aria-hidden="true"
         />
         <MotionCover
+          v-if="albumMotionCoverSrc"
           :src="albumMotionCoverSrc"
           :active="!ui.nowPlayingOpen"
           :claim="!ui.nowPlayingOpen"
@@ -390,13 +393,12 @@ watch(albumId, () => void loadAlbum());
       <!-- Apple Music Album Hero: Centered on Phone, Horizontal Split on Tablet (>= 768px) -->
       <section
         v-if="!isDesktop"
-        class="px-5 md:px-7 pb-5 max-w-[1380px] mx-auto w-full space-y-3"
-        :class="albumMotionCoverSrc ? 'album-hero-over-motion' : 'pt-[calc(var(--safe-top)+56px)]'"
+        class="px-5 md:px-7 pb-5 max-w-[1380px] mx-auto w-full space-y-3 album-hero-over-motion"
         data-album-hero
       >
         <div class="flex flex-col md:flex-row items-center md:items-end text-center md:text-left gap-3.5 md:gap-7">
           <div
-            v-if="!albumMotionCoverSrc"
+            v-if="false"
             class="detail-cover-enter relative album-square-cover overflow-hidden bg-[var(--bg-subtle)] flex items-center justify-center shrink-0"
           >
             <img

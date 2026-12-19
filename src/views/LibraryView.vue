@@ -5,6 +5,7 @@ import { Icon } from '@iconify/vue';
 import iconHeartFilled from '@iconify/icons-tabler/heart-filled';
 import iconClock from '@iconify/icons-tabler/clock';
 import iconCloud from '@iconify/icons-tabler/cloud';
+import iconMusic from '@iconify/icons-tabler/music';
 import iconChevronRight from '@iconify/icons-tabler/chevron-right';
 import iconPlayerPlayFilled from '@iconify/icons-tabler/player-play-filled';
 import iconPlus from '@iconify/icons-tabler/plus';
@@ -426,9 +427,22 @@ watch(() => accounts.activeAccount?.userid, () => void playlistsStore.fetchPlayl
         </div>
       </section>
 
-      <!-- Unified On-Demand Liquid Glass Extension Capsules (0px when none active/pinned) -->
-      <section v-if="pluginsStore.libraryPanelPlugins.length" class="mt-3" data-library-plugin-capsules>
+      <!-- 本地音樂內建曲庫固定入口（永遠顯示）＋擴充膠囊 -->
+      <section class="mt-3" data-library-plugin-capsules>
         <div class="am-hscroll flex items-center gap-2.5 px-5 pb-0.5">
+          <button
+            type="button"
+            class="h-11 pl-2 pr-3.5 rounded-full bg-[var(--bg-card)] border border-[var(--hairline)] shadow-xs inline-flex items-center gap-2 shrink-0 am-tap"
+            data-library-local-music-entry
+            @click="echoSystem.haptic('light'); router.push('/local-music')"
+          >
+            <span class="w-7.5 h-7.5 rounded-full flex items-center justify-center text-white shrink-0 am-accent-bg">
+              <Icon :icon="iconMusic" class="w-4 h-4" />
+            </span>
+            <span class="text-[13.5px] font-semibold text-[var(--text-primary)] whitespace-nowrap">
+              本地音樂
+            </span>
+          </button>
           <button
             v-for="item in pluginsStore.libraryPanelPlugins"
             :key="item.manifest.id"

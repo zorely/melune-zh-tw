@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import iconChevronLeft from '@iconify/icons-tabler/chevron-left';
@@ -26,6 +26,13 @@ const installedPlugin = computed(() => plugins.getInstalledPlugin(pluginId.value
 const visual = computed(() => (installedPlugin.value ? resolvePluginVisual(installedPlugin.value.manifest) : null));
 const isActivePlugin = computed(() => plugins.isPluginActive(pluginId.value));
 const pageTitle = computed(() => installedPlugin.value?.manifest.name || pluginId.value || '擴充套件');
+
+onMounted(() => {
+  // 本地音樂原套件未安裝時進內建曲庫頁；已安裝則顯示原套件面板。
+  if (pluginId.value === 'melune-local-music' && !installedPlugin.value) {
+    void router.replace('/local-music');
+  }
+});
 
 watch(
   pluginId,

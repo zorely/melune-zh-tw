@@ -1,15 +1,15 @@
-# 弥音 · MELUNE 扩展插件协议与开发规范（`melune-ext/v1`）
+# 迷音 Mein 扩展插件协议与开发规范（`melune-ext/v1`）
 
-> 适用版本：**弥音 · MELUNE `v2.5.0+`**（推荐 `v2.6.4+`）
-> 官方社区示例源：[`HaydenXue/melune-plugins`](https://github.com/HaydenXue/melune-plugins)
+> 适用版本：**迷音 Mein `v2.5.0+`**（推荐 `v2.6.4+`）
+> 官方社区示例源：[`zorely/miyin（plugins 分支）`](https://github.com/zorely/miyin（plugins 分支）)
 
-`melune-ext/v1` 是专为 **弥音 · MELUNE** 原创设计的轻量级、零原始 HTML 注入、强制完整性校验的移动端沙箱扩展规范。它确保播放器主程序核心保持 100% 纯净合规，同时让社区开发者能够安全扩展音频解析、歌词处理与交互工具面板。
+`melune-ext/v1` 是专为 **迷音 Mein** 原创设计的轻量级、零原始 HTML 注入、强制完整性校验的移动端沙箱扩展规范。它确保播放器主程序核心保持 100% 纯净合规，同时让社区开发者能够安全扩展音频解析、歌词处理与交互工具面板。
 
 ---
 
 ## 1. 架构原则与安全红线
 
-1. **按需加载、绝不静默安装**：`v2.5.1+` 预置 `HaydenXue/melune-plugins` 为默认官方源，但冷启动零网络请求——仅在用户主动打开「扩展插件」标签时才按需同步商店索引；所有扩展均需用户亲自审阅权限与 SHA-256 指纹后点击安装，用户也可随时移除或恢复默认源。
+1. **按需加载、绝不静默安装**：`v2.5.1+` 预置 `zorely/miyin（plugins 分支）` 为默认官方源，但冷启动零网络请求——仅在用户主动打开「扩展插件」标签时才按需同步商店索引；所有扩展均需用户亲自审阅权限与 SHA-256 指纹后点击安装，用户也可随时移除或恢复默认源。
 2. **零明文 Token 暴露**：即使用户授予 `kugou.auth` 权限，插件也**永远拿不到**登录 `token` 或 `t1`。插件仅能读取账号摘要并通过 `ctx.kugou.callRoute(route, params, { userid })` 由宿主安全代签。
 3. **强制隔离存储（`ext.data.<pluginId>:*`）**：`ctx.storage` 由宿主强制拼接命名空间前缀并拦截 `..` 路径穿越；任何插件均无法触碰 `accounts.v1`、`settings.v1` 或其他插件的数据。
 4. **声明式 Liquid Glass UI（零 `v-html`）**：插件只能返回结构化 JSON 视图树（`MelunePanelView`），由宿主原生 [PluginPanelRenderer.vue](../src/components/PluginPanelRenderer.vue) 使用统一全局 `.ios-switch` 与原生 iOS 26 卡片渲染，彻底杜绝 XSS 与风格割裂。
@@ -66,7 +66,7 @@ my-melune-plugins/
   "id": "my-community-registry",
   "name": "我的弥音扩展源",
   "maintainer": "Your Name (@handle)",
-  "description": "面向 MELUNE v2.5.0+ 的社区扩展集合",
+  "description": "面向迷音 Mein 的社区扩展集合",
   "homepage": "https://github.com/owner/repo",
   "updatedAt": "2026-11-28",
   "plugins": [ /* MelunePluginManifest[] */ ]
@@ -190,7 +190,7 @@ module.exports = defineMelunePlugin({
 
 ---
 
-## 6. 最小可运行「Hello MELUNE」示例
+## 6. 最小可运行「Hello Mein」示例
 
 ```js
 // plugins/hello-melune/index.js
@@ -229,7 +229,7 @@ module.exports = defineMelunePlugin({
 });
 ```
 
-生成并校验 SHA-256（参考 `HaydenXue/melune-plugins/scripts/build-registry.mjs`）：
+生成并校验 SHA-256（参考 `zorely/miyin（plugins 分支）/scripts/build-registry.mjs`）：
 
 ```bash
 node scripts/build-registry.mjs

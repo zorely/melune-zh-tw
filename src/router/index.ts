@@ -87,6 +87,12 @@ const router = createRouter({
       meta: { tab: 'search', depth: 2, title: 'Album' },
     },
     {
+      path: '/local-music',
+      name: 'local-music',
+      component: () => import('@/views/LocalMusicView.vue'),
+      meta: { tab: 'library', depth: 1, title: 'LocalMusic' },
+    },
+    {
       path: '/plugin/:id',
       name: 'plugin-page',
       component: () => import('@/views/PluginPageView.vue'),

@@ -158,14 +158,14 @@ describe('v2.5.1 Unified Plugin UI, On-Demand Default Registry, Diagnostics & Re
     await store.hydrate('2.5.1');
     expect(mockNativeHttpRequest).not.toHaveBeenCalled();
     expect(store.registries).toHaveLength(0);
-    // 1.0.0 起本地音樂內建固定，冷啟動即在；商店套件不自動安裝
-    expect(store.installed.map((p) => p.manifest.id)).toEqual(['melune-local-music']);
+    // 本地音樂內建曲庫頁是原生固定入口，不強制註冊套件；原套件商店取得
+    expect(store.installed.map((p) => p.manifest.id)).toEqual([]);
 
     // 2. First open of Plugins tab fetches default registry on demand, never auto-installs
     const loaded = await store.ensureDefaultRegistryLoaded();
     expect(loaded).toBe(true);
     expect(store.hasDefaultRegistry).toBe(true);
-    expect(store.installed.map((p) => p.manifest.id)).toEqual(['melune-local-music']);
+    expect(store.installed.map((p) => p.manifest.id)).toEqual([]);
 
     // 3. Removing default registry marks dismissed so re-opening tab won't re-add it
     await store.removeRegistry(DEFAULT_PLUGIN_REGISTRY_URL);

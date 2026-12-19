@@ -195,13 +195,14 @@ describe('v2.5.2 Independent Plugin OTA, Consumer/Dev Dual Modes, Curated 5 Plug
     const upgradedStore = usePluginsStore();
     await upgradedStore.hydrate('2.6.0');
     expect(upgradedStore.developerMode).toBe(true);
-    expect(upgradedStore.installed).toHaveLength(2);
+    expect(upgradedStore.installed).toHaveLength(1);
     expect(
       upgradedStore.installed.find((p) => p.manifest.id === 'ota-ext')?.manifest.version,
     ).toBe('1.0.0');
+    // 本地音樂不再強制註冊；原套件可從商店取得，與內建曲庫頁並存
     expect(
       upgradedStore.installed.some((p) => p.manifest.id === 'melune-local-music'),
-    ).toBe(true);
+    ).toBe(false);
 
     // Same-version SHA-256 hotfix detection via checkSinglePluginUpdate
     const checkHotfix = await upgradedStore.checkSinglePluginUpdate('ota-ext');

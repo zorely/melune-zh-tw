@@ -219,7 +219,8 @@ describe('v2.7.1-beta.1 Real-Time Karaoke DSP & Unified Plugin UX', () => {
     await store.persistAll();
 
     await store.hydrate('2.7.1-beta.1');
-    expect(store.libraryPanelPlugins.map((p) => p.manifest.id)).toEqual(['melune-local-music']);
+    // 本地音樂在曲庫由原生固定入口呈現，不重複套件膠囊
+    expect(store.libraryPanelPlugins.map((p) => p.manifest.id)).toEqual([]);
 
     // Page plugin opens full-screen /plugin/:id route
     expect(store.openPlugin('melune-local-music')).toBe(true);
@@ -237,14 +238,14 @@ describe('v2.7.1-beta.1 Real-Time Karaoke DSP & Unified Plugin UX', () => {
     expect(store.detailMode).toBe('manage');
     expect(store.detailCanReturnToPanel).toBe(true);
 
-    // 1.0.0 起本地音樂內建固定：不可取消曲庫釘選，重啟後仍在
-    expect(await store.toggleLibraryPinPlugin('melune-local-music')).toBe(true);
-    expect(store.libraryPanelPlugins.map((p) => p.manifest.id)).toEqual(['melune-local-music']);
+    // 原套件釘選行為恢復正常；曲庫膠囊仍由原生固定入口代表
+    expect(await store.toggleLibraryPinPlugin('melune-local-music')).toBe(false);
+    expect(store.libraryPanelPlugins.map((p) => p.manifest.id)).toEqual([]);
     setActivePinia(createPinia());
     const rehydrated = usePluginsStore();
     await rehydrated.hydrate('2.7.1-beta.1');
-    expect(rehydrated.libraryDismissedIds).not.toContain('melune-local-music');
-    expect(rehydrated.libraryPanelPlugins.map((p) => p.manifest.id)).toContain('melune-local-music');
+    expect(rehydrated.libraryDismissedIds).toContain('melune-local-music');
+    expect(rehydrated.libraryPanelPlugins.map((p) => p.manifest.id)).not.toContain('melune-local-music');
 
     // Pinning another sheet plugin to library shows it in libraryPanelPlugins
     expect(await rehydrated.toggleLibraryPinPlugin('melune-audio-match')).toBe(true);
@@ -284,7 +285,7 @@ describe('v2.7.1-beta.1 Real-Time Karaoke DSP & Unified Plugin UX', () => {
 
     const libView = read('src/views/LibraryView.vue');
     expect(libView).toContain('data-library-plugin-capsules');
-    expect(libView).not.toContain('data-library-local-music-entry');
+    expect(libView).toContain('data-library-local-music-entry');
     expect(libView).not.toContain('data-library-download-entry');
 
     const npSheet = read('src/components/NowPlayingSheet.vue');

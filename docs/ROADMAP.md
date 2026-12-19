@@ -1,8 +1,8 @@
-# 弥音 · MELUNE 产品演进路线图（Roadmap）
+# 迷音 Mein 产品演进路线图（Roadmap）
 
-> 官网：[https://melune.eu.cc/](https://melune.eu.cc/) · 源码：[`HaydenXue/puretone`](https://github.com/HaydenXue/puretone) · 官方插件源：[`HaydenXue/melune-plugins`](https://github.com/HaydenXue/melune-plugins)
+> 官网：[https://github.com/zorely/miyin](https://github.com/zorely/miyin) · 源码：[`zorely/miyin`](https://github.com/zorely/miyin) · 官方插件源：[`zorely/miyin（plugins 分支）`](https://github.com/zorely/miyin（plugins 分支）)
 
-本文档记录 **弥音 · MELUNE** 基于社区高价值建议收束而成的分期演进路线图与长期架构铁律。
+本文档记录 **迷音 Mein** 基于社区高价值建议收束而成的分期演进路线图与长期架构铁律。
 
 ---
 
@@ -45,7 +45,7 @@
 
 ### Milestone 3 — `v2.6.2`（已发布 · Folia 插件化单画布重构 · Folia 歌词 · 双插件旗舰升级）
 
-- **Folia 完全插件化解耦与单 `<canvas>` 120Hz 零黑洞重写**：将 Folia 从主程序彻底剥离为官方扩展 **[`melune-folia`](https://github.com/HaydenXue/melune-plugins/tree/main/plugins/melune-folia)（「封面视界」）**，开放 `landscape.stage` 与 `lyric.style` 声明式沙箱权限；宿主新建单层 `<canvas>` 舞台引擎并移除阻塞性 `out-in` 过渡，彻底解决 Android WebView 实机黑洞、缺块、屏幕闪烁及右上角按钮切不动问题。
+- **Folia 完全插件化解耦与单 `<canvas>` 120Hz 零黑洞重写**：将 Folia 从主程序彻底剥离为官方扩展 **[`melune-folia`](https://github.com/zorely/miyin/tree/plugins/plugins/melune-folia)（「封面视界」）**，开放 `landscape.stage` 与 `lyric.style` 声明式沙箱权限；宿主新建单层 `<canvas>` 舞台引擎并移除阻塞性 `out-in` 过渡，彻底解决 Android WebView 实机黑洞、缺块、屏幕闪烁及右上角按钮切不动问题。
 - **Folia 高对比排版歌词预设**：支持由插件解锁「Folia 排版」视觉预设，兼容竖屏/沉浸台/封面矩阵共用并支持卸载自动回退。
 - **声明式 Liquid Glass UI 组件矩阵升级**：新增 `segmented`、`hero-banner`、`filter-chips`、`search-bar`、`media-grid`、`stepper` 及带勾选/行尾直达动作的 `track-list`。
 - **「本地识曲 `v2.0.0`」与「歌单导入 `v2.0.0`」全面重塑**：前者升级「曲库（歌曲 / 歌手头像墙 / 专辑封面墙 / 目录）｜识曲（自动 + 单曲手动搜歌纠错）｜设置」三段式体验；后者打造三步极简导入向导与导入前千首曲目核对替换工作台，支持一键跳转新歌单。
@@ -78,7 +78,7 @@
 
 ### Milestone 4 — `v2.7.0`（官方插件：「音乐下载」与标准目录导出）
 
-- **官方插件：「音乐下载」**：支持将已获授权曲目离线导出至系统标准目录 `Music/MELUNE/` 并自动写入曲目元数据与高清封面标签。
+- **官方插件：「音乐下载」**：支持将已获授权曲目离线导出至系统标准目录 `Music/MIYIN/` 并自动写入曲目元数据与高清封面标签。
 
 ---
 

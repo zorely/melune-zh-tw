@@ -29,9 +29,9 @@ import { executeFullWebDavSync, executeLanStatsSync } from '@/services/sync/melu
 import { pluginRuntime } from '@/services/plugins/pluginRuntime';
 import {
   BUILTIN_LOCAL_MUSIC_ID,
-  ensureBuiltinLocalMusic,
-  isBuiltinPluginId,
+  removeBuiltinLocalMusicRecord,
 } from '@/services/plugins/builtin/builtinLocalMusic';
+import { LOCAL_MUSIC_ROUTE } from '@/services/localMusic/localLibrary';
 import { withStoreTimeout } from '@/services/plugins/storeCatalog';
 import {
   DEFAULT_PLUGIN_REGISTRY_ID,
@@ -690,8 +690,7 @@ export const usePluginsStore = defineStore('plugins', () => {
    * Detects BOTH semantic version upgrades AND same-version SHA-256 hotfix updates.
    */
   function getAvailableUpdate(pluginId: string): PluginUpdateCandidate | null {
-    // 本地音樂已內建固定，商店版本不視為更新、不重複安裝。
-    if (isBuiltinPluginId(pluginId)) return null;
+    // 本地音樂原套件保留在商店：可取得、開啟與更新，與內建曲庫頁並存。
     const local = installed.value.find((p) => p.manifest.id === pluginId);
     if (!local) return null;
     let best: PluginUpdateCandidate | null = null;
@@ -788,6 +787,9 @@ export const usePluginsStore = defineStore('plugins', () => {
     if (safeMode.value || !libraryPinnedIds.value.length) return [];
     const out: InstalledMelunePlugin[] = [];
     for (const id of libraryPinnedIds.value) {
+      // 本地音樂在曲庫由原生固定入口呈現，不再重複一顆套件膠囊；
+      // 原套件仍可從商店／擴充中心開啟。
+      if (id === BUILTIN_LOCAL_MUSIC_ID) continue;
       const item = installed.value.find((p) => p.manifest.id === id && p.enabled);
       if (item && pluginRuntime.getPluginRuntimeStatus(id).hasPanel) {
         out.push(item);
@@ -801,7 +803,6 @@ export const usePluginsStore = defineStore('plugins', () => {
   }
 
   async function toggleLibraryPinPlugin(pluginId: string): Promise<boolean> {
-    if (isBuiltinPluginId(pluginId)) return true; // 內建固定釘在曲庫
     const idx = libraryPinnedIds.value.indexOf(pluginId);
     let nextPinned = false;
     if (idx >= 0) {
@@ -947,15 +948,9 @@ export const usePluginsStore = defineStore('plugins', () => {
         libPinnedChanged = true;
       }
     }
-    // 本地音樂內建固定：開箱可用、不需商店取得，固定釘在曲庫。
-    const builtinChanged = ensureBuiltinLocalMusic(installed.value);
-    const builtinDismissedIdx = nextLibDismissed.indexOf(BUILTIN_LOCAL_MUSIC_ID);
-    if (builtinDismissedIdx >= 0) nextLibDismissed.splice(builtinDismissedIdx, 1);
-    if (!nextLibPinned.includes(BUILTIN_LOCAL_MUSIC_ID)) {
-      nextLibPinned.push(BUILTIN_LOCAL_MUSIC_ID);
-      libPinnedChanged = true;
-    }
-    if (builtinChanged) {
+    // 本地音樂：內建曲庫頁是原生固定入口，原套件恢復商店取得／開啟。
+    // 只移除上一版強制註冊的內建偽紀錄，商店安裝的版本原樣保留。
+    if (removeBuiltinLocalMusicRecord(installed.value)) {
       await echoSystem.kvSetJson(INSTALLED_KEY, installed.value);
     }
     libraryDismissedIds.value = nextLibDismissed;
@@ -1401,7 +1396,19 @@ export const usePluginsStore = defineStore('plugins', () => {
   }
 
   function openPlugin(pluginId: string): boolean {
-    if (!getInstalledPlugin(pluginId)) return false;
+    if (!getInstalledPlugin(pluginId)) {
+      // 本地音樂未安裝原套件時，開啟內建曲庫頁（固定入口）；
+      // 已安裝則走下方原套件面板，兩者並存不衝突。
+      if (pluginId === BUILTIN_LOCAL_MUSIC_ID) {
+        const ui = useUiStore();
+        if (ui.accountSheetOpen) ui.accountSheetOpen = false;
+        detailPluginId.value = '';
+        detailCanReturnToPanel.value = false;
+        void router.push(LOCAL_MUSIC_ROUTE);
+        return true;
+      }
+      return false;
+    }
     const ui = useUiStore();
     const nativeRoute = isPluginActive(pluginId) ? pluginRuntime.getNativeWorkbenchRoute(pluginId) : null;
     if (nativeRoute) {
@@ -1483,7 +1490,6 @@ export const usePluginsStore = defineStore('plugins', () => {
   }
 
   async function togglePluginEnabled(pluginId: string) {
-    if (isBuiltinPluginId(pluginId)) return; // 內建固定功能不可停用
     const idx = installed.value.findIndex((p) => p.manifest.id === pluginId);
     if (idx < 0) return;
     const target = installed.value[idx];
@@ -1508,7 +1514,6 @@ export const usePluginsStore = defineStore('plugins', () => {
   }
 
   async function uninstallPlugin(pluginId: string) {
-    if (isBuiltinPluginId(pluginId)) return; // 內建固定功能不可卸載
     await pluginRuntime.unloadPlugin(pluginId);
     installed.value = installed.value.filter((p) => p.manifest.id !== pluginId);
     if (activePanelPluginId.value === pluginId) {
@@ -1669,7 +1674,6 @@ export const usePluginsStore = defineStore('plugins', () => {
     checkSinglePluginUpdate,
     updateAllAvailablePlugins,
     isAppVersionCompatible,
-    isBuiltinPluginId,
     setSafeMode,
     setDeveloperMode,
     addOrRefreshRegistry,

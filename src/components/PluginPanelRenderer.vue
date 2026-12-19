@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import QRCode from 'qrcode';
 import { Icon } from '@iconify/vue';
 import iconCopy from '@iconify/icons-tabler/copy';
@@ -37,6 +38,11 @@ const props = defineProps<{
 }>();
 
 const isDesktop = isDesktopUiMode();
+const router = useRouter();
+function openLocalMusicLibrary() {
+  echoSystem.haptic('light');
+  void router.push('/local-music');
+}
 const ui = useUiStore();
 const settings = useSettingsStore();
 const view = ref<MelunePanelView | null>(null);
@@ -279,9 +285,29 @@ onUnmounted(() => {
 
     <div
       v-else-if="!view"
-      class="rounded-[22px] bg-[var(--bg-card)] p-5 text-center text-[13px] text-[var(--text-secondary)] shadow-xs"
+      class="rounded-[22px] bg-[var(--bg-card)] p-5 text-center shadow-xs space-y-3"
+      data-plugin-panel-empty
     >
-      該擴充套件在後臺自動生效，無需額外配置。
+      <p class="text-[13px] leading-relaxed text-[var(--text-secondary)] m-0">
+        此擴充套件目前沒有可顯示的面板，可能是尚未載入完成或載入失敗。
+      </p>
+      <div class="flex items-center justify-center gap-2">
+        <button
+          v-if="pluginId === 'melune-local-music'"
+          type="button"
+          class="h-9.5 px-4.5 rounded-full am-accent-bg text-[var(--accent-fg)] text-[13px] font-semibold border-0 am-tap"
+          @click="openLocalMusicLibrary"
+        >
+          開啟本地音樂曲庫
+        </button>
+        <button
+          type="button"
+          class="h-9.5 px-4.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[13px] font-semibold border-0 am-tap"
+          @click="refresh"
+        >
+          重新載入
+        </button>
+      </div>
     </div>
 
     <template v-else>

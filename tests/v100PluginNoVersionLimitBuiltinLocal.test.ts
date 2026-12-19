@@ -5,7 +5,7 @@ import {
   BUILTIN_LOCAL_MUSIC_ID,
   BUILTIN_LOCAL_MUSIC_MANIFEST,
   BUILTIN_LOCAL_MUSIC_SOURCE_URL,
-  ensureBuiltinLocalMusic,
+  removeBuiltinLocalMusicRecord,
   isBuiltinPluginId,
 } from '@/services/plugins/builtin/builtinLocalMusic';
 import { validateRegistryIndex } from '@/services/plugins/registryClient';
@@ -64,8 +64,8 @@ describe('1.0.0 正式版：擴充套件版本限制全部取消', () => {
   });
 });
 
-describe('本地音樂內建固定功能', () => {
-  it('內建程式 SHA 與清單相符、無版本限制', () => {
+describe('本地音樂：內建曲庫頁與原套件並存', () => {
+  it('原套件程式保留、清單權限含 media.local 與 player.control', () => {
     const code = read('src/services/plugins/builtin/melune-local-music.js');
     expect(createHash('sha256').update(code).digest('hex')).toBe(
       BUILTIN_LOCAL_MUSIC_MANIFEST.sha256,
@@ -73,47 +73,37 @@ describe('本地音樂內建固定功能', () => {
     expect(BUILTIN_LOCAL_MUSIC_MANIFEST.minAppVersion).toBeUndefined();
     expect(BUILTIN_LOCAL_MUSIC_MANIFEST.name).toBe('本地音樂');
     expect(isBuiltinPluginId(BUILTIN_LOCAL_MUSIC_ID)).toBe(true);
+    expect(BUILTIN_LOCAL_MUSIC_MANIFEST.permissions).toContain('media.local');
+    expect(BUILTIN_LOCAL_MUSIC_MANIFEST.permissions).toContain('player.control');
   });
 
-  it('全新安裝開箱就有本地音樂且啟用', () => {
-    const installed: InstalledMelunePlugin[] = [];
-    expect(ensureBuiltinLocalMusic(installed, 123)).toBe(true);
-    expect(installed).toHaveLength(1);
-    expect(installed[0].enabled).toBe(true);
-    expect(installed[0].sourceUrl).toBe(BUILTIN_LOCAL_MUSIC_SOURCE_URL);
-    expect(installed[0].code.length).toBeGreaterThan(10000);
-    // 重複呼叫不重複加入
-    expect(ensureBuiltinLocalMusic(installed, 456)).toBe(false);
-    expect(installed).toHaveLength(1);
-  });
-
-  it('商店裝的舊版換成內建，保留安裝時間、不重複', () => {
+  it('遷移只移除內建偽紀錄，商店安裝版原樣保留', () => {
+    const storeRecord: InstalledMelunePlugin = {
+      manifest: { ...BUILTIN_LOCAL_MUSIC_MANIFEST },
+      code: 'store-code',
+      sourceUrl: 'https://example.com/index.js',
+      enabled: true,
+      installedAt: 999,
+      updatedAt: 999,
+      grantedPermissions: [...BUILTIN_LOCAL_MUSIC_MANIFEST.permissions],
+    };
     const installed: InstalledMelunePlugin[] = [
-      {
-        manifest: { ...BUILTIN_LOCAL_MUSIC_MANIFEST, minAppVersion: '2.7.2-beta.2' },
-        code: 'old-store-code',
-        sourceUrl: 'https://example.com/index.js',
-        registryUrl: 'https://example.com/registry.json',
-        enabled: false,
-        installedAt: 999,
-        updatedAt: 999,
-        grantedPermissions: ['storage'],
-      },
+      { ...storeRecord, sourceUrl: BUILTIN_LOCAL_MUSIC_SOURCE_URL, code: 'builtin-code' },
     ];
-    expect(ensureBuiltinLocalMusic(installed, 2000)).toBe(true);
-    expect(installed).toHaveLength(1);
-    expect(installed[0].installedAt).toBe(999);
-    expect(installed[0].enabled).toBe(true);
-    expect(installed[0].sourceUrl).toBe(BUILTIN_LOCAL_MUSIC_SOURCE_URL);
-    expect(installed[0].manifest.minAppVersion).toBeUndefined();
+    expect(removeBuiltinLocalMusicRecord(installed)).toBe(true);
+    expect(installed).toHaveLength(0);
+    const storeOnly = [{ ...storeRecord }];
+    expect(removeBuiltinLocalMusicRecord(storeOnly)).toBe(false);
+    expect(storeOnly[0].code).toBe('store-code');
   });
 
-  it('商店標示已內建、不可卸載停用、商店更新不覆蓋', () => {
+  it('商店不再標已內建擋取得，安裝／更新／停用／卸載不擋', () => {
     const hub = read('src/components/PluginHubTab.vue');
-    expect(hub).toContain("'已內建'");
+    expect(hub).not.toContain('已內建');
     const store = read('src/stores/plugins.ts');
-    expect(store).toContain('內建固定功能不可卸載');
-    expect(store).toContain('內建固定功能不可停用');
-    expect(store).toContain('商店版本不視為更新');
+    expect(store).not.toContain('內建固定功能不可卸載');
+    expect(store).not.toContain('內建固定功能不可停用');
+    expect(store).not.toContain('商店版本不視為更新');
+    expect(store).toContain('removeBuiltinLocalMusicRecord');
   });
 });

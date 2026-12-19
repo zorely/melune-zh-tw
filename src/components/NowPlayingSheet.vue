@@ -69,6 +69,7 @@ import {
   visibleCoverUrlFor,
 } from '@/services/playback/localOfflineGuard';
 import { resolveSongCoverUrl } from '@/services/itunes/itunesMeta';
+import { resolveArtwork } from '@/services/cover/artwork';
 import AudioBadges from './AudioBadges.vue';
 import HrBadge from './HrBadge.vue';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
@@ -601,6 +602,43 @@ function toggleImmersiveCover() {
 
 // Double-buffered pre-decoded cover URL: zero empty gray flash on track switch!
 const { displayedCoverUrl } = useDecodedCover(() => visibleCoverUrl(player.currentSong));
+
+// 封面模型（靜幀與影片同模型、variant 自帶 fallback）：沉浸墊底
+// 依候選鏈逐一退回，載入失敗換下一張、全部失敗顯示品牌佔位，
+// 永不整片調色盤空白。線上串流遠端封面與本地封面同一模型。
+const posterArtwork = computed(() =>
+  resolveArtwork(player.currentSong, {
+    scene: 'immersive',
+    isLocal: isLocalSong(player.currentSong),
+    localOfflineModeEnabled: settings.localOfflineModeEnabled,
+    displayCssPx: 420,
+    extractedCoverUrl:
+      extractedCoverForId.value === player.currentSong?.id ? extractedCoverUrl.value : '',
+    overrideCoverUrl: player.currentSong ? resolveSongCoverUrl(player.currentSong) : '',
+  }),
+);
+const posterCandidateIndex = ref(0);
+watch(
+  () => posterArtwork.value.containerKey,
+  () => {
+    posterCandidateIndex.value = 0;
+  },
+);
+const posterCoverUrl = computed(
+  () =>
+    posterArtwork.value.candidates[posterCandidateIndex.value] ||
+    displayedCoverUrl.value ||
+    '',
+);
+const posterExhausted = computed(
+  () =>
+    posterArtwork.value.candidates.length > 0 &&
+    posterCandidateIndex.value >= posterArtwork.value.candidates.length,
+);
+function onPosterCoverError() {
+  // 失敗退回是模型的一部分：換下一候選，用盡顯示品牌佔位。
+  posterCandidateIndex.value += 1;
+}
 
 // Tablet & unfolded foldable horizontal dual-column NowPlaying (Apple Music iPadOS layout)
 const { isTabletLandscapeSplit } = useResponsiveViewport();
@@ -2388,9 +2426,22 @@ onUnmounted(() => {
         data-np-static-poster
         aria-hidden="true"
       >
-        <template v-if="displayedCoverUrl">
-          <img :src="displayedCoverUrl" alt="" class="np-static-poster-blur" decoding="async" />
-          <img :src="displayedCoverUrl" alt="" class="np-static-poster-art" decoding="async" />
+        <template v-if="posterCoverUrl && !posterExhausted">
+          <img
+            :src="posterCoverUrl"
+            alt=""
+            class="np-static-poster-blur"
+            decoding="async"
+            referrerpolicy="no-referrer"
+          />
+          <img
+            :src="posterCoverUrl"
+            alt=""
+            class="np-static-poster-art"
+            decoding="async"
+            referrerpolicy="no-referrer"
+            @error="onPosterCoverError"
+          />
         </template>
         <!-- 無任何封面來源：品牌漸層佔位，永不棕色空白、無硬邊 -->
         <div v-else class="np-static-poster-placeholder" data-np-static-poster-placeholder>

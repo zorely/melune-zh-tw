@@ -1,5 +1,5 @@
 import type { Song } from '@/types/music';
-import { pickCoverUrl } from '@/utils/coverImage';
+import { resolveArtwork } from '@/services/cover/artwork';
 
 /**
  * Local-file offline guard (hard rule, 2026-12-15):
@@ -126,22 +126,15 @@ export function visibleCoverUrlFor(
   displayCssPx = 56,
 ): string {
   if (!song) return '';
-  // 靜態封面第一優先（1.0.0 封面管線簡化）：本地離線擋遠端封面時，
-  // 退回本地縮圖／內嵌圖，絕不整張消失只剩棕色空白。
-  if (localOfflineModeEnabled && isLocalSong(song) && isRemoteStreamUri(song.coverUrl)) {
-    const thumb = String(song.coverThumbUrl || '').trim();
-    if (thumb && !isRemoteStreamUri(thumb)) return thumb;
-    return '';
-  }
-  // Resolution tier for this surface (thumb for rows, large/upgraded
-  // remote for player-sized art) — never an upscaled small image.
-  const picked = pickCoverUrl(song, displayCssPx);
-  if (picked) return picked;
-  const thumb = String(song.coverThumbUrl || '').trim();
-  if (thumb && !(localOfflineModeEnabled && isLocalSong(song) && isRemoteStreamUri(thumb))) {
-    return thumb;
-  }
-  return '';
+  // 單一封面模型入口（照 Apple 架構原則）：本地與線上同一模型。
+  // 線上串流曲目的遠端封面永遠可顯示（http 圖床升 https，避免
+  // 混合內容被擋整張消失）；本地檔＋離線模式只退回本地封面。
+  return resolveArtwork(song, {
+    scene: displayCssPx >= 300 ? 'immersive' : 'square',
+    isLocal: isLocalSong(song),
+    localOfflineModeEnabled,
+    displayCssPx,
+  }).previewFrame;
 }
 
 /** 靜態封面來源標籤（診斷用）：一截圖看出封面卡在哪一層。 */

@@ -108,7 +108,7 @@ describe('第 2 條：直屏沉浸整體上移', () => {
     expect(np).toContain('data-np-spec-pill');
     expect(np).not.toContain('kind="lossless"');
     expect(np).not.toContain('data-np-volume-row');
-    expect(np).toContain('gap: clamp(20px, 7vw, 40px)');
+    expect(np).toContain('gap: clamp(18px, 6vw, 36px)');
   });
 
   it('定版參數：直式 3:4 貼頂＋鏡像模糊、進度 6／thumb 14-36、底部圖標 28', () => {

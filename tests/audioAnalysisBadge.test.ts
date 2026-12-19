@@ -79,3 +79,38 @@ describe('頻譜範圍按 Nyquist', () => {
     expect(spectrumAxisTicks(48000).at(-1)?.label).toBe('24k');
   });
 });
+
+describe('播放介面統一設計語言', () => {
+  it('沉浸／方形／橫屏／歌詞 mini／平板規格標籤皆可點、徽章緊跟歌名', () => {
+    const np = read('src/components/NowPlayingSheet.vue');
+    for (const marker of [
+      'data-np-spec-pill',
+      'data-np-spec-label',
+      'data-np-mini-spec-label',
+      'data-np-tablet-spec-label',
+      'data-np-title-quality-badge',
+    ]) {
+      expect(np).toContain(marker);
+    }
+    expect(np.match(/onSpecLabelTap/g)?.length).toBeGreaterThanOrEqual(4);
+    const ls = read('src/components/LandscapeStudioStage.vue');
+    expect(ls).toContain('data-landscape-spec-label');
+    expect(ls).toContain("emit('spec-tap')");
+    expect(ls).toContain('data-landscape-quality-badge');
+    // 方形上移、沉浸下移分開調
+    expect(np).toContain('padding-bottom: calc(var(--safe-bottom) + 52px)');
+    expect(np).toContain('padding: 8px 28px calc(var(--safe-bottom) + 4px)');
+  });
+});
+
+describe('進度條與播放鍵間距統一', () => {
+  it('直屏各模式同一間距數值，橫屏同呼吸感', () => {
+    const np = read('src/components/NowPlayingSheet.vue');
+    expect(np).toContain('gap: clamp(18px, 6vw, 36px)');
+    expect(np).toContain('margin: 14px 0 6px');
+    expect(np).not.toContain('np-transport !my-1');
+    const ls = read('src/components/LandscapeStudioStage.vue');
+    expect(ls).toContain('margin-top: 10px');
+    expect(ls).toContain('gap: clamp(12px, 3vw, 28px)');
+  });
+});

@@ -43,7 +43,7 @@ describe('第 4 條：版面微調', () => {
   it('方形：控制區塊底部留白加大上移，舞台預留同步微減', () => {
     const src = np();
     expect(src).toContain('.np-content:not(.is-immersive) .np-controls');
-    expect(src).toContain('padding-bottom: calc(var(--safe-bottom) + 24px)');
+    expect(src).toContain('padding-bottom: calc(var(--safe-bottom) + 52px)');
     expect(src).toContain('padding: 8px 28px calc(var(--safe-bottom) + 210px)');
   });
 });

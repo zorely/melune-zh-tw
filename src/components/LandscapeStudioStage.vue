@@ -66,6 +66,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'mode-change', mode: 'studio' | 'mosaic' | 'coverflow'): void;
   (e: 'opaque-change', opaque: boolean): void;
+  (e: 'spec-tap'): void;
 }>();
 
 const router = useRouter();
@@ -853,13 +854,16 @@ onUnmounted(() => {
             <div v-if="hasPurchaseBadge" class="text-white/85" data-landscape-badges>
               <AudioBadges :spec="player.displayAudioSpec" :song="player.currentSong" hide-hi-res hide-atmos hide-markers />
             </div>
-            <div
+            <button
               v-if="currentSpecLabel"
-              class="text-[12px] font-medium text-white/55 tabular-nums leading-tight"
+              type="button"
+              class="bg-transparent border-0 p-0 text-left text-[12px] font-medium text-white/55 tabular-nums leading-tight am-tap"
               data-landscape-spec-label
+              aria-label="切換音質"
+              @click="emit('spec-tap')"
             >
               {{ currentSpecLabel }}
-            </div>
+            </button>
 
             <SpectrumBars
               v-if="settings.spectrumBarsEnabled"
@@ -1321,8 +1325,10 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: clamp(12px, 3vw, 28px);
   width: 100%;
-  margin-top: 2px;
+  /* 與直屏一致：進度列→播放鍵呼吸間距 */
+  margin-top: 10px;
 }
 
 .ls-mini-btn {

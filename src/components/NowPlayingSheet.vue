@@ -2554,6 +2554,7 @@ onUnmounted(() => {
           :climax-range="climaxRange"
           @mode-change="(m) => { activeLandscapeMode = m; }"
           @opaque-change="(oq) => { activeLandscapeOpaque = oq; }"
+          @spec-tap="onSpecLabelTap"
         />
 
         <!-- ==================== PORTRAIT STAGE (Direct-DOM 3-Slot Ring + Hero Morph) ==================== -->
@@ -2798,9 +2799,16 @@ onUnmounted(() => {
                 </div>
                 <div class="text-[13px] text-white/65 truncate flex items-center gap-1.5">
                   <span class="truncate">{{ player.currentDisplayArtist }}</span>
-                  <span v-if="currentSpecLabel" class="shrink-0 text-white/50 tabular-nums" data-np-mini-spec-label>
+                  <button
+                    v-if="currentSpecLabel"
+                    type="button"
+                    class="shrink-0 bg-transparent border-0 p-0 text-white/50 tabular-nums am-tap"
+                    data-np-mini-spec-label
+                    aria-label="切換音質"
+                    @click.stop="onSpecLabelTap"
+                  >
                     · {{ currentSpecLabel }}
-                  </span>
+                  </button>
                   <span
                     v-if="player.sleepTimerBadge"
                     class="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px] font-semibold text-white/90 tabular-nums shrink-0 inline-flex items-center gap-0.5"
@@ -3568,13 +3576,16 @@ onUnmounted(() => {
               <div v-if="metaBadgesVisible" class="text-white/85" data-np-tablet-badges>
                 <AudioBadges :spec="currentBadgeSpec" :song="player.currentSong" hide-hi-res hide-atmos hide-markers />
               </div>
-              <div
+              <button
                 v-if="currentSpecLabel"
-                class="text-[12px] font-medium text-white/60 tabular-nums"
+                type="button"
+                class="bg-transparent border-0 p-0 text-left text-[12px] font-medium text-white/60 tabular-nums am-tap"
                 data-np-tablet-spec-label
+                aria-label="切換音質"
+                @click.stop="onSpecLabelTap"
               >
                 {{ currentSpecLabel }}
-              </div>
+              </button>
 
               <SpectrumBars
                 v-if="settings.spectrumBarsEnabled"
@@ -3626,7 +3637,7 @@ onUnmounted(() => {
               </div>
 
               <!-- Transport Controls -->
-              <div class="np-transport !my-1">
+              <div class="np-transport">
                 <button type="button" class="np-skip-btn np-transport-btn np-skip-prev" :aria-label="t('player.previous')" @click="player.previous()">
                   <Icon :icon="iconPlayerTrackPrevFilled" class="w-8 h-8" />
                 </button>
@@ -4345,7 +4356,8 @@ onUnmounted(() => {
 /* 方形（非沉浸）控制區塊上移一點：底部留白 14→38px，
    音量列移除後進度／播放控制不往下沉、底部圖標離底緣遠一點。 */
 .np-content:not(.is-immersive) .np-controls {
-  padding-bottom: calc(var(--safe-bottom) + 24px);
+  /* 方形模式：控制區整塊上移、底部留白增加（與沉浸下移分開調） */
+  padding-bottom: calc(var(--safe-bottom) + 52px);
 }
 
 .np-controls.is-lyrics-backdrop {
@@ -4423,8 +4435,9 @@ onUnmounted(() => {
 .np-transport {
   display: flex;
   align-items: center;
-  justify-content: space-evenly;
-  margin: 4px 0 2px;
+  justify-content: center;
+  gap: clamp(18px, 6vw, 36px);
+  margin: 14px 0 6px;
 }
 
 /* Shuffle / repeat flanks: dim white idle, white pill when active */
@@ -4759,7 +4772,7 @@ onUnmounted(() => {
    進度列中央規格小標籤只顯示規格（如 ALAC 24 Bit 48 kHz）。 */
 .np-content.is-immersive .np-transport {
   justify-content: center;
-  gap: clamp(20px, 7vw, 40px);
+  gap: clamp(18px, 6vw, 36px);
 }
 .np-footer-bar {
   padding-left: 16px;

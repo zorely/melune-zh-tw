@@ -1,0 +1,34 @@
+name: Sync upstream plugins
+
+on:
+  schedule:
+    # 每日台北時間 03:17（UTC 19:17）檢查上游新版
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: plugins
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sync upstream registry and plugin code
+        run: node scripts/sync-upstream.mjs
+      - name: Commit if changed
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "chore(plugins): 同步上游擴充套件新版"
+            git push
+          else
+            echo "無變更，不提交。"
+          fi

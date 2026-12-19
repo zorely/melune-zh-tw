@@ -71,6 +71,7 @@ import {
 import { resolveSongCoverUrl } from '@/services/itunes/itunesMeta';
 import { resolveArtwork } from '@/services/cover/artwork';
 import AudioBadges from './AudioBadges.vue';
+import AudioAnalysisPanel from './AudioAnalysisPanel.vue';
 import HrBadge from './HrBadge.vue';
 import DolbyAtmosBadge from './DolbyAtmosBadge.vue';
 import MarqueeTitle from './MarqueeTitle.vue';
@@ -198,6 +199,42 @@ const currentTitleBadge = computed(() =>
 // （如「ALAC 24 Bit 48 kHz」，不加保真壓縮圖標／文字），其他模式
 // 在歌手下方 meta 行顯示。
 const currentSpecLabel = computed(() => formatSpecLabel(currentBadgeSpec.value));
+
+// 音質標籤點擊：線上來源開檔位選單切換（切換後續播同位置，
+// 走 player.selectQualityForCurrentTrack 既有即時重載）；
+// 本地曲目顯示規格資訊，不切換。
+const qualityMenuOpen = ref(false);
+const analysisOpen = ref(false);
+const QUALITY_OPTIONS = [
+  { id: '128', label: '標準', spec: '128 kbps' },
+  { id: '320', label: '高品質', spec: '320 kbps' },
+  { id: 'flac', label: '無損', spec: 'FLAC' },
+  { id: 'high', label: '母帶', spec: 'Hi-Res' },
+] as const;
+const qualityMenuOptions = computed(() => {
+  const avail = player.availableQualities;
+  return QUALITY_OPTIONS.map((opt) => ({
+    ...opt,
+    available: !avail.length || avail.includes(opt.id),
+    active: (player.activeStreamQuality || settings.quality) === opt.id,
+  }));
+});
+function onSpecLabelTap() {
+  echoSystem.haptic('light');
+  const song = player.currentSong;
+  if (!song) return;
+  if (isLocalSong(song)) {
+    // 本地曲目點規格標籤開音質分析（規格資訊在面板內）。
+    analysisOpen.value = true;
+    return;
+  }
+  qualityMenuOpen.value = !qualityMenuOpen.value;
+}
+function selectQualityOption(id: (typeof QUALITY_OPTIONS)[number]['id']) {
+  qualityMenuOpen.value = false;
+  echoSystem.haptic('selection');
+  player.selectQualityForCurrentTrack(id);
+}
 // Fluid theme (v2.8.1): light / dark / follow interface + dynamic toggle.
 const fluidTheme = computed(() => resolveFluidTheme(settings.fluidThemeMode, settings.isDark));
 // Dolby Atmos badge (v2.6.3, user screenshot): transparent mark + text
@@ -2457,6 +2494,50 @@ onUnmounted(() => {
         :animated="settings.fluidDynamicEnabled"
         data-np-fluid-bg
       />
+      <!-- 音質檔位選單（點規格標籤開啟，線上來源切換續播同位置） -->
+      <div
+        v-if="qualityMenuOpen"
+        class="absolute inset-0 z-[40]"
+        data-np-quality-menu
+        @click="qualityMenuOpen = false"
+      >
+        <div
+          class="absolute left-1/2 -translate-x-1/2 bottom-[calc(var(--safe-bottom)+190px)] w-[240px] rounded-[20px] bg-[var(--bg-card)] shadow-xl border border-[var(--hairline)] p-2 space-y-0.5"
+          @click.stop
+        >
+          <div class="px-3 pt-1.5 pb-1 text-[11px] font-semibold text-[var(--text-secondary)]">
+            切換音質
+          </div>
+          <button
+            v-for="opt in qualityMenuOptions"
+            :key="opt.id"
+            type="button"
+            class="w-full h-10 px-3 rounded-[12px] border-0 flex items-center justify-between text-[13.5px] font-medium am-tap"
+            :class="
+              opt.active
+                ? 'am-accent-bg text-[var(--accent-fg)]'
+                : opt.available
+                  ? 'bg-transparent text-[var(--text-primary)]'
+                  : 'bg-transparent text-[var(--text-tertiary)]'
+            "
+            :disabled="!opt.available"
+            @click="selectQualityOption(opt.id)"
+          >
+            <span>{{ opt.label }}</span>
+            <span class="text-[11.5px] tabular-nums opacity-75">{{ opt.spec }}</span>
+          </button>
+          <button
+            type="button"
+            class="w-full h-10 px-3 rounded-[12px] border-0 flex items-center justify-between text-[13.5px] font-medium bg-[var(--bg-subtle)] text-[var(--text-primary)] am-tap"
+            data-np-open-audio-analysis
+            @click="qualityMenuOpen = false; analysisOpen = true"
+          >
+            <span>音質分析</span>
+            <span class="text-[11.5px] opacity-75">頻譜 · LUFS</span>
+          </button>
+        </div>
+      </div>
+      <AudioAnalysisPanel v-if="analysisOpen" @close="analysisOpen = false" />
 
       <!-- Choreographed Rotation Stage (smooth dissolve -> Crossfade rotate -> single-shot mount & spring reveal) -->
       <div
@@ -2897,7 +2978,15 @@ onUnmounted(() => {
                   class="mt-1 text-[12px] font-medium text-white/60 tabular-nums"
                   data-np-meta-line
                 >
-                  <span data-np-spec-label>{{ currentSpecLabel }}</span>
+                  <button
+                    type="button"
+                    class="bg-transparent border-0 p-0 text-inherit font-inherit am-tap tabular-nums"
+                    data-np-spec-label
+                    aria-label="切換音質"
+                    @click.stop="onSpecLabelTap"
+                  >
+                    {{ currentSpecLabel }}
+                  </button>
                 </div>
               </div>
               <div class="flex items-center gap-2 shrink-0 pt-1">
@@ -3112,18 +3201,21 @@ onUnmounted(() => {
                   <Icon :icon="iconAdjustments" class="w-3 h-3 shrink-0 opacity-85" />
                   <span class="truncate">{{ player.specialSourceTag }}</span>
                 </button>
-                <span
+                <button
                   v-if="
                     immersiveCover &&
                     ui.nowPlayingMode === 'cover' &&
                     currentSpecLabel &&
                     !player.specialSourceTag
                   "
-                  class="np-spec-pill"
+                  type="button"
+                  class="np-spec-pill am-tap"
                   data-np-spec-pill
+                  aria-label="切換音質"
+                  @click.stop="onSpecLabelTap"
                 >
                   <span class="tabular-nums">{{ currentSpecLabel }}</span>
-                </span>
+                </button>
                 <span
                   v-if="
                     player.activeSongEffectId !== 'off' ||
@@ -4241,7 +4333,7 @@ onUnmounted(() => {
   right: 0;
   bottom: 0;
   z-index: 25;
-  padding: 8px 28px calc(var(--safe-bottom) + 14px);
+  padding: 8px 28px calc(var(--safe-bottom) + 4px);
   opacity: 1;
   transform: translate3d(0, 0, 0);
   transition:
@@ -4253,7 +4345,7 @@ onUnmounted(() => {
 /* 方形（非沉浸）控制區塊上移一點：底部留白 14→38px，
    音量列移除後進度／播放控制不往下沉、底部圖標離底緣遠一點。 */
 .np-content:not(.is-immersive) .np-controls {
-  padding-bottom: calc(var(--safe-bottom) + 38px);
+  padding-bottom: calc(var(--safe-bottom) + 24px);
 }
 
 .np-controls.is-lyrics-backdrop {
